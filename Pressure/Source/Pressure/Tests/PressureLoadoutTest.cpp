@@ -92,6 +92,48 @@ bool FLoadoutNextChoice::RunTest(const FString&)
 	return true;
 }
 
+// The pause menu's LOADOUT tab (2026-12-17): pick a slot, then click any light weapon to put it there.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutLightWeapons, "Pressure.Loadout.LightWeapons", LoadoutFlags)
+bool FLoadoutLightWeapons::RunTest(const FString&)
+{
+	const TArrayView<const LW> All = LR::LightWeapons();
+	TestEqual(TEXT("seven light weapons"), All.Num(), 7);
+	for (const LW W : All) { TestTrue(TEXT("every listed weapon is light"), LR::IsLight(W)); }
+	LW D[LR::LoadoutSize];
+	LR::DefaultLoadout(D);
+	for (int32 i = 0; i < LR::LoadoutSize; ++i) { TestTrue(TEXT("the first four are the default"), All[i] == D[i]); }
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutAssign, "Pressure.Loadout.Assign", LoadoutFlags)
+bool FLoadoutAssign::RunTest(const FString&)
+{
+	const LW D[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainWhip };
+
+	LW A[] = { D[0], D[1], D[2], D[3] };
+	TestTrue(TEXT("an unused weapon goes in"), LR::Assign(A, 1, LW::FlameArm));
+	const LW AExpected[] = { LW::AssaultRifle, LW::FlameArm, LW::Knives, LW::ChainWhip };
+	TestTrue(TEXT("Shotgun replaced by Flame Arm"), SameLoadout(A, AExpected));
+
+	LW B[] = { D[0], D[1], D[2], D[3] };
+	TestTrue(TEXT("a weapon held in another slot swaps"), LR::Assign(B, 0, LW::ChainWhip));
+	const LW BExpected[] = { LW::ChainWhip, LW::Shotgun, LW::Knives, LW::AssaultRifle };
+	TestTrue(TEXT("Chain Whip and Assault Rifle trade places"), SameLoadout(B, BExpected));
+	TestTrue(TEXT("still valid after a swap"), LR::IsValidLoadout(B));
+
+	LW C[] = { D[0], D[1], D[2], D[3] };
+	TestTrue(TEXT("the weapon already in the slot is fine"), LR::Assign(C, 2, LW::Knives));
+	TestTrue(TEXT("and changes nothing"), SameLoadout(C, D));
+
+	LW E[] = { D[0], D[1], D[2], D[3] };
+	TestFalse(TEXT("a heavy weapon is refused"), LR::Assign(E, 0, LW::Railcannon));
+	TestFalse(TEXT("the shoto is refused"), LR::Assign(E, 0, LW::Shoto));
+	TestFalse(TEXT("a slot below 0 is refused"), LR::Assign(E, -1, LW::FlameArm));
+	TestFalse(TEXT("a slot past 4 is refused"), LR::Assign(E, LR::LoadoutSize, LW::FlameArm));
+	TestTrue(TEXT("refusals change nothing"), SameLoadout(E, D));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutCanApplyNow, "Pressure.Loadout.CanApplyNow", LoadoutFlags)
 bool FLoadoutCanApplyNow::RunTest(const FString&)
 {

@@ -1,0 +1,85 @@
+// PRESSURE - what the pause menu's LOADOUT tab shows about a weapon: its picture, a line of type, two stat bars and a few
+// words. The numbers come from the weapon table (FPressureArsenalRules::Spec); only the words live here.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/Texture2D.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
+#include "Weapons/PressureArsenal.h"
+
+namespace PressureWeaponCard
+{
+	/**
+	 *  The weapon's picture: a PNG rendered by ArtSource/UI/build_loadout_icons.py into Content/Pressure/UI/LoadoutIcons,
+	 *  loaded at runtime like the fonts (DefaultGame.ini stages the folder). Null if the file is missing.
+	 */
+	inline UTexture2D* Icon(EPressureWeapon W)
+	{
+		static TMap<EPressureWeapon, TObjectPtr<UTexture2D>> Cache;
+		if (const TObjectPtr<UTexture2D>* Found = Cache.Find(W))
+		{
+			return *Found;
+		}
+		const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(W));
+		const FString File = FPaths::ProjectContentDir() / TEXT("Pressure/UI/LoadoutIcons") / (Name + TEXT(".png"));
+		UTexture2D* Texture = FPaths::FileExists(File) ? FImageUtils::ImportFileAsTexture2D(File) : nullptr;
+		if (Texture)
+		{
+			Texture->AddToRoot(); // shared by every menu for the whole run
+		}
+		Cache.Add(W, Texture);
+		return Texture;
+	}
+
+	/** A few words on how it plays, from docs/plans/weapon-roadmap.md and the armory guide. */
+	inline FText Blurb(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::AssaultRifle: return NSLOCTEXT("PressureWeaponCard", "AssaultRifle",
+			"Hitscan, about nine rounds a second. Each bullet charges the combo meter a little. A rifle kill refills every power weapon's charges.");
+		case EPressureWeapon::Shotgun: return NSLOCTEXT("PressureWeaponCard", "Shotgun",
+			"Ten instant pellets in a narrow cone: keep the group tight for more combo score. Alt fire lobs a core that bursts on contact. Shoot it in the air for a wider blast.");
+		case EPressureWeapon::Knives: return NSLOCTEXT("PressureWeaponCard", "Knives",
+			"Thrown from the left hand, one per click. Every knife is its own parryable projectile, and counts as a ranged hit even at arm's length.");
+		case EPressureWeapon::ChainWhip: return NSLOCTEXT("PressureWeaponCard", "ChainWhip",
+			"Casts the sickle out to 5 m. Click again within 0.9 s for a right cut, a left cut and a rising backhand. The third hit deals double damage, then cools down.");
+		case EPressureWeapon::FlameArm: return NSLOCTEXT("PressureWeaponCard", "FlameArm",
+			"Eight short traces through the widest cone in the loadout, out to 5 m. One pulse per press.");
+		case EPressureWeapon::LightningGun: return NSLOCTEXT("PressureWeaponCard", "LightningGun",
+			"Hold for a beam about 19 m long. It damages 20 times a second, but counts as a combo hit only every half second.");
+		case EPressureWeapon::TrickCleaver: return NSLOCTEXT("PressureWeaponCard", "TrickCleaver",
+			"Alt fire flips between a quick short cleaver and a slow long sweep that hits 1.5x harder. The flip is itself a swing: land it for the Transform bonus.");
+		default: return FText::GetEmpty();
+		}
+	}
+
+	/** "HITSCAN  /  AUTOMATIC" and the like. */
+	inline FText TypeLine(EPressureWeapon W)
+	{
+		const FPressureWeaponSpec& S = FPressureArsenalRules::Spec(W);
+		FString Mode;
+		switch (S.Mode)
+		{
+		case EPressureFireMode::Hitscan:    Mode = S.Pellets > 1 ? TEXT("SPREAD") : TEXT("HITSCAN"); break;
+		case EPressureFireMode::Projectile: Mode = TEXT("PROJECTILE"); break;
+		case EPressureFireMode::Beam:       Mode = TEXT("BEAM"); break;
+		case EPressureFireMode::Melee:      Mode = TEXT("MELEE"); break;
+		default:                            Mode = TEXT("SPECIAL"); break;
+		}
+		const TCHAR* Trigger = S.Mode == EPressureFireMode::Beam ? TEXT("HOLD") : S.bPerPress ? TEXT("PER PRESS") : TEXT("AUTOMATIC");
+		return FText::FromString(FString::Printf(TEXT("%s  /  %s"), *Mode, Trigger));
+	}
+
+	/** Attacks a second, from the table's interval. */
+	inline float Rate(EPressureWeapon W) { return 1.f / FMath::Max(FPressureArsenalRules::Spec(W).Interval, 0.01f); }
+	/** Reach in metres (the table is in cm). */
+	inline float RangeMetres(EPressureWeapon W) { return FPressureArsenalRules::Spec(W).Range / 100.f; }
+
+	/** The stat bars are logarithmic, so a 0.9 s shotgun and a 9/s rifle both read, and 2.5 m and 100 m both fit.
+	 *  0.08 (never empty) up to 1 at 20 attacks a second / 100 m. */
+	inline float RateBar(EPressureWeapon W) { return FMath::Clamp(FMath::Loge(Rate(W)) / FMath::Loge(20.f), 0.08f, 1.f); }
+	inline float RangeBar(EPressureWeapon W) { return FMath::Clamp(FMath::Loge(FMath::Max(RangeMetres(W), 1.f)) / FMath::Loge(100.f), 0.08f, 1.f); }
+}
