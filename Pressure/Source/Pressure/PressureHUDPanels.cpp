@@ -282,7 +282,8 @@ void APressureHUD::DrawDamageFlash(float Pressure)
 	float A = HitAge >= 0.f && HitAge < 0.45f ? 0.8f * (1.f - HitAge / 0.45f) : 0.f;
 	if (Pressure >= FPressureGauge::Critical && !FPressureGauge::IsFull(Pressure))
 	{
-		A = FMath::Max(A, 0.3f + 0.12f * FMath::Sin(Time * 5.f));
+		const bool bSteady = UPressureGameUserSettings::Get()->bReduceMotion;
+		A = FMath::Max(A, bSteady ? 0.3f : 0.3f + 0.12f * FMath::Sin(Time * 5.f));
 	}
 	if (A <= 0.01f)
 	{

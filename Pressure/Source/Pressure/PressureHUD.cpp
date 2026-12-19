@@ -11,6 +11,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "Fonts/FontMeasure.h"
 #include "UI/PressureFont.h"
@@ -46,6 +47,11 @@ APressureHUD::APressureHUD()
 void APressureHUD::BeginPlay()
 {
 	Super::BeginPlay();
+	// Both match and ship HUDs draw the gauge. Keep these references across respawns.
+	GaugePanel = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugePanel.T_GaugePanel"));
+	GaugeGlass = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeGlass.T_GaugeGlass"));
+	GaugeReach = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeReach.T_GaugeReach"));
+	GaugeBreak = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeBreak.T_GaugeBreak"));
 	if (!IsMatchHUD())
 	{
 		return;
@@ -95,6 +101,7 @@ bool APressureHUD::BeginFrame()
 	UIScale = Canvas->ClipY / 1080.f;
 	GatherFrameActors();
 	UpdateCombat(DeltaTime);
+	DrawGaugeGlass(); // behind every HUD layer, including the reticle and minimap
 	return true;
 }
 

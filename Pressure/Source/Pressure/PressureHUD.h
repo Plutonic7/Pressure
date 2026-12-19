@@ -22,7 +22,7 @@ class UTextureRenderTarget2D;
  *
  *   top right      combo meter, tilted: rank title, bar, timer line, feed of hits
  *   top centre     the enemy in front of you: name and pressure
- *   bottom left    six weapon slots, segmented pressure gauge, dash charges, grapple
+ *   bottom left    seven weapon slots, pressure valve, dash charges, grapple, Shoto
  *   centre         crosshair with hit marker, lit weapons to its right, parry prompt lower left
  *   top left       speedometer and FPS, small, both toggled in Settings > Gameplay (testing aids)
  *   screen edges   red flash when you take damage, pulsing when your pressure is critical
@@ -158,15 +158,22 @@ private:
 	/** A hollow rectangle with square corners. */
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness);
 
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudIcons;     // dash / grapple / shoto icons, 3 cells
+	// Round 5c. UV layout and the pressure poses come from ArtSource/UI/gauge/export.cjs.
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugePanel;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeGlass;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeReach;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeBreak;
+	FVector2D GaugeOrigin() const;
+	void DrawGaugeGlass();
+	void DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Shoto);
+	void GaugeSprite(float X, float Y, float W, float H, float U, float V, float UW, float VH, float Degrees, FLinearColor Ink = FLinearColor::White);
+	void GaugeLabel(const FString& Label, float X, float Y, float Size, float Width, float Degrees, FLinearColor Ink = FLinearColor::White);
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudBarStroke; // one rough brush stroke, the combo charge bar
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudWordB;     // the painted BURSTING, cut from the mockup
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGoldArt;   // just the gold parts of it, the only part that shines
 	UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> EdgeArt; // six edge brush strokes (T_HudEdge0..5): none at D, one more per step of rank, six at S
 	float EdgeShown[6] = {};
 	float VitalsSplat = 0.f;
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudPlateRed; // the vitals plate's red splatter layer, drawn only as the rank climbs
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudPaint; // painted A-Z for the rank words (T_HudPaint)
 	/** Draws a word from the painted alphabet. Top is the top of the glyph cell, H its height. */
 	void DrawPainted(const FString& InText, float Left, float Top, float H, const FLinearColor& Color, float ShadowOffset);
@@ -241,7 +248,13 @@ private:
 	float LastPressure = -1.f;
 	float PressureTrail = -1.f;  // lags behind the gauge after a hit (the bright chunk on the bar is what was just added)
 	float DamageFlashTime = -10.f;
-	float VentFrom = 0.f;
+	TWeakObjectPtr<const APressureCharacter> GaugeOwner;
+	float NeedlePressure = 0.f;
+	float NeedleStart = 0.f;
+	float NeedleTime = -1.f;
+	int32 GaugeStep = INDEX_NONE;
+	int32 PreviousGaugeStep = INDEX_NONE;
+	float GaugeStepTime = 0.f;
 	float VentTime = -10.f;
 
 	FString Notice;

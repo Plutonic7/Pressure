@@ -96,9 +96,14 @@ namespace PressureCombat
 		const FVector At = MiddleOfBody(Who);
 		APressureCameraManager::ShakeNear(World, At, FPressureGauge::BurstRadius);
 		// Steam up the body and hot streaks thrown out as far as the explosion reaches.
-		for (const float Z : { -60.f, 0.f, 60.f })
+		// Not the steam for your own body: from inside it whites out the cracks running across your screen.
+		const APawn* Body = Cast<APawn>(Who);
+		if (!Body || !Body->IsLocallyControlled())
 		{
-			APressureAirPuff::Spawn(World, At + FVector(0.f, 0.f, Z), false, 1.7f, 0.8f);
+			for (const float Z : { -60.f, 0.f, 60.f })
+			{
+				APressureAirPuff::Spawn(World, At + FVector(0.f, 0.f, Z), false, 1.7f, 0.8f);
+			}
 		}
 		for (int32 i = 0; i < 16; ++i)
 		{
