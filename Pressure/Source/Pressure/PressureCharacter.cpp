@@ -740,16 +740,21 @@ void APressureCharacter::Tick(float DeltaSeconds)
 		ApplyLoadout(PendingLoadout);
 	}
 
-	// Apex-style speed feel: a few extra degrees of FOV while sliding (your own camera only).
+	// Speed-driven FOV widening in every movement state (your own camera only).
 	if (IsLocallyControlled())
 	{
 		const UPressureMovementComponent* PressureMovement = GetPressureMovement();
-		const bool bSliding = PressureMovement && PressureMovement->IsSliding();
-		CurrentFOVKick = FMath::FInterpTo(CurrentFOVKick, bSliding ? SlideFOVKick : 0.f, DeltaSeconds, 8.f);
-		FOVPunch = FMath::FInterpTo(FOVPunch, 0.f, DeltaSeconds, FPressureShakeRules::PunchSettle);
 		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
-		// The heavy-shot punch scales with the screen shake setting (and Reduce motion).
-		FirstPersonCameraComponent->SetFieldOfView((Settings ? Settings->FieldOfView : 90.f) + CurrentFOVKick + FOVPunch * (Settings ? Settings->GetShakeScale() : 1.f));
+		const float TargetScale = PressureMovement
+			? FPressureSpeedFOVRules::TargetScale(GetVelocity().Size2D(), PressureMovement->MaxWalkSpeed, SpeedFOVFullSpeed, SpeedFOVMaxScale, Settings && Settings->bReduceMotion)
+			: 1.f;
+		CurrentFOVScale = FMath::FInterpTo(CurrentFOVScale, TargetScale, DeltaSeconds, FPressureSpeedFOVRules::InterpSpeed);
+		FOVPunch = FMath::FInterpTo(FOVPunch, 0.f, DeltaSeconds, FPressureShakeRules::PunchSettle);
+		const float BaseFOV = Settings ? Settings->FieldOfView : 90.f;
+		// The heavy-shot punch adds on top and scales with the screen shake setting (and Reduce motion).
+		FirstPersonCameraComponent->SetFieldOfView(
+			FPressureSpeedFOVRules::ApplyScale(BaseFOV, CurrentFOVScale)
+			+ FOVPunch * (Settings ? Settings->GetShakeScale() : 1.f));
 	}
 }
 
