@@ -1,6 +1,4 @@
-// PRESSURE - your own first-person arms. The mannequin's real arms and hands are reached out (UPressureBodyMesh::Reach) to wherever the held weapon,
-// the kusarigama's coil, or the inspect / Shoto hand is, so nothing floats and no hand is invented. Only the arms draw unless the whole body is
-// shown (looking down, inspect).
+// PRESSURE - first-person arms. Uses the same grips as the full body, scaled for the camera.
 
 #pragma once
 
@@ -14,7 +12,7 @@ class PRESSURE_API UPressureViewArms : public UPressureBodyMesh
 	GENERATED_BODY()
 
 public:
-	UPressureViewArms() { HandScale = 0.8f; ArmStretch = 1.15f; } // the mannequin's hands are big next to the weapon models
+	UPressureViewArms() { HandScale = 0.8f; } // the mannequin's hands are big next to the weapon models
 	/** The whole body is shown (look-down, inspect) rather than just the arms. */
 	void SetFullBody(bool bFull) { if (bFullBody != bFull) { bFullBody = bFull; Refresh(); } }
 	/** A weapon is held in view, so the arms draw. */

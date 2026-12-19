@@ -8,6 +8,7 @@
 #include "Engine/Font.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Misc/PackageName.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
@@ -81,6 +82,18 @@ void APressureWeaponPickup::OnRep_State()
 {
 	if (Weapon < EPressureWeapon::Count)
 	{
+		// The weapon's own Blender model (2026-12-19), lying along the rack and centred over the spot; the cube stays only if
+		// the model is not imported.
+		const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(Weapon));
+		const FString ModelPath = FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/SM_%s_Rough"), *Name, *Name);
+		if (UStaticMesh* Model = FPackageName::DoesPackageExist(ModelPath) ? LoadObject<UStaticMesh>(nullptr, *ModelPath) : nullptr)
+		{
+			const float Size = Weapon == EPressureWeapon::Coin ? 2.5f : 1.f; // the coin is small next to the guns
+			Block->SetStaticMesh(Model);
+			Block->SetRelativeScale3D(FVector(Size));
+			Block->SetRelativeLocation(FVector(0.f, 0.f, 75.f) - Model->GetBounds().Origin * Size);
+			Label->SetRelativeLocation(FVector(0.f, 0.f, 75.f + Model->GetBounds().BoxExtent.Z * Size + 25.f));
+		}
 		Label->SetText(FText::FromString(FPressureArsenalRules::Spec(Weapon).Name));
 		Label->SetWorldSize(FPressureRules::IsIntermediate(Weapon) ? 22.f : 32.f); // rack names sit side by side
 	}

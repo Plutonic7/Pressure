@@ -16,6 +16,7 @@
 #include "Pressure.h"
 #include "PressureGameUserSettings.h"
 #include "PressureAirPuff.h"
+#include "PressureSlideDust.h"
 #include "PressureBodyMesh.h"
 #include "PressureViewArms.h"
 #include "PressureMovementComponent.h"
@@ -120,6 +121,8 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	GrappleLinks->SetUsingAbsoluteRotation(true);
 	GrappleLinks->SetUsingAbsoluteScale(true);
 	GrappleLinks->SetHiddenInGame(true);
+	SlideDust = CreateDefaultSubobject<UPressureSlideDust>(TEXT("Slide Dust"));
+	SlideDust->SetupAttachment(GetCapsuleComponent());
 
 	InitItemComponents(); // upgradable item models on the arms (PressureCharacterItems.cpp)
 }
@@ -831,10 +834,10 @@ void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim
 		}
 		default:                    Target->SetAnimationMode(EAnimationMode::AnimationBlueprint); break; // back to the normal Anim Blueprint
 		}
-		// Crouch and slide clips only move the body: the arms still hold the weapon over them. Mantle and the Shoto draw keep their own arms.
+		// Keep the grip over body clips, including the draw. Mantling needs both hands free.
 		if (UPressureBodyMesh* PoseMesh = Cast<UPressureBodyMesh>(Target))
 		{
-			PoseMesh->bHoldOverClip = Desired == EBodyAnim::Slide || Desired == EBodyAnim::CrouchIdle || Desired == EBodyAnim::CrouchWalk;
+			PoseMesh->bHoldOverClip = Desired != EBodyAnim::Mantle && Desired != EBodyAnim::Default;
 		}
 		Current = Desired;
 	}

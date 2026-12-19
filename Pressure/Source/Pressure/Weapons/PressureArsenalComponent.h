@@ -138,7 +138,7 @@ private:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastBulletHoles(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals);
 	float WallKickStart = -10.f;
-	FVector KusaGrip = FVector(0.f, 0.f, 0.f); // where the free hand sits against the coil, from its centre (mesh space) // when a melee weapon last struck a wall: the held weapon rebounds
+
 	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f, bool bFlip = false);
 	/** Seconds between shots of W: the trick cleaver's depend on its form. */
 	float IntervalFor(EPressureWeapon W) const;
@@ -262,10 +262,8 @@ private:
 	bool bKusaRestLook = false; // the sickle head shown at rest in your view (its own materials, not the flight glow)
 	float ThrowDist = 500.f;                                           // how far the sickle goes (cm): a wall or 5 m, whichever is first
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoView;   // the katana swung by V
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoHand;   // the left hand and forearm holding it
 	FVector ShotoScale = FVector::OneVector;
 	mutable float ShotoSwipeStart = -10.f;
-	bool bShotoWasShown = false;
 	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
 	TArray<FBladeSample> BladeTrail;
 	EPressureWeapon TrailWeapon = EPressureWeapon::Shoto;

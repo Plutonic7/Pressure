@@ -6,6 +6,8 @@
 #include "Engine/SkeletalMesh.h"
 #include "Animation/Skeleton.h"
 #include "PressureCharacter.h"
+#include "PressureViewArms.h"
+#include "Engine/World.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -45,6 +47,37 @@ bool FCharacterModelSkinnedToMannequinTest::RunTest(const FString&)
 {
 	CheckPlayerModel(*this, TEXT("BodyMesh"), CharacterSetting(TEXT("BodyMesh")));
 	CheckPlayerModel(*this, TEXT("FirstPersonBodyMesh"), CharacterSetting(TEXT("FirstPersonBodyMesh")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCharacterWeaponGripTest, "Pressure.Character.Model.WeaponGrip", ModelFlags)
+bool FCharacterWeaponGripTest::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	using W = EPressureWeapon;
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	for (const bool bView : { false, true })
+	{
+		const FString View = bView ? TEXT("First person") : TEXT("Body");
+		USkeletalMesh* Model = Cast<USkeletalMesh>(CharacterSetting(bView ? TEXT("FirstPersonBodyMesh") : TEXT("BodyMesh")).TryLoad());
+		if (!TestNotNull(View, Model)) { continue; }
+		UPressureBodyMesh* Mesh = bView ? NewObject<UPressureViewArms>(World) : NewObject<UPressureBodyMesh>(World);
+		Mesh->SetSkeletalMeshAsset(Model);
+		Mesh->RegisterComponentWithWorld(World);
+		const FTransform Gun(FRotator(26, 75, -12), FVector(35, 12, 126), FVector(bView ? R::ViewScale(W::AssaultRifle) : 1.0f));
+		Mesh->ReachGrip(1, Gun, R::Grip(W::AssaultRifle));
+		Mesh->RefreshBoneTransforms();
+		auto At = [&](const TCHAR* Bone) { return Gun.InverseTransformPosition(Mesh->GetBoneLocation(Bone)); };
+		// The rifle handle is 5.2 cm deep, tilted back 18 degrees, centred at (-1, 0, -3.8) in the asset.
+		const FVector Middle = At(TEXT("middle_02_r"));
+		const FVector Front(0.951, 0, -0.309);
+		TestTrue(View + TEXT(" middle joint wraps around the front of the rifle grip ") + Middle.ToString(),
+			FVector::DotProduct(Middle - FVector(-1, 0, -3.8), Front) > 2.6);
+		TestTrue(View + TEXT(" fingers cross to the opposite side of the handle"),
+			At(TEXT("middle_01_r")).Y > 2.25 && At(TEXT("middle_03_r")).Y < -2.25);
+		Mesh->UnregisterComponent();
+	}
+	World->DestroyWorld(false);
 	return true;
 }
 

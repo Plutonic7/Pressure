@@ -1,12 +1,13 @@
-// PRESSURE - how the mannequin's fingers close round a handle. Authored in ArtSource/Characters/Player/build_grip_pose.py (the posed copy in
-// Player.blend, preview GripPreview.png); keep these numbers in step with FINGER_DEG and THUMB_FRACTION there.
-
+// PRESSURE - contact on a held mesh, in model centimetres. Shared by the view arms and world body.
 #pragma once
 
-namespace PressureGripPose
+#include "CoreMinimal.h"
+
+struct FPressureGrip
 {
-	/** Degrees at joints 01, 02, 03 of the index, middle, ring and pinky for a closed grip round the kusarigama's 5 cm handle. */
-	constexpr float FingerDeg[3] = { 50.f, 55.f, 40.f };
-	/** Thumb joints 01..03: the share of the way each segment turns to point at the middle finger's middle joint. */
-	constexpr float ThumbShare[3] = { 0.35f, 0.5f, 0.5f };
-}
+	FVector Point;
+	FVector Fwd;      // wrist towards the knuckles
+	FVector Across;   // index towards pinky, along the handle
+	float HalfDepth;  // from the centre to the front of the handle
+	float HalfWidth;  // toward the palm, zero for a palm supporting the underside
+};

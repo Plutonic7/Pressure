@@ -133,6 +133,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Grapple")
 	TObjectPtr<class UInstancedStaticMeshComponent> GrappleLinks;
 
+	/** A light trail of dust from the feet while sliding (2026-12-19). */
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Movement")
+	TObjectPtr<class UPressureSlideDust> SlideDust;
+
 	/** Rope thickness (cm). */
 	UPROPERTY(EditAnywhere, Category="Pressure|Grapple")
 	float GrappleRopeThickness = 3.f;

@@ -359,4 +359,64 @@ bool FArsenalNewWeapons::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalInspectFreeHandTest, "Pressure.Arsenal.InspectFreeHandHoldsTheWeapon", ArsenalFlags)
+bool FArsenalInspectFreeHandTest::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	using W = EPressureWeapon;
+	// Every weapon whose inspect brings the free hand up must give that hand somewhere on the weapon to hold (2026-12-19: it used
+	// to reach a point in the air beside it). The kusarigama's hand tosses the ball instead.
+	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i)
+	{
+		const W Weapon = static_cast<W>(i);
+		if (Weapon == W::ChainWhip || Weapon == W::Shoto || Weapon == W::Grapple) { continue; }
+		const bool bHandComesUp = R::InspectPose(Weapon, 0.5f).Hand > 0.5f;
+		TestTrue(FString::Printf(TEXT("%s: a free hand that comes up has a grip on the weapon"), R::Spec(Weapon).Name),
+			!bHandComesUp || R::InspectGrip(Weapon).HalfDepth > 0.f);
+	}
+	TestTrue(TEXT("two-handed weapons keep their support grip through the inspect"),
+		R::InspectGrip(W::Railcannon).Point.Equals(R::SupportGrip(W::Railcannon).Point));
+	TestEqual(TEXT("the coin inspect leaves the other hand down"), R::InspectPose(W::Coin, 0.5f).Hand, 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalCoinThumbFlickTest, "Pressure.Arsenal.CoinThumbFlicksUpAndBack", ArsenalFlags)
+bool FArsenalCoinThumbFlickTest::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	TestEqual(TEXT("at rest before the click"), R::CoinThumbLift(-0.1f), 0.f);
+	TestEqual(TEXT("tucked at the click"), R::CoinThumbLift(0.f), 0.f);
+	TestEqual(TEXT("fully up once it strikes the coin"), R::CoinThumbLift(R::CoinThumbUpTime), 1.f);
+	const float Mid = R::CoinThumbLift(R::CoinThumbUpTime + R::CoinThumbBackTime * 0.5f);
+	TestTrue(TEXT("on its way back down"), Mid > 0.f && Mid < 1.f);
+	TestEqual(TEXT("back where it was"), R::CoinThumbLift(R::CoinThumbUpTime + R::CoinThumbBackTime + 0.01f), 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalKusaBallHandTest, "Pressure.Arsenal.KusaBallHandOpensToTossAndClosesToCatch", ArsenalFlags)
+bool FArsenalKusaBallHandTest::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	using W = EPressureWeapon;
+	// The ball is in the hand before the toss (A 0.2), at its highest at A 0.525, and caught again by A 0.8.
+	TestEqual(TEXT("closed on the ball before the toss"), R::InspectPose(W::ChainWhip, 0.2f).HandClosed, 1.f);
+	TestTrue(TEXT("open while the ball is at the top"), R::InspectPose(W::ChainWhip, 0.525f).HandClosed < 0.1f);
+	TestEqual(TEXT("closed again once it is caught"), R::InspectPose(W::ChainWhip, 0.8f).HandClosed, 1.f);
+	TestTrue(TEXT("an open hand is nearly flat"), R::KusaBallCurl(0.f) < 0.3f);
+	TestTrue(TEXT("a closed hand cups the ball, past a plain grip"), R::KusaBallCurl(1.f) > 1.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalCoinTwirlTest, "Pressure.Arsenal.CoinInspectTwirlsOnEdgeAndLandsFlat", ArsenalFlags)
+bool FArsenalCoinTwirlTest::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	using W = EPressureWeapon;
+	TestEqual(TEXT("stood on its edge mid-twirl"), R::InspectPose(W::Coin, 0.4f).Rotation.Roll, -90.0);
+	TestEqual(TEXT("spun whole turns by the end"), R::InspectPose(W::Coin, 1.f).Rotation.Yaw, R::CoinTwirlTurns * 360.0);
+	TestEqual(TEXT("lying flat again at the end"), R::InspectPose(W::Coin, 1.f).Rotation.Roll, 0.0);
+	TestEqual(TEXT("no free hand"), R::InspectPose(W::Coin, 0.4f).Hand, 0.f);
+	return true;
+}
+
 #endif
