@@ -5,13 +5,13 @@
 namespace
 {
 	// The pick order of the LOADOUT tab. The first four are the default loadout.
-	constexpr EPressureWeapon LightWeapons[] = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
+	constexpr EPressureWeapon LightPicks[] = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
 		EPressureWeapon::ChainWhip, EPressureWeapon::FlameArm, EPressureWeapon::LightningGun, EPressureWeapon::TrickCleaver };
 }
 
 bool FPressureLoadoutRules::IsLight(EPressureWeapon W)
 {
-	for (const EPressureWeapon L : LightWeapons)
+	for (const EPressureWeapon L : LightPicks)
 	{
 		if (W == L) { return true; }
 	}
@@ -20,7 +20,7 @@ bool FPressureLoadoutRules::IsLight(EPressureWeapon W)
 
 void FPressureLoadoutRules::DefaultLoadout(EPressureWeapon (&Out)[LoadoutSize])
 {
-	for (int32 i = 0; i < LoadoutSize; ++i) { Out[i] = LightWeapons[i]; }
+	for (int32 i = 0; i < LoadoutSize; ++i) { Out[i] = LightPicks[i]; }
 }
 
 bool FPressureLoadoutRules::IsValidLoadout(const EPressureWeapon (&In)[LoadoutSize])
@@ -54,13 +54,13 @@ void FPressureLoadoutRules::FromArray(const TArray<EPressureWeapon>& In, EPressu
 
 EPressureWeapon FPressureLoadoutRules::NextChoice(const EPressureWeapon (&Loadout)[LoadoutSize], int32 SlotIndex)
 {
-	constexpr int32 NumLight = UE_ARRAY_COUNT(LightWeapons);
+	constexpr int32 NumLight = UE_ARRAY_COUNT(LightPicks);
 	const EPressureWeapon Current = Loadout[FMath::Clamp(SlotIndex, 0, LoadoutSize - 1)];
 	int32 From = 0;
-	for (int32 i = 0; i < NumLight; ++i) { if (LightWeapons[i] == Current) { From = i; } }
+	for (int32 i = 0; i < NumLight; ++i) { if (LightPicks[i] == Current) { From = i; } }
 	for (int32 Step = 1; Step <= NumLight; ++Step)
 	{
-		const EPressureWeapon Candidate = LightWeapons[(From + Step) % NumLight];
+		const EPressureWeapon Candidate = LightPicks[(From + Step) % NumLight];
 		bool bHeldElsewhere = false;
 		for (int32 i = 0; i < LoadoutSize; ++i) { bHeldElsewhere |= i != SlotIndex && Loadout[i] == Candidate; }
 		if (!bHeldElsewhere) { return Candidate; }
@@ -75,4 +75,27 @@ int32 FPressureLoadoutRules::KeepOrFirst(const EPressureWeapon (&Slots)[FPressur
 		if (Current != EPressureWeapon::Count && Slots[i] == Current) { return i; }
 	}
 	return 0;
+}
+
+TArrayView<const EPressureWeapon> FPressureLoadoutRules::LightWeapons()
+{
+	return LightPicks;
+}
+
+bool FPressureLoadoutRules::Assign(EPressureWeapon (&Loadout)[LoadoutSize], int32 SlotIndex, EPressureWeapon W)
+{
+	if (!IsLight(W) || SlotIndex < 0 || SlotIndex >= LoadoutSize)
+	{
+		return false;
+	}
+	for (int32 i = 0; i < LoadoutSize; ++i)
+	{
+		if (i != SlotIndex && Loadout[i] == W)
+		{
+			Loadout[i] = Loadout[SlotIndex]; // held elsewhere: the two slots trade
+			break;
+		}
+	}
+	Loadout[SlotIndex] = W;
+	return true;
 }

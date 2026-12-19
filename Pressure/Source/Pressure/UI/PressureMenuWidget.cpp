@@ -1,19 +1,15 @@
-// PRESSURE - pause menu + settings menu.
+// PRESSURE - the pause menu.
 
 #include "UI/PressureMenuWidget.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/BackgroundBlur.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/ButtonSlot.h"
 #include "Components/EditableTextBox.h"
-#include "Kismet/GameplayStatics.h"
-#include "UI/PressureCrosshairPreview.h"
-#include "UI/PressureFont.h"
-#include "UI/PressureMenuStyle.h"
 #include "Components/HorizontalBox.h"
-#include "Components/Image.h"
-#include "Engine/Texture2D.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/ScrollBox.h"
@@ -24,16 +20,25 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Components/WidgetSwitcher.h"
+#include "Components/WidgetSwitcherSlot.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Containers/Ticker.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 #include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Combat/PressureComboComponent.h"
 #include "PressureCharacter.h"
 #include "PressureGameUserSettings.h"
-#include "Weapons/PressureArsenal.h"
-#include "Weapons/PressureArsenalComponent.h"
-#include "Weapons/PressureLoadout.h"
 #include "PressurePlayerController.h"
+#include "UI/PressureCrosshairPreview.h"
+#include "UI/PressureFont.h"
+#include "UI/PressureLoadoutCell.h"
+#include "UI/PressureMenuStyle.h"
 #include "UI/PressureSettingRow.h"
+#include "UI/PressureWeaponCard.h"
+#include "Weapons/PressureArsenalComponent.h"
 
 #define LOCTEXT_NAMESPACE "PressureMenu"
 
@@ -42,9 +47,9 @@ using namespace PressureMenuStyle;
 namespace
 {
 	TAutoConsoleVariable<int32> CVarMenuStartTab(TEXT("pressure.MenuStartTab"), 0,
-		TEXT("Testing aid: 1-6 opens the pause menu straight on that settings tab (1 Gameplay ... 5 Audio, 6 Loadout). 0 = the pause page."));
+		TEXT("Testing aid: opens the pause menu straight on a page. 1-5 an OPTIONS sub-tab (1 Gameplay ... 5 Audio), 6 LOADOUT, 7 MULTIPLAYER. 0 = SYSTEM."));
 
-	/** A solid strip (rules, accent bars). */
+	/** A solid strip (rules, underlines, bars). */
 	UWidget* MakeStrip(UWidgetTree* Tree, const FLinearColor& Color, float Width, float Height)
 	{
 		USizeBox* Size = Tree->ConstructWidget<USizeBox>();
@@ -55,6 +60,55 @@ namespace
 		Size->AddChild(Fill);
 		return Size;
 	}
+
+	/** Spaced-out capitals, the menu's label voice. */
+	UTextBlock* Spaced(UWidgetTree* Tree, const FText& Text, float Size, const FLinearColor& Color, int32 Spacing)
+	{
+		UTextBlock* Block = UPressureSettingRow::MakeText(Tree, Text, 0, Color);
+		FSlateFontInfo Font = PressureFont(Size);
+		Font.LetterSpacing = Spacing;
+		Block->SetFont(Font);
+		return Block;
+	}
+
+	const FVector2D SlotCellSize(232.f, 150.f);
+	const FVector2D ExtraCellSize(180.f, 116.f);
+	const FVector2D ArsenalCellSize(232.f, 134.f);
+	const FVector2D SummaryCellSize(220.f, 128.f);
+	const FVector2D DetailPictureSize(512.f, 288.f);
+
+#if !UE_BUILD_SHIPPING
+	/** "pressure.MenuCapture [folder]": waits for the local player, opens the menu, and hands over to CaptureForReview. */
+	void MenuCaptureCommand(const TArray<FString>& Args, UWorld* World)
+	{
+		const FString Folder = Args.Num() > 0 ? Args[0] : FPaths::ProjectSavedDir() / TEXT("MenuCapture");
+		TWeakObjectPtr<UWorld> WeakWorld(World);
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakWorld, Folder, Tries = 0](float) mutable
+		{
+			UWorld* W = WeakWorld.Get();
+			APressurePlayerController* PC = W ? Cast<APressurePlayerController>(W->GetFirstPlayerController()) : nullptr;
+			if (!PC || !PC->GetPawn())
+			{
+				return ++Tries < 60; // up to 30 s for the map and the pawn
+			}
+			TArray<UUserWidget*> Open;
+			UWidgetBlueprintLibrary::GetAllWidgetsOfClass(W, Open, UPressureMenuWidget::StaticClass(), true);
+			if (Open.IsEmpty())
+			{
+				PC->ToggleMenu();
+				UWidgetBlueprintLibrary::GetAllWidgetsOfClass(W, Open, UPressureMenuWidget::StaticClass(), true);
+			}
+			if (UPressureMenuWidget* Menu = Open.IsEmpty() ? nullptr : Cast<UPressureMenuWidget>(Open[0]))
+			{
+				Menu->CaptureForReview(Folder);
+			}
+			return false;
+		}), 0.5f);
+	}
+	FAutoConsoleCommandWithWorldAndArgs MenuCaptureCmd(TEXT("pressure.MenuCapture"),
+		TEXT("Testing aid: opens the pause menu and saves a screenshot (with the UI) of each tab into [folder] (default Saved/MenuCapture)."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuCaptureCommand));
+#endif
 }
 
 void UPressureMenuWidget::NativeOnInitialized()
@@ -64,48 +118,60 @@ void UPressureMenuWidget::NativeOnInitialized()
 	Build();
 }
 
+// ---------------------------------------------------------------- frame
+
 void UPressureMenuWidget::Build()
 {
 	UOverlay* Root = WidgetTree->ConstructWidget<UOverlay>();
 	WidgetTree->RootWidget = Root;
 
-	// The game stays visible behind a dark wash.
+	// The game stays faintly visible, blurred, behind a dark wash.
+	UBackgroundBlur* Blur = WidgetTree->ConstructWidget<UBackgroundBlur>();
+	Blur->SetBlurStrength(8.f);
+	UOverlaySlot* BlurSlot = Root->AddChildToOverlay(Blur);
+	BlurSlot->SetHorizontalAlignment(HAlign_Fill);
+	BlurSlot->SetVerticalAlignment(VAlign_Fill);
 	UBorder* Dim = WidgetTree->ConstructWidget<UBorder>();
-	Dim->SetBrush(Box(FLinearColor(0.f, 0.f, 0.f, 0.72f)));
+	Dim->SetBrush(Box(Backdrop));
 	UOverlaySlot* DimSlot = Root->AddChildToOverlay(Dim);
 	DimSlot->SetHorizontalAlignment(HAlign_Fill);
 	DimSlot->SetVerticalAlignment(VAlign_Fill);
 
-	// A red rail down the left edge of the screen.
-	UOverlaySlot* RailSlot = Root->AddChildToOverlay(MakeStrip(WidgetTree, Red, 10.f, 0.f));
-	RailSlot->SetHorizontalAlignment(HAlign_Left);
-	RailSlot->SetVerticalAlignment(VAlign_Fill);
+	UVerticalBox* Main = WidgetTree->ConstructWidget<UVerticalBox>();
+	UOverlaySlot* MainSlot = Root->AddChildToOverlay(Main);
+	MainSlot->SetHorizontalAlignment(HAlign_Fill);
+	MainSlot->SetVerticalAlignment(VAlign_Fill);
+	MainSlot->SetPadding(FMargin(72.f, 30.f, 72.f, 24.f));
 
-	PageSwitcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
-	UOverlaySlot* PageSlot = Root->AddChildToOverlay(PageSwitcher);
-	PageSlot->SetHorizontalAlignment(HAlign_Center);
-	PageSlot->SetVerticalAlignment(VAlign_Center);
+	Main->AddChildToVerticalBox(BuildHeader());
+	Main->AddChildToVerticalBox(MakeStrip(WidgetTree, Edge, 0.f, 1.f))->SetPadding(FMargin(0.f, 0.f, 0.f, 26.f));
 
-	PageSwitcher->AddChild(BuildPausePage());
+	TopSwitcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
+	UVerticalBoxSlot* PagesSlot = Main->AddChildToVerticalBox(TopSwitcher);
+	PagesSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	// Same order as ETopTab.
+	TopSwitcher->AddChild(BuildSystemPage());
+	TopSwitcher->AddChild(BuildLoadoutPage());
+	TopSwitcher->AddChild(BuildOptionsPage());
+	TopSwitcher->AddChild(BuildMultiplayerPage());
+	for (UWidget* Page : TopSwitcher->GetAllChildren())
+	{
+		if (UWidgetSwitcherSlot* PageSlot = Cast<UWidgetSwitcherSlot>(Page->Slot))
+		{
+			PageSlot->SetHorizontalAlignment(HAlign_Center);
+			PageSlot->SetVerticalAlignment(VAlign_Fill);
+		}
+	}
 
-	USizeBox* PanelSize = WidgetTree->ConstructWidget<USizeBox>();
-	PanelSize->SetWidthOverride(1000.f);
-	PanelSize->SetHeightOverride(760.f);
-	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>();
-	Panel->SetBrush(Box(Black, Red, 2.f));
-	Panel->SetPadding(FMargin(32.f, 24.f));
-	PanelSize->AddChild(Panel);
-	Panel->SetContent(BuildSettingsPage());
-	PageSwitcher->AddChild(PanelSize);
-
-	PageSwitcher->AddChild(BuildMultiplayerPage());
+	Main->AddChildToVerticalBox(MakeStrip(WidgetTree, Edge, 0.f, 1.f))->SetPadding(FMargin(0.f, 18.f, 0.f, 0.f));
+	Main->AddChildToVerticalBox(BuildFooter())->SetPadding(FMargin(0.f, 12.f, 0.f, 0.f));
 
 	// "Are you sure?" for Reset to defaults, over everything (Quinn 2026-12-13): Yes or No.
 	UBorder* Confirm = WidgetTree->ConstructWidget<UBorder>();
 	Confirm->SetBrush(Box(FLinearColor(0.f, 0.f, 0.f, 0.6f)));
 	UBorder* Card = WidgetTree->ConstructWidget<UBorder>();
-	Card->SetBrush(Box(Black, Red, 2.f));
-	Card->SetPadding(FMargin(40.f, 28.f));
+	Card->SetBrush(Box(Panel, Accent, 1.f));
+	Card->SetPadding(FMargin(48.f, 30.f));
 	UVerticalBox* Stack = WidgetTree->ConstructWidget<UVerticalBox>();
 	UTextBlock* Ask = UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("ResetAsk", "ARE YOU SURE?"), 34, TextMain);
 	Stack->AddChildToVerticalBox(Ask)->SetHorizontalAlignment(HAlign_Center);
@@ -115,6 +181,7 @@ void UPressureMenuWidget::Build()
 	SubSlot->SetPadding(FMargin(0.f, 6.f, 0.f, 18.f));
 	UHorizontalBox* Choices = WidgetTree->ConstructWidget<UHorizontalBox>();
 	MakeButton(LOCTEXT("ResetYes", "YES"), Choices)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnResetYes);
+	Choices->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetPadding(FMargin(6.f, 0.f));
 	MakeButton(LOCTEXT("ResetNo", "NO"), Choices)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnResetNo);
 	Stack->AddChildToVerticalBox(Choices)->SetHorizontalAlignment(HAlign_Center);
 	Card->SetContent(Stack);
@@ -128,125 +195,532 @@ void UPressureMenuWidget::Build()
 	ConfirmSlot->SetHorizontalAlignment(HAlign_Fill);
 	ConfirmSlot->SetVerticalAlignment(VAlign_Fill);
 	ResetConfirm = Confirm;
+
+	SelectTopTab(TabSystem);
 }
 
-UTextBlock* UPressureMenuWidget::AddTextButton(UVerticalBox* Page, const FText& Label, UButton*& OutButton)
+UWidget* UPressureMenuWidget::MakeKeyGlyph(const FText& Key)
 {
-	OutButton = WidgetTree->ConstructWidget<UButton>();
-	OutButton->SetStyle(Button());
-	UTextBlock* Text = UPressureSettingRow::MakeText(WidgetTree, Label, 26, TextMain);
-	FSlateFontInfo Font = PressureFont(26.f, true);
-	Font.LetterSpacing = 60;
-	Text->SetFont(Font);
-	Text->SetJustification(ETextJustify::Center);
-	if (UButtonSlot* TextSlot = Cast<UButtonSlot>(OutButton->AddChild(Text)))
+	UBorder* Glyph = WidgetTree->ConstructWidget<UBorder>();
+	Glyph->SetBrush(Box(FLinearColor(1.f, 1.f, 1.f, 0.05f), EdgeBright, 1.f));
+	Glyph->SetPadding(FMargin(8.f, 2.f));
+	Glyph->SetHorizontalAlignment(HAlign_Center);
+	Glyph->SetContent(UPressureSettingRow::MakeText(WidgetTree, Key, 14, TextMain));
+	return Glyph;
+}
+
+UWidget* UPressureMenuWidget::MakeSectionLabel(const FText& Text)
+{
+	UHorizontalBox* Label = WidgetTree->ConstructWidget<UHorizontalBox>();
+	UHorizontalBoxSlot* MarkSlot = Label->AddChildToHorizontalBox(MakeStrip(WidgetTree, Accent, 4.f, 14.f));
+	MarkSlot->SetVerticalAlignment(VAlign_Center);
+	MarkSlot->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+	Label->AddChildToHorizontalBox(Spaced(WidgetTree, Text, 15.f, TextDim, 260))->SetVerticalAlignment(VAlign_Center);
+	return Label;
+}
+
+UWidget* UPressureMenuWidget::BuildHeader()
+{
+	UHorizontalBox* Header = WidgetTree->ConstructWidget<UHorizontalBox>();
+
+	UHorizontalBoxSlot* BrandSlot = Header->AddChildToHorizontalBox(Spaced(WidgetTree, LOCTEXT("Brand", "PRESSURE"), 22.f, TextDim, 700));
+	BrandSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	BrandSlot->SetVerticalAlignment(VAlign_Center);
+
+	// Q [tabs] E, like a pair of shoulder buttons.
+	Header->AddChildToHorizontalBox(MakeKeyGlyph(LOCTEXT("PrevTabKey", "Q")))->SetVerticalAlignment(VAlign_Center);
+	const FText Names[TabCount] = { LOCTEXT("TopSystem", "SYSTEM"), LOCTEXT("TopLoadout", "LOADOUT"),
+		LOCTEXT("TopOptions", "OPTIONS"), LOCTEXT("TopMultiplayer", "MULTIPLAYER") };
+	for (int32 i = 0; i < TabCount; ++i)
 	{
-		TextSlot->SetPadding(FMargin(40.f, 8.f));
-		TextSlot->SetHorizontalAlignment(HAlign_Center);
+		UButton* Tab = WidgetTree->ConstructWidget<UButton>();
+		Tab->SetStyle(TabButton());
+		UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>();
+		UTextBlock* Label = Spaced(WidgetTree, Names[i], 21.f, TextDim, 320);
+		Content->AddChildToVerticalBox(Label)->SetHorizontalAlignment(HAlign_Center);
+		UWidget* Mark = MakeStrip(WidgetTree, Accent, 0.f, 3.f);
+		Content->AddChildToVerticalBox(Mark)->SetPadding(FMargin(0.f, 8.f, 0.f, 0.f));
+		if (UButtonSlot* ContentSlot = Cast<UButtonSlot>(Tab->AddChild(Content)))
+		{
+			ContentSlot->SetPadding(FMargin(26.f, 10.f, 26.f, 0.f));
+		}
+		Header->AddChildToHorizontalBox(Tab)->SetPadding(FMargin(i == 0 ? 14.f : 2.f, 0.f, i == TabCount - 1 ? 14.f : 2.f, 0.f));
+		TopTabLabels.Add(Label);
+		TopTabMarks.Add(Mark);
+		switch (i)
+		{
+		case TabSystem:  Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTopTab0); break;
+		case TabLoadout: Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTopTab1); break;
+		case TabOptions: Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTopTab2); break;
+		default:         Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTopTab3); break;
+		}
+	}
+	Header->AddChildToHorizontalBox(MakeKeyGlyph(LOCTEXT("NextTabKey", "E")))->SetVerticalAlignment(VAlign_Center);
+
+	// Online the match goes on behind the menu: say so.
+	const bool bAlone = !GetOwningPlayer() || GetOwningPlayer()->GetNetMode() == NM_Standalone;
+	UTextBlock* State = Spaced(WidgetTree, bAlone ? LOCTEXT("StatePaused", "PAUSED") : LOCTEXT("StateLive", "ONLINE - THE MATCH GOES ON"),
+		15.f, bAlone ? TextDim : Accent, 260);
+	UHorizontalBoxSlot* StateSlot = Header->AddChildToHorizontalBox(State);
+	StateSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	StateSlot->SetHorizontalAlignment(HAlign_Right);
+	StateSlot->SetVerticalAlignment(VAlign_Center);
+	return Header;
+}
+
+UWidget* UPressureMenuWidget::BuildFooter()
+{
+	UHorizontalBox* Footer = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Footer->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	auto Hint = [&](std::initializer_list<FText> Keys, const FText& What)
+	{
+		for (const FText& Key : Keys)
+		{
+			Footer->AddChildToHorizontalBox(MakeKeyGlyph(Key))->SetPadding(FMargin(0.f, 0.f, 4.f, 0.f));
+		}
+		UHorizontalBoxSlot* WhatSlot = Footer->AddChildToHorizontalBox(Spaced(WidgetTree, What, 14.f, TextDim, 200));
+		WhatSlot->SetVerticalAlignment(VAlign_Center);
+		WhatSlot->SetPadding(FMargin(6.f, 0.f, 30.f, 0.f));
+	};
+	Hint({ LOCTEXT("HintQ", "Q"), LOCTEXT("HintE", "E") }, LOCTEXT("HintSwitch", "SWITCH TAB"));
+	Hint({ LOCTEXT("HintClick", "CLICK") }, LOCTEXT("HintSelect", "SELECT"));
+	Hint({ LOCTEXT("HintEsc", "ESC") }, LOCTEXT("HintBack", "BACK / RESUME"));
+	return Footer;
+}
+
+void UPressureMenuWidget::SelectTopTab(int32 Index)
+{
+	Index = (Index % TabCount + TabCount) % TabCount;
+	if (TopSwitcher->GetActiveWidgetIndex() == TabOptions && Index != TabOptions)
+	{
+		if (UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get())
+		{
+			Settings->SaveSettings(); // leaving OPTIONS saves, as BACK used to
+		}
+	}
+	TopSwitcher->SetActiveWidgetIndex(Index);
+	for (int32 i = 0; i < TopTabLabels.Num(); ++i)
+	{
+		TopTabLabels[i]->SetColorAndOpacity(FSlateColor(i == Index ? TextMain : TextDim));
+		TopTabMarks[i]->SetVisibility(i == Index ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+	}
+	if (Index == TabOptions)
+	{
+		RefreshRows();
+		SelectTab(TabSwitcher->GetActiveWidgetIndex());
+	}
+	if (Index == TabSystem || Index == TabLoadout)
+	{
+		RefreshLoadout();
+	}
+}
+
+// ---------------------------------------------------------------- SYSTEM
+
+UButton* UPressureMenuWidget::AddCommand(UVerticalBox* List, const FText& Label, bool bDanger)
+{
+	UButton* Button = WidgetTree->ConstructWidget<UButton>();
+	Button->SetStyle(ListButton());
+	UTextBlock* Text = Spaced(WidgetTree, Label, 26.f, bDanger ? Danger : TextMain, 240);
+	if (UButtonSlot* TextSlot = Cast<UButtonSlot>(Button->AddChild(Text)))
+	{
+		TextSlot->SetPadding(FMargin(22.f, 9.f));
+		TextSlot->SetHorizontalAlignment(HAlign_Left);
 	}
 	USizeBox* Size = WidgetTree->ConstructWidget<USizeBox>();
-	Size->SetWidthOverride(440.f);
-	Size->AddChild(OutButton);
-	UVerticalBoxSlot* ButtonSlot = Page->AddChildToVerticalBox(Size);
-	ButtonSlot->SetPadding(FMargin(0.f, 5.f));
-	ButtonSlot->SetHorizontalAlignment(HAlign_Center);
-	return Text;
+	Size->SetWidthOverride(460.f);
+	Size->AddChild(Button);
+	List->AddChildToVerticalBox(Size)->SetPadding(FMargin(0.f, 3.f));
+	return Button;
 }
 
-void UPressureMenuWidget::AddWordmark(UVerticalBox* Page, const FText& Subtitle)
+UWidget* UPressureMenuWidget::BuildSystemPage()
 {
-	// The name painted like the HUD's rank words (Quinn 2026-12-12: more character): a rough red brush slash behind,
-	// a huge P, the rest in the aggressive brush weight, the whole mark leaning up like BURSTING.
-	UOverlay* Mark = WidgetTree->ConstructWidget<UOverlay>();
-	if (UTexture2D* Stroke = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudBarStroke.T_HudBarStroke")))
+	UHorizontalBox* Page = WidgetTree->ConstructWidget<UHorizontalBox>();
+
+	UVerticalBox* Left = WidgetTree->ConstructWidget<UVerticalBox>();
+	Page->AddChildToHorizontalBox(Left)->SetPadding(FMargin(0.f, 40.f, 120.f, 0.f));
+	Left->AddChildToVerticalBox(UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("PausedTitle", "PAUSED"), 64, TextMain));
+	Left->AddChildToVerticalBox(MakeStrip(WidgetTree, Accent, 120.f, 3.f))->SetPadding(FMargin(0.f, 6.f, 0.f, 34.f));
+
+	UButton* Button = AddCommand(Left, LOCTEXT("Resume", "RESUME"));
+	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnResumeClicked);
+	Button = AddCommand(Left, LOCTEXT("CmdLoadout", "LOADOUT"));
+	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutClicked);
+	Button = AddCommand(Left, LOCTEXT("CmdOptions", "OPTIONS"));
+	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnSettingsClicked);
+	Button = AddCommand(Left, LOCTEXT("CmdMultiplayer", "MULTIPLAYER"));
+	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnMultiplayerClicked);
+	Left->AddChildToVerticalBox(MakeStrip(WidgetTree, Edge, 460.f, 1.f))->SetPadding(FMargin(0.f, 12.f));
+	if (APressurePlayerController* PC = Cast<APressurePlayerController>(GetOwningPlayer()); PC && !PC->IsOnShipHub())
 	{
-		UImage* Slash = WidgetTree->ConstructWidget<UImage>();
-		FSlateBrush SlashBrush;
-		SlashBrush.SetResourceObject(Stroke);
-		SlashBrush.ImageSize = FVector2D(760.f, 72.f);
-		SlashBrush.TintColor = FSlateColor(FLinearColor(0.75f, 0.02f, 0.02f, 0.95f));
-		Slash->SetBrush(SlashBrush);
-		Slash->SetRenderTransformAngle(-3.f);
-		UOverlaySlot* SlashSlot = Mark->AddChildToOverlay(Slash);
-		SlashSlot->SetHorizontalAlignment(HAlign_Center);
-		SlashSlot->SetVerticalAlignment(VAlign_Bottom);
-		SlashSlot->SetPadding(FMargin(40.f, 0.f, 0.f, 6.f));
+		const FText Label = PC->GetNetMode() == NM_ListenServer
+			? LOCTEXT("PartyHub", "RETURN PARTY TO HUB") : LOCTEXT("Hub", "RETURN TO HUB");
+		Button = AddCommand(Left, Label);
+		Button->OnClicked.AddDynamic(PC, &APressurePlayerController::ReturnToShip);
 	}
-	UHorizontalBox* Letters = WidgetTree->ConstructWidget<UHorizontalBox>();
-	auto Paint = [&](const TCHAR* Word, float Size, const FLinearColor& Ink)
+	Button = AddCommand(Left, LOCTEXT("QuitGame", "QUIT GAME"), true);
+	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnQuitClicked);
+
+	// What you are carrying, at a glance: click one to change it.
+	UVerticalBox* Right = WidgetTree->ConstructWidget<UVerticalBox>();
+	Page->AddChildToHorizontalBox(Right)->SetPadding(FMargin(0.f, 52.f, 0.f, 0.f));
+	Right->AddChildToVerticalBox(MakeSectionLabel(LOCTEXT("SummaryHeader", "EQUIPPED")))->SetPadding(FMargin(0.f, 0.f, 0.f, 14.f));
+	UHorizontalBox* SummaryRows[2] = { WidgetTree->ConstructWidget<UHorizontalBox>(), WidgetTree->ConstructWidget<UHorizontalBox>() };
+	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
 	{
-		UTextBlock* Text = UPressureSettingRow::MakeText(WidgetTree, FText::FromString(Word), 0, Ink);
-		Text->SetFont(PressureBrushFont(Size, 3));
-		Text->SetShadowOffset(FVector2D(5.f, 5.f));
-		Text->SetShadowColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.9f));
-		Letters->AddChildToHorizontalBox(Text)->SetVerticalAlignment(VAlign_Bottom);
-	};
-	Paint(TEXT("P"), 190.f, FLinearColor::White); // same colour as the rest (user 2026-12-13)
-	Paint(TEXT("RESSURE"), 112.f, FLinearColor::White);
-	UOverlaySlot* LettersSlot = Mark->AddChildToOverlay(Letters);
-	LettersSlot->SetHorizontalAlignment(HAlign_Center);
-	Mark->SetRenderTransformAngle(-5.f);
-	UVerticalBoxSlot* MarkSlot = Page->AddChildToVerticalBox(Mark);
-	MarkSlot->SetHorizontalAlignment(HAlign_Center);
-	MarkSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
-
-	// The page name on a red tag.
-	UBorder* Tag = WidgetTree->ConstructWidget<UBorder>();
-	Tag->SetBrush(Notched(Red));
-	Tag->SetPadding(FMargin(18.f, 0.f, 12.f, 0.f));
-	UTextBlock* Sub = UPressureSettingRow::MakeText(WidgetTree, Subtitle, 22, FLinearColor(0.02f, 0.f, 0.f));
-	FSlateFontInfo Spaced = PressureFont(22.f);
-	Spaced.LetterSpacing = 600;
-	Sub->SetFont(Spaced);
-	Tag->SetContent(Sub);
-	UVerticalBoxSlot* SubSlot = Page->AddChildToVerticalBox(Tag);
-	SubSlot->SetHorizontalAlignment(HAlign_Center);
-	SubSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 56.f));
-}
-
-UVerticalBox* UPressureMenuWidget::BuildMultiplayerPage()
-{
-	UVerticalBox* Page = WidgetTree->ConstructWidget<UVerticalBox>();
-	AddWordmark(Page, LOCTEXT("MultiplayerSub", "MULTIPLAYER"));
-
-	UButton* Button = nullptr;
-	AddTextButton(Page, LOCTEXT("Host", "HOST GAME"), Button);
-	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnHostClicked);
-
-	AddressBox = WidgetTree->ConstructWidget<UEditableTextBox>();
-	AddressBox->SetHintText(LOCTEXT("AddressHint", "HOST ADDRESS"));
-	FEditableTextBoxStyle AddressStyle = AddressBox->GetWidgetStyle();
-	AddressStyle.TextStyle.SetFont(PressureFont(18.f));
-	AddressStyle.SetBackgroundImageNormal(Box(Black, Edge, 2.f))
-		.SetBackgroundImageHovered(Box(Black, FLinearColor::White, 2.f))
-		.SetBackgroundImageFocused(Box(Black, Red, 2.f))
-		.SetForegroundColor(FSlateColor(TextMain))
-		.SetFocusedForegroundColor(FSlateColor(TextMain))
-		.SetPadding(FMargin(12.f, 8.f));
-	AddressBox->SetWidgetStyle(AddressStyle);
-	USizeBox* AddressSize = WidgetTree->ConstructWidget<USizeBox>();
-	AddressSize->SetWidthOverride(440.f);
-	AddressSize->AddChild(AddressBox);
-	UVerticalBoxSlot* AddressSlot = Page->AddChildToVerticalBox(AddressSize);
-	AddressSlot->SetHorizontalAlignment(HAlign_Center);
-	AddressSlot->SetPadding(FMargin(0.f, 20.f, 0.f, 4.f));
-
-	AddTextButton(Page, LOCTEXT("Join", "JOIN"), Button);
-	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnJoinClicked);
-	AddTextButton(Page, LOCTEXT("MpBack", "BACK"), Button);
-	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnBackClicked);
+		UPressureLoadoutCell* Cell = MakeCell(SummaryCellSize, true);
+		Cell->SetCorner(FText::AsNumber(i + 1));
+		Cell->OnClick = [this, i]() { SelectTopTab(TabLoadout); SelectSlot(i); };
+		SummaryRows[i / 2]->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 10.f));
+		SummaryCells.Add(Cell);
+	}
+	Right->AddChildToVerticalBox(SummaryRows[0]);
+	Right->AddChildToVerticalBox(SummaryRows[1]);
+	UTextBlock* SummaryHint = UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("SummaryHint", "Click a weapon to change it."), 14, TextDim);
+	Right->AddChildToVerticalBox(SummaryHint)->SetPadding(FMargin(0.f, 4.f, 0.f, 0.f));
 	return Page;
 }
+
+// ---------------------------------------------------------------- LOADOUT
+
+UPressureLoadoutCell* UPressureMenuWidget::MakeCell(const FVector2D& Size, bool bInteractive)
+{
+	UPressureLoadoutCell* Cell = CreateWidget<UPressureLoadoutCell>(this, UPressureLoadoutCell::StaticClass());
+	Cell->Init(Size, bInteractive);
+	return Cell;
+}
+
+UWidget* UPressureMenuWidget::BuildLoadoutPage()
+{
+	UHorizontalBox* Page = WidgetTree->ConstructWidget<UHorizontalBox>();
+	UVerticalBox* Left = WidgetTree->ConstructWidget<UVerticalBox>();
+	Page->AddChildToHorizontalBox(Left)->SetPadding(FMargin(0.f, 0.f, 40.f, 0.f));
+
+	// Slots 1-4: yours to choose. Slots 5-7 beside them: earned and found during a match.
+	UHorizontalBox* SlotLabels = WidgetTree->ConstructWidget<UHorizontalBox>();
+	USizeBox* EquippedLabel = WidgetTree->ConstructWidget<USizeBox>();
+	EquippedLabel->SetWidthOverride(4 * (SlotCellSize.X + 10.f) + 20.f);
+	EquippedLabel->AddChild(MakeSectionLabel(LOCTEXT("SlotsHeader", "EQUIPPED  /  SLOTS 1-4")));
+	SlotLabels->AddChildToHorizontalBox(EquippedLabel);
+	Left->AddChildToVerticalBox(SlotLabels)->SetPadding(FMargin(0.f, 0.f, 0.f, 12.f));
+
+	UHorizontalBox* SlotRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Left->AddChildToVerticalBox(SlotRow);
+	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
+	{
+		UPressureLoadoutCell* Cell = MakeCell(SlotCellSize, true);
+		Cell->SetCorner(FText::AsNumber(i + 1));
+		Cell->OnClick = [this, i]() { SelectSlot(i); };
+		Cell->OnHover = [this, Cell]() { ShowDetails(Cell->GetWeapon()); };
+		Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
+		SlotRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+		SlotCells.Add(Cell);
+	}
+
+	Left->AddChildToVerticalBox(MakeSectionLabel(LOCTEXT("ExtraHeader", "IN THE MATCH  /  SLOTS 5-7")))->SetPadding(FMargin(0.f, 22.f, 0.f, 12.f));
+	UHorizontalBox* ExtraRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Left->AddChildToVerticalBox(ExtraRow);
+	const FText ExtraCaptions[] = { LOCTEXT("Extra5", "EARNED"), LOCTEXT("Extra6", "EARNED"), LOCTEXT("Extra7", "FOUND") };
+	for (int32 i = 0; i < UE_ARRAY_COUNT(ExtraCaptions); ++i)
+	{
+		UPressureLoadoutCell* Cell = MakeCell(ExtraCellSize, false);
+		Cell->SetCorner(FText::AsNumber(FPressureLoadoutRules::LoadoutSize + i + 1));
+		Cell->SetCaption(ExtraCaptions[i]);
+		ExtraRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+		ExtraCells.Add(Cell);
+	}
+	UTextBlock* ExtraNote = UPressureSettingRow::MakeText(WidgetTree,
+		LOCTEXT("ExtraNote", "Slots 5 and 6 unlock as you earn them in a match.\nSlot 7 holds a weapon picked up on the map."), 14, TextDim);
+	UHorizontalBoxSlot* ExtraNoteSlot = ExtraRow->AddChildToHorizontalBox(ExtraNote);
+	ExtraNoteSlot->SetVerticalAlignment(VAlign_Center);
+	ExtraNoteSlot->SetPadding(FMargin(10.f, 0.f, 0.f, 0.f));
+
+	// Every light weapon: click one to put it in the picked slot.
+	UHorizontalBox* ArsenalLabel = WidgetTree->ConstructWidget<UHorizontalBox>();
+	ArsenalLabel->AddChildToHorizontalBox(MakeSectionLabel(LOCTEXT("ArsenalHeader", "ARSENAL")))->SetVerticalAlignment(VAlign_Center);
+	ArsenalHint = UPressureSettingRow::MakeText(WidgetTree, FText::GetEmpty(), 14, Accent);
+	UHorizontalBoxSlot* HintSlot = ArsenalLabel->AddChildToHorizontalBox(ArsenalHint);
+	HintSlot->SetVerticalAlignment(VAlign_Center);
+	HintSlot->SetPadding(FMargin(24.f, 0.f, 0.f, 0.f));
+	Left->AddChildToVerticalBox(ArsenalLabel)->SetPadding(FMargin(0.f, 22.f, 0.f, 12.f));
+
+	const TArrayView<const EPressureWeapon> Light = FPressureLoadoutRules::LightWeapons();
+	constexpr int32 Columns = 4;
+	UHorizontalBox* GridRow = nullptr;
+	for (int32 i = 0; i < Light.Num(); ++i)
+	{
+		if (i % Columns == 0)
+		{
+			GridRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Left->AddChildToVerticalBox(GridRow)->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
+		}
+		const EPressureWeapon W = Light[i];
+		UPressureLoadoutCell* Cell = MakeCell(ArsenalCellSize, true);
+		Cell->SetWeapon(W);
+		Cell->OnClick = [this, W]() { EquipInSelectedSlot(W); };
+		Cell->OnHover = [this, W]() { ShowDetails(W); };
+		Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
+		GridRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+		ArsenalCells.Add(Cell);
+	}
+
+	Page->AddChildToHorizontalBox(BuildDetailsPanel());
+	return Page;
+}
+
+UTextBlock* UPressureMenuWidget::AddStatRow(UVerticalBox* Parent, const FText& Label, TObjectPtr<UHorizontalBoxSlot>& OutFill, TObjectPtr<UHorizontalBoxSlot>& OutEmpty)
+{
+	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+	USizeBox* LabelBox = WidgetTree->ConstructWidget<USizeBox>();
+	LabelBox->SetWidthOverride(92.f);
+	LabelBox->AddChild(Spaced(WidgetTree, Label, 14.f, TextDim, 200));
+	Row->AddChildToHorizontalBox(LabelBox)->SetVerticalAlignment(VAlign_Center);
+
+	USizeBox* BarBox = WidgetTree->ConstructWidget<USizeBox>();
+	BarBox->SetWidthOverride(280.f);
+	BarBox->SetHeightOverride(8.f);
+	UHorizontalBox* Bar = WidgetTree->ConstructWidget<UHorizontalBox>();
+	BarBox->AddChild(Bar);
+	UBorder* Fill = WidgetTree->ConstructWidget<UBorder>();
+	Fill->SetBrush(Box(Accent));
+	OutFill = Bar->AddChildToHorizontalBox(Fill);
+	UBorder* Empty = WidgetTree->ConstructWidget<UBorder>();
+	Empty->SetBrush(Box(FLinearColor(1.f, 1.f, 1.f, 0.1f)));
+	OutEmpty = Bar->AddChildToHorizontalBox(Empty);
+	Row->AddChildToHorizontalBox(BarBox)->SetVerticalAlignment(VAlign_Center);
+
+	UTextBlock* Value = UPressureSettingRow::MakeText(WidgetTree, FText::GetEmpty(), 15, TextMain);
+	UHorizontalBoxSlot* ValueSlot = Row->AddChildToHorizontalBox(Value);
+	ValueSlot->SetVerticalAlignment(VAlign_Center);
+	ValueSlot->SetPadding(FMargin(16.f, 0.f, 0.f, 0.f));
+	Parent->AddChildToVerticalBox(Row)->SetPadding(FMargin(0.f, 5.f));
+	return Value;
+}
+
+UWidget* UPressureMenuWidget::BuildDetailsPanel()
+{
+	USizeBox* Size = WidgetTree->ConstructWidget<USizeBox>();
+	Size->SetWidthOverride(DetailPictureSize.X + 56.f);
+	UBorder* Frame = WidgetTree->ConstructWidget<UBorder>();
+	Frame->SetBrush(Box(Panel, Edge, 1.f));
+	Frame->SetPadding(FMargin(28.f, 22.f));
+	Size->AddChild(Frame);
+	UVerticalBox* Col = WidgetTree->ConstructWidget<UVerticalBox>();
+	Frame->SetContent(Col);
+
+	Col->AddChildToVerticalBox(MakeSectionLabel(LOCTEXT("ExamineHeader", "EXAMINE")));
+
+	// The picture on a faint floor, like an item turned over in the hand.
+	UOverlay* Stage = WidgetTree->ConstructWidget<UOverlay>();
+	UBorder* Floor = WidgetTree->ConstructWidget<UBorder>();
+	Floor->SetBrush(Box(FLinearColor(1.f, 1.f, 1.f, 0.025f)));
+	UOverlaySlot* FloorSlot = Stage->AddChildToOverlay(Floor);
+	FloorSlot->SetHorizontalAlignment(HAlign_Fill);
+	FloorSlot->SetVerticalAlignment(VAlign_Fill);
+	DetailPicture = WidgetTree->ConstructWidget<UImage>();
+	DetailPicture->SetDesiredSizeOverride(DetailPictureSize);
+	Stage->AddChildToOverlay(DetailPicture)->SetHorizontalAlignment(HAlign_Center);
+	Col->AddChildToVerticalBox(Stage)->SetPadding(FMargin(0.f, 14.f, 0.f, 16.f));
+
+	DetailName = UPressureSettingRow::MakeText(WidgetTree, FText::GetEmpty(), 34, TextMain);
+	Col->AddChildToVerticalBox(DetailName);
+	DetailType = Spaced(WidgetTree, FText::GetEmpty(), 15.f, Accent, 220);
+	Col->AddChildToVerticalBox(DetailType)->SetPadding(FMargin(0.f, 4.f, 0.f, 12.f));
+	Col->AddChildToVerticalBox(MakeStrip(WidgetTree, Edge, 0.f, 1.f))->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
+
+	DetailRate = AddStatRow(Col, LOCTEXT("StatRate", "RATE"), RateFill, RateEmpty);
+	DetailRange = AddStatRow(Col, LOCTEXT("StatRange", "RANGE"), RangeFill, RangeEmpty);
+	Col->AddChildToVerticalBox(MakeStrip(WidgetTree, Edge, 0.f, 1.f))->SetPadding(FMargin(0.f, 10.f, 0.f, 12.f));
+
+	DetailBlurb = UPressureSettingRow::MakeText(WidgetTree, FText::GetEmpty(), 16, FLinearColor(0.62f, 0.62f, 0.6f));
+	DetailBlurb->SetAutoWrapText(true);
+	DetailBlurb->SetLineHeightPercentage(1.15f);
+	Col->AddChildToVerticalBox(DetailBlurb);
+
+	Col->AddChildToVerticalBox(WidgetTree->ConstructWidget<USpacer>())->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	DetailStatus = Spaced(WidgetTree, FText::GetEmpty(), 15.f, TextDim, 220);
+	Col->AddChildToVerticalBox(DetailStatus)->SetPadding(FMargin(0.f, 16.f, 0.f, 4.f));
+	LoadoutNote = UPressureSettingRow::MakeText(WidgetTree, FText::GetEmpty(), 14, TextDim);
+	Col->AddChildToVerticalBox(LoadoutNote);
+	return Size;
+}
+
+void UPressureMenuWidget::ReadLoadout(EPressureWeapon (&Out)[FPressureLoadoutRules::LoadoutSize]) const
+{
+	FPressureLoadoutRules::DefaultLoadout(Out);
+	if (const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get())
+	{
+		Settings->GetLoadout(Out);
+	}
+}
+
+void UPressureMenuWidget::RefreshLoadout()
+{
+	EPressureWeapon Loadout[FPressureLoadoutRules::LoadoutSize];
+	ReadLoadout(Loadout);
+	for (int32 i = 0; i < SlotCells.Num(); ++i)
+	{
+		SlotCells[i]->SetWeapon(Loadout[i]);
+		SlotCells[i]->SetSelected(i == SelectedSlot);
+		SlotCells[i]->SetTag(i == SelectedSlot ? LOCTEXT("SlotPicked", "CHANGING") : FText::GetEmpty());
+	}
+	for (int32 i = 0; i < SummaryCells.Num(); ++i)
+	{
+		SummaryCells[i]->SetWeapon(Loadout[i]);
+	}
+	for (UPressureLoadoutCell* Cell : ArsenalCells)
+	{
+		int32 Held = INDEX_NONE;
+		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i) { if (Loadout[i] == Cell->GetWeapon()) { Held = i; } }
+		Cell->SetSelected(Held == SelectedSlot);
+		Cell->SetTag(Held == INDEX_NONE ? FText::GetEmpty() : FText::Format(LOCTEXT("InSlot", "SLOT {0}"), Held + 1));
+	}
+	if (ArsenalHint)
+	{
+		ArsenalHint->SetText(FText::Format(LOCTEXT("ArsenalHint", "CHOOSE A WEAPON FOR SLOT {0}"), SelectedSlot + 1));
+	}
+
+	// Server truth: the replicated slots say whether the pick is on yet, and what fills 5-7.
+	const APressureCharacter* Pawn = Cast<APressureCharacter>(GetOwningPlayerPawn());
+	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+	for (EPressureWeapon& S : Slots) { S = EPressureWeapon::Count; }
+	if (Pawn && Pawn->GetArsenal())
+	{
+		Pawn->GetArsenal()->GetSlots(Slots);
+		SetLoadoutNote(FPressureLoadoutRules::IsEquipped(Loadout, Slots));
+	}
+	for (int32 i = 0; i < ExtraCells.Num(); ++i)
+	{
+		const EPressureWeapon W = Slots[FPressureLoadoutRules::LoadoutSize + i];
+		ExtraCells[i]->SetWeapon(W);
+		if (W == EPressureWeapon::Count)
+		{
+			ExtraCells[i]->SetCaption(i < 2 ? LOCTEXT("ExtraEarned", "EARNED") : LOCTEXT("ExtraFound", "FOUND"));
+		}
+	}
+	ShowDetails(EPressureWeapon::Count);
+}
+
+void UPressureMenuWidget::SelectSlot(int32 SlotIndex)
+{
+	SelectedSlot = FMath::Clamp(SlotIndex, 0, FPressureLoadoutRules::LoadoutSize - 1);
+	RefreshLoadout();
+}
+
+void UPressureMenuWidget::EquipInSelectedSlot(EPressureWeapon W)
+{
+	UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	if (!Settings)
+	{
+		return;
+	}
+	EPressureWeapon Loadout[FPressureLoadoutRules::LoadoutSize];
+	Settings->GetLoadout(Loadout);
+	if (!FPressureLoadoutRules::Assign(Loadout, SelectedSlot, W))
+	{
+		return;
+	}
+	Settings->SetLoadout(Loadout);
+	RefreshLoadout();
+	ShowDetails(W);
+
+	// The new slots haven't replicated back yet, so this note predicts the server's rule.
+	if (APressureCharacter* Pawn = Cast<APressureCharacter>(GetOwningPlayerPawn()))
+	{
+		Pawn->SendSavedLoadout();
+		if (const UPressureComboComponent* Combo = Pawn->GetCombo())
+		{
+			SetLoadoutNote(FPressureLoadoutRules::CanApplyNow(Combo->Get().bTree, Combo->Get().Rank));
+		}
+	}
+}
+
+void UPressureMenuWidget::ShowDetails(EPressureWeapon W)
+{
+	EPressureWeapon Loadout[FPressureLoadoutRules::LoadoutSize];
+	ReadLoadout(Loadout);
+	if (W == EPressureWeapon::Count)
+	{
+		W = Loadout[SelectedSlot];
+	}
+	if (!DetailName || W == EPressureWeapon::Count)
+	{
+		return;
+	}
+	if (UTexture2D* Texture = PressureWeaponCard::Icon(W))
+	{
+		FSlateBrush Brush;
+		Brush.SetResourceObject(Texture);
+		Brush.ImageSize = DetailPictureSize;
+		DetailPicture->SetBrush(Brush);
+		DetailPicture->SetVisibility(ESlateVisibility::HitTestInvisible);
+	}
+	else
+	{
+		DetailPicture->SetVisibility(ESlateVisibility::Hidden);
+	}
+	DetailName->SetText(FText::FromString(FPressureArsenalRules::Spec(W).Name));
+	DetailType->SetText(PressureWeaponCard::TypeLine(W));
+	DetailBlurb->SetText(PressureWeaponCard::Blurb(W));
+
+	FNumberFormattingOptions OneDecimal;
+	OneDecimal.MinimumFractionalDigits = 0;
+	OneDecimal.MaximumFractionalDigits = 1;
+	DetailRate->SetText(FText::Format(LOCTEXT("RateValue", "{0} / S"), FText::AsNumber(PressureWeaponCard::Rate(W), &OneDecimal)));
+	DetailRange->SetText(FText::Format(LOCTEXT("RangeValue", "{0} M"), FText::AsNumber(PressureWeaponCard::RangeMetres(W), &OneDecimal)));
+	auto Share = [](float Value)
+	{
+		FSlateChildSize Size(ESlateSizeRule::Fill);
+		Size.Value = Value;
+		return Size;
+	};
+	const float RateShare = PressureWeaponCard::RateBar(W), RangeShare = PressureWeaponCard::RangeBar(W);
+	RateFill->SetSize(Share(RateShare));
+	RateEmpty->SetSize(Share(1.f - RateShare));
+	RangeFill->SetSize(Share(RangeShare));
+	RangeEmpty->SetSize(Share(1.f - RangeShare));
+
+	int32 Held = INDEX_NONE;
+	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i) { if (Loadout[i] == W) { Held = i; } }
+	if (Held != INDEX_NONE)
+	{
+		DetailStatus->SetText(FText::Format(LOCTEXT("StatusHeld", "EQUIPPED IN SLOT {0}"), Held + 1));
+		DetailStatus->SetColorAndOpacity(FSlateColor(Accent));
+	}
+	else if (FPressureLoadoutRules::IsLight(W))
+	{
+		DetailStatus->SetText(FText::Format(LOCTEXT("StatusFree", "CLICK TO EQUIP IN SLOT {0}"), SelectedSlot + 1));
+		DetailStatus->SetColorAndOpacity(FSlateColor(TextDim));
+	}
+	else
+	{
+		DetailStatus->SetText(LOCTEXT("StatusEarned", "CARRIED THIS MATCH"));
+		DetailStatus->SetColorAndOpacity(FSlateColor(TextDim));
+	}
+}
+
+void UPressureMenuWidget::SetLoadoutNote(bool bEquipped)
+{
+	if (LoadoutNote)
+	{
+		LoadoutNote->SetText(bEquipped ? LOCTEXT("LoadoutEquipped", "LOADOUT READY")
+			: LOCTEXT("LoadoutWaiting", "CHANGES APPLY WHEN YOUR COMBO ENDS"));
+		LoadoutNote->SetColorAndOpacity(FSlateColor(bEquipped ? TextDim : Accent));
+	}
+}
+
+// ---------------------------------------------------------------- OPTIONS
 
 UButton* UPressureMenuWidget::MakeButton(const FText& Label, UPanelWidget* Parent)
 {
 	UButton* Button = WidgetTree->ConstructWidget<UButton>();
 	Button->SetStyle(PressureMenuStyle::Button());
-	UTextBlock* Text = UPressureSettingRow::MakeText(WidgetTree, Label, 17, TextMain);
+	UTextBlock* Text = Spaced(WidgetTree, Label, 16.f, TextMain, 160);
 	Text->SetJustification(ETextJustify::Center);
 	if (UButtonSlot* TextSlot = Cast<UButtonSlot>(Button->AddChild(Text)))
 	{
-		TextSlot->SetPadding(FMargin(18.f, 5.f));
+		TextSlot->SetPadding(FMargin(20.f, 6.f));
 	}
 	if (Parent)
 	{
@@ -255,43 +729,14 @@ UButton* UPressureMenuWidget::MakeButton(const FText& Label, UPanelWidget* Paren
 	return Button;
 }
 
-UVerticalBox* UPressureMenuWidget::BuildPausePage()
-{
-	UVerticalBox* Page = WidgetTree->ConstructWidget<UVerticalBox>();
-
-	AddWordmark(Page, LOCTEXT("Paused", "PAUSED"));
-
-	UButton* Button = nullptr;
-	AddTextButton(Page, LOCTEXT("Resume", "RETURN TO GAME"), Button);
-	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnResumeClicked);
-	AddTextButton(Page, LOCTEXT("Multiplayer", "MULTIPLAYER"), Button);
-	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnMultiplayerClicked);
-	AddTextButton(Page, LOCTEXT("Settings", "SETTINGS"), Button);
-	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnSettingsClicked);
-	if (APressurePlayerController* PC = Cast<APressurePlayerController>(GetOwningPlayer()); PC && !PC->IsOnShipHub())
-	{
-		const FText Label = PC->GetNetMode() == NM_ListenServer
-			? LOCTEXT("PartyHub", "RETURN PARTY TO HUB") : LOCTEXT("Hub", "RETURN TO HUB");
-		AddTextButton(Page, Label, Button);
-		Button->OnClicked.AddDynamic(PC, &APressurePlayerController::ReturnToShip);
-	}
-	QuitLabel = AddTextButton(Page, LOCTEXT("QuitGame", "QUIT GAME"), Button);
-	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnQuitClicked);
-
-	UVerticalBoxSlot* HintSlot = Page->AddChildToVerticalBox(UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("PauseHint", "ESC  RESUME"), 15, TextDim));
-	HintSlot->SetHorizontalAlignment(HAlign_Center);
-	HintSlot->SetPadding(FMargin(0.f, 22.f, 0.f, 0.f));
-	return Page;
-}
-
 UScrollBox* UPressureMenuWidget::AddTabPage()
 {
 	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>();
 	FScrollBarStyle Bar = Scroll->GetWidgetBarStyle();
 	Bar.SetVerticalBackgroundImage(Box(FLinearColor(1.f, 1.f, 1.f, 0.04f)))
-		.SetNormalThumbImage(Box(FLinearColor(1.f, 1.f, 1.f, 0.3f)))
-		.SetHoveredThumbImage(Box(Red))
-		.SetDraggedThumbImage(Box(Red));
+		.SetNormalThumbImage(Box(FLinearColor(1.f, 1.f, 1.f, 0.25f)))
+		.SetHoveredThumbImage(Box(Accent))
+		.SetDraggedThumbImage(Box(Accent));
 	Scroll->SetWidgetBarStyle(Bar);
 	TabSwitcher->AddChild(Scroll);
 	return Scroll;
@@ -308,36 +753,28 @@ UPressureSettingRow* UPressureMenuWidget::AddRow(UPanelWidget* Parent)
 
 void UPressureMenuWidget::AddSectionHeader(UPanelWidget* Parent, const FText& Text)
 {
-	// A red block, then the heading in orange.
-	UHorizontalBox* Header = WidgetTree->ConstructWidget<UHorizontalBox>();
-	UHorizontalBoxSlot* BlockSlot = Header->AddChildToHorizontalBox(MakeStrip(WidgetTree, Red, 6.f, 18.f));
-	BlockSlot->SetVerticalAlignment(VAlign_Center);
-	BlockSlot->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
-	Header->AddChildToHorizontalBox(UPressureSettingRow::MakeText(WidgetTree, Text, 16, Orange))->SetVerticalAlignment(VAlign_Center);
-	if (UScrollBoxSlot* HeaderSlot = Cast<UScrollBoxSlot>(Parent->AddChild(Header)))
+	if (UScrollBoxSlot* HeaderSlot = Cast<UScrollBoxSlot>(Parent->AddChild(MakeSectionLabel(Text))))
 	{
-		HeaderSlot->SetPadding(FMargin(0.f, 14.f, 0.f, 4.f));
+		HeaderSlot->SetPadding(FMargin(0.f, 16.f, 0.f, 6.f));
 	}
 }
 
-UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
+UWidget* UPressureMenuWidget::BuildOptionsPage()
 {
+	USizeBox* Size = WidgetTree->ConstructWidget<USizeBox>();
+	Size->SetWidthOverride(1100.f);
+	UBorder* Frame = WidgetTree->ConstructWidget<UBorder>();
+	Frame->SetBrush(Box(Panel, Edge, 1.f));
+	Frame->SetPadding(FMargin(32.f, 22.f));
+	Size->AddChild(Frame);
 	UVerticalBox* Page = WidgetTree->ConstructWidget<UVerticalBox>();
-	UHorizontalBox* TitleRow = WidgetTree->ConstructWidget<UHorizontalBox>();
-	TitleRow->AddChildToHorizontalBox(UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("SettingsTitle", "SETTINGS"), 44, TextMain))
-		->SetVerticalAlignment(VAlign_Bottom);
-	TitleRow->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	TitleRow->AddChildToHorizontalBox(UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("SettingsHint", "ESC  BACK"), 15, TextDim))
-		->SetVerticalAlignment(VAlign_Center);
-	Page->AddChildToVerticalBox(TitleRow);
-	Page->AddChildToVerticalBox(MakeStrip(WidgetTree, Red, 0.f, 3.f))->SetPadding(FMargin(0.f, 0.f, 0.f, 14.f));
+	Frame->SetContent(Page);
 
-	// Tab bar.
+	// Sub-tab bar.
 	UHorizontalBox* Tabs = WidgetTree->ConstructWidget<UHorizontalBox>();
 	Page->AddChildToVerticalBox(Tabs)->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
 	const FText TabNames[] = { LOCTEXT("TabGameplay", "GAMEPLAY"), LOCTEXT("TabControls", "CONTROLS"),
-		LOCTEXT("TabCrosshair", "CROSSHAIR"), LOCTEXT("TabVideo", "VIDEO"), LOCTEXT("TabAudio", "AUDIO"),
-		LOCTEXT("TabLoadout", "LOADOUT") };
+		LOCTEXT("TabCrosshair", "CROSSHAIR"), LOCTEXT("TabVideo", "VIDEO"), LOCTEXT("TabAudio", "AUDIO") };
 	for (const FText& Name : TabNames)
 	{
 		UButton* Tab = MakeButton(Name, nullptr);
@@ -349,7 +786,6 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 	TabButtons[2]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTab2);
 	TabButtons[3]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTab3);
 	TabButtons[4]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTab4);
-	TabButtons[5]->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTab5);
 
 	TabSwitcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
 	UVerticalBoxSlot* TabSlot = Page->AddChildToVerticalBox(TabSwitcher);
@@ -431,7 +867,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitCheck(LOCTEXT("XOutline", "Black outline"), TEXT("bCrosshairOutline"));
 	}
 
-	// ---- Video (applied with the "Apply video" button)
+	// ---- Video (applied with the "Apply" button)
 	{
 		UScrollBox* P = AddTabPage();
 		UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
@@ -478,7 +914,7 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 
 		AddRow(P)->InitCheck(LOCTEXT("VSync", "VSync"), TEXT("bUseVSync"));
 		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
-			LOCTEXT("VideoNote", "Video changes take effect when you press Apply video."), 13, TextDim));
+			LOCTEXT("VideoNote", "Video changes take effect when you press Apply."), 13, TextDim));
 	}
 
 	// ---- Audio
@@ -487,58 +923,133 @@ UVerticalBox* UPressureMenuWidget::BuildSettingsPage()
 		AddRow(P)->InitSlider(LOCTEXT("Volume", "Master volume"), TEXT("MasterVolume"), 0.f, 1.f, 0.05f, 2);
 	}
 
-	// ---- Loadout: slots 1-4, any four of the light weapons. Clicking a slot cycles it.
-	{
-		UScrollBox* P = AddTabPage();
-		AddSectionHeader(P, LOCTEXT("LoadoutHeader", "YOUR FOUR WEAPONS"));
-		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
-			LOCTEXT("LoadoutHint", "Click a slot for the next light weapon. Slots 5-6 are earned, 7 is found."), 13, TextDim));
-		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
-		{
-			UButton* SlotButton = MakeButton(FText::GetEmpty(), P);
-			if (UScrollBoxSlot* ButtonSlot = Cast<UScrollBoxSlot>(SlotButton->Slot))
-			{
-				ButtonSlot->SetHorizontalAlignment(HAlign_Left);
-				ButtonSlot->SetPadding(FMargin(0.f, 6.f, 0.f, 0.f));
-			}
-			LoadoutLabels.Add(Cast<UTextBlock>(SlotButton->GetContent()));
-			switch (i)
-			{
-			case 0: SlotButton->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot0); break;
-			case 1: SlotButton->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot1); break;
-			case 2: SlotButton->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot2); break;
-			default: SlotButton->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutSlot3); break;
-			}
-		}
-		LoadoutNote = UPressureSettingRow::MakeText(WidgetTree, FText::GetEmpty(), 15, Orange);
-		if (UScrollBoxSlot* NoteSlot = Cast<UScrollBoxSlot>(P->AddChild(LoadoutNote)))
-		{
-			NoteSlot->SetPadding(FMargin(0.f, 12.f, 0.f, 0.f));
-		}
-		RefreshLoadoutLabels();
-	}
-
 	// Bottom bar.
-	Page->AddChildToVerticalBox(MakeStrip(WidgetTree, FLinearColor(1.f, 1.f, 1.f, 0.12f), 0.f, 1.f))->SetPadding(FMargin(0.f, 10.f, 0.f, 0.f));
+	Page->AddChildToVerticalBox(MakeStrip(WidgetTree, Edge, 0.f, 1.f))->SetPadding(FMargin(0.f, 10.f, 0.f, 0.f));
 	UHorizontalBox* Bottom = WidgetTree->ConstructWidget<UHorizontalBox>();
 	Page->AddChildToVerticalBox(Bottom)->SetPadding(FMargin(0.f, 10.f, 0.f, 0.f));
 	MakeButton(LOCTEXT("Reset", "RESET TO DEFAULTS"), Bottom)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnResetClicked);
 	Bottom->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	MakeButton(LOCTEXT("ApplyVideo", "APPLY"), Bottom)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnApplyVideoClicked);
-	Bottom->AddChildToHorizontalBox(WidgetTree->ConstructWidget<USpacer>())->SetPadding(FMargin(4.f, 0.f));
-	MakeButton(LOCTEXT("Back", "BACK"), Bottom)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnBackClicked);
+	return Size;
+}
+
+// ---------------------------------------------------------------- MULTIPLAYER
+
+UWidget* UPressureMenuWidget::BuildMultiplayerPage()
+{
+	UVerticalBox* Page = WidgetTree->ConstructWidget<UVerticalBox>();
+	Page->AddChildToVerticalBox(UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("MultiplayerTitle", "MULTIPLAYER"), 48, TextMain))
+		->SetPadding(FMargin(0.f, 40.f, 0.f, 0.f));
+	Page->AddChildToVerticalBox(MakeStrip(WidgetTree, Accent, 120.f, 3.f))->SetPadding(FMargin(0.f, 6.f, 0.f, 30.f));
+
+	Page->AddChildToVerticalBox(MakeSectionLabel(LOCTEXT("HostHeader", "HOST")))->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
+	Page->AddChildToVerticalBox(UPressureSettingRow::MakeText(WidgetTree,
+		LOCTEXT("HostNote", "Opens the arena and lets friends join you."), 15, TextDim))->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
+	UButton* Host = MakeButton(LOCTEXT("Host", "HOST GAME"), nullptr);
+	Host->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnHostClicked);
+	Page->AddChildToVerticalBox(Host)->SetHorizontalAlignment(HAlign_Left);
+
+	Page->AddChildToVerticalBox(MakeSectionLabel(LOCTEXT("JoinHeader", "JOIN")))->SetPadding(FMargin(0.f, 34.f, 0.f, 10.f));
+	UHorizontalBox* JoinRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+	AddressBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+	AddressBox->SetHintText(LOCTEXT("AddressHint", "HOST ADDRESS"));
+	FEditableTextBoxStyle AddressStyle = AddressBox->GetWidgetStyle();
+	AddressStyle.TextStyle.SetFont(PressureFont(18.f));
+	AddressStyle.SetBackgroundImageNormal(Box(CellFill, Edge, 1.f))
+		.SetBackgroundImageHovered(Box(CellHover, EdgeBright, 1.f))
+		.SetBackgroundImageFocused(Box(CellFill, Accent, 1.f))
+		.SetForegroundColor(FSlateColor(TextMain))
+		.SetFocusedForegroundColor(FSlateColor(TextMain))
+		.SetPadding(FMargin(12.f, 8.f));
+	AddressBox->SetWidgetStyle(AddressStyle);
+	USizeBox* AddressSize = WidgetTree->ConstructWidget<USizeBox>();
+	AddressSize->SetWidthOverride(420.f);
+	AddressSize->AddChild(AddressBox);
+	JoinRow->AddChildToHorizontalBox(AddressSize)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+	MakeButton(LOCTEXT("Join", "JOIN"), JoinRow)->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnJoinClicked);
+	Page->AddChildToVerticalBox(JoinRow);
 	return Page;
 }
 
+// ---------------------------------------------------------------- flow
+
 void UPressureMenuWidget::ShowPauseMenu()
 {
-	PageSwitcher->SetActiveWidgetIndex(0);
+	SelectedSlot = 0;
+	SelectTopTab(TabSystem);
 	const int32 StartTab = CVarMenuStartTab.GetValueOnGameThread();
 	if (StartTab >= 1 && StartTab <= TabButtons.Num())
 	{
-		OnSettingsClicked();
+		SelectTopTab(TabOptions);
 		SelectTab(StartTab - 1);
 	}
+	else if (StartTab == TabButtons.Num() + 1)
+	{
+		SelectTopTab(TabLoadout);
+	}
+	else if (StartTab == TabButtons.Num() + 2)
+	{
+		SelectTopTab(TabMultiplayer);
+	}
+}
+
+void UPressureMenuWidget::CaptureForReview(const FString& Folder)
+{
+	EPressureWeapon Original[FPressureLoadoutRules::LoadoutSize];
+	ReadLoadout(Original);
+	auto CellFor = [](const TArray<TObjectPtr<UPressureLoadoutCell>>& Cells, EPressureWeapon W) -> UPressureLoadoutCell*
+	{
+		for (UPressureLoadoutCell* Cell : Cells) { if (Cell->GetWeapon() == W) { return Cell; } }
+		return nullptr;
+	};
+	struct FStep { FString File; TFunction<void(UPressureMenuWidget&)> Show; };
+	TArray<FStep> Steps;
+	Steps.Add({ TEXT("01-system.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabSystem); } });
+	Steps.Add({ TEXT("02-loadout.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabLoadout); } });
+	Steps.Add({ TEXT("03-loadout-equip.png"), [CellFor](UPressureMenuWidget& M)
+	{
+		M.SelectSlot(1);
+		if (UPressureLoadoutCell* Flame = CellFor(M.ArsenalCells, EPressureWeapon::FlameArm)) { Flame->OnClick(); }
+		if (UPressureLoadoutCell* Bolt = CellFor(M.ArsenalCells, EPressureWeapon::LightningGun)) { Bolt->OnHover(); }
+	} });
+	Steps.Add({ TEXT("04-options.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); } });
+	Steps.Add({ TEXT("05-multiplayer.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabMultiplayer); } });
+
+	// Even ticks show a page, odd ticks shoot it, so the shot sees the laid-out page. Real time: the game is paused.
+	TWeakObjectPtr<UPressureMenuWidget> Weak(this);
+	TArray<EPressureWeapon> Restore(Original, FPressureLoadoutRules::LoadoutSize);
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak, Steps, Folder, Restore, Tick = 0](float) mutable
+	{
+		UPressureMenuWidget* Menu = Weak.Get();
+		if (!Menu)
+		{
+			return false;
+		}
+		const int32 Index = Tick / 2;
+		if (Index < Steps.Num())
+		{
+			if (Tick % 2 == 0)
+			{
+				Steps[Index].Show(*Menu);
+			}
+			else
+			{
+				FScreenshotRequest::RequestScreenshot(Folder / Steps[Index].File, true, false);
+			}
+			++Tick;
+			return true;
+		}
+		if (UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get())
+		{
+			EPressureWeapon Loadout[FPressureLoadoutRules::LoadoutSize];
+			FPressureLoadoutRules::FromArray(Restore, Loadout);
+			Settings->SetLoadout(Loadout);
+			if (APressureCharacter* Pawn = Cast<APressureCharacter>(Menu->GetOwningPlayerPawn())) { Pawn->SendSavedLoadout(); }
+		}
+		Menu->OnResumeClicked();
+		UE_LOG(LogTemp, Display, TEXT("pressure.MenuCapture: %d shots in %s"), Steps.Num(), *Folder);
+		return false;
+	}), 0.6f);
 }
 
 void UPressureMenuWidget::SelectTab(int32 Index)
@@ -570,22 +1081,52 @@ void UPressureMenuWidget::RefreshRows()
 FReply UPressureMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
+	const bool bConfirmOpen = ResetConfirm && ResetConfirm->GetVisibility() == ESlateVisibility::Visible;
 	if (Key == EKeys::Escape || Key == EKeys::Gamepad_Special_Right || Key == EKeys::Gamepad_FaceButton_Right)
 	{
-		if (ResetConfirm && ResetConfirm->GetVisibility() == ESlateVisibility::Visible)
+		if (bConfirmOpen)
 		{
 			OnResetNo(); // Esc answers No
-			return FReply::Handled();
 		}
-		if (PageSwitcher->GetActiveWidgetIndex() != 0)
+		else if (TopSwitcher->GetActiveWidgetIndex() != TabSystem)
 		{
-			OnBackClicked();
+			SelectTopTab(TabSystem);
 		}
 		else
 		{
 			OnResumeClicked();
 		}
 		return FReply::Handled();
+	}
+	if (bConfirmOpen)
+	{
+		return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
+	}
+
+	// Typing an address must not flip tabs.
+	const bool bTyping = AddressBox && (AddressBox->HasKeyboardFocus() || AddressBox->HasFocusedDescendants());
+	if (!bTyping)
+	{
+		if (Key == EKeys::Q || Key == EKeys::Gamepad_LeftShoulder)
+		{
+			SelectTopTab(TopSwitcher->GetActiveWidgetIndex() - 1);
+			return FReply::Handled();
+		}
+		if (Key == EKeys::E || Key == EKeys::Gamepad_RightShoulder)
+		{
+			SelectTopTab(TopSwitcher->GetActiveWidgetIndex() + 1);
+			return FReply::Handled();
+		}
+		// 1-4 pick a slot on the LOADOUT page.
+		const FKey SlotKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
+		for (int32 i = 0; i < UE_ARRAY_COUNT(SlotKeys); ++i)
+		{
+			if (Key == SlotKeys[i] && TopSwitcher->GetActiveWidgetIndex() == TabLoadout)
+			{
+				SelectSlot(i);
+				return FReply::Handled();
+			}
+		}
 	}
 	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }
@@ -598,22 +1139,13 @@ void UPressureMenuWidget::OnResumeClicked()
 	}
 }
 
-void UPressureMenuWidget::OnSettingsClicked()
-{
-	RefreshRows();
-	RefreshLoadoutLabels();
-	PageSwitcher->SetActiveWidgetIndex(1);
-	SelectTab(TabSwitcher->GetActiveWidgetIndex());
-}
+void UPressureMenuWidget::OnLoadoutClicked() { SelectTopTab(TabLoadout); }
+void UPressureMenuWidget::OnSettingsClicked() { SelectTopTab(TabOptions); }
+void UPressureMenuWidget::OnMultiplayerClicked() { SelectTopTab(TabMultiplayer); }
 
 void UPressureMenuWidget::OnQuitClicked()
 {
 	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
-}
-
-void UPressureMenuWidget::OnMultiplayerClicked()
-{
-	PageSwitcher->SetActiveWidgetIndex(2);
 }
 
 void UPressureMenuWidget::OnHostClicked()
@@ -637,15 +1169,6 @@ void UPressureMenuWidget::OnJoinClicked()
 	{
 		PC->ClientTravel(Address, TRAVEL_Absolute);
 	}
-}
-
-void UPressureMenuWidget::OnBackClicked()
-{
-	if (UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get())
-	{
-		Settings->SaveSettings();
-	}
-	PageSwitcher->SetActiveWidgetIndex(0);
 }
 
 void UPressureMenuWidget::OnApplyVideoClicked()
@@ -678,77 +1201,14 @@ void UPressureMenuWidget::OnResetYes()
 	RefreshRows();
 }
 
+void UPressureMenuWidget::OnTopTab0() { SelectTopTab(TabSystem); }
+void UPressureMenuWidget::OnTopTab1() { SelectTopTab(TabLoadout); }
+void UPressureMenuWidget::OnTopTab2() { SelectTopTab(TabOptions); }
+void UPressureMenuWidget::OnTopTab3() { SelectTopTab(TabMultiplayer); }
 void UPressureMenuWidget::OnTab0() { SelectTab(0); }
 void UPressureMenuWidget::OnTab1() { SelectTab(1); }
 void UPressureMenuWidget::OnTab2() { SelectTab(2); }
 void UPressureMenuWidget::OnTab3() { SelectTab(3); }
 void UPressureMenuWidget::OnTab4() { SelectTab(4); }
-void UPressureMenuWidget::OnTab5() { SelectTab(5); }
-void UPressureMenuWidget::OnLoadoutSlot0() { CycleLoadoutSlot(0); }
-void UPressureMenuWidget::OnLoadoutSlot1() { CycleLoadoutSlot(1); }
-void UPressureMenuWidget::OnLoadoutSlot2() { CycleLoadoutSlot(2); }
-void UPressureMenuWidget::OnLoadoutSlot3() { CycleLoadoutSlot(3); }
-
-void UPressureMenuWidget::RefreshLoadoutLabels()
-{
-	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
-	EPressureWeapon Loadout[FPressureLoadoutRules::LoadoutSize];
-	FPressureLoadoutRules::DefaultLoadout(Loadout);
-	if (Settings)
-	{
-		Settings->GetLoadout(Loadout);
-	}
-	for (int32 i = 0; i < FMath::Min(LoadoutLabels.Num(), FPressureLoadoutRules::LoadoutSize); ++i)
-	{
-		if (LoadoutLabels[i])
-		{
-			LoadoutLabels[i]->SetText(FText::FromString(FString::Printf(TEXT("SLOT %d   %s"), i + 1,
-				FPressureArsenalRules::Spec(Loadout[i]).Name)));
-		}
-	}
-
-	// Server truth: the replicated slots say whether the pick is on yet.
-	const APressureCharacter* Pawn = Cast<APressureCharacter>(GetOwningPlayerPawn());
-	if (Pawn && Pawn->GetArsenal())
-	{
-		EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
-		Pawn->GetArsenal()->GetSlots(Slots);
-		SetLoadoutNote(FPressureLoadoutRules::IsEquipped(Loadout, Slots));
-	}
-}
-
-void UPressureMenuWidget::SetLoadoutNote(bool bEquipped)
-{
-	if (LoadoutNote)
-	{
-		LoadoutNote->SetText(bEquipped ? LOCTEXT("LoadoutEquipped", "EQUIPPED")
-			: LOCTEXT("LoadoutWaiting", "APPLIES WHEN YOUR COMBO ENDS"));
-		LoadoutNote->SetColorAndOpacity(bEquipped ? TextMain : Orange);
-	}
-}
-
-void UPressureMenuWidget::CycleLoadoutSlot(int32 SlotIndex)
-{
-	UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
-	if (!Settings || SlotIndex < 0 || SlotIndex >= FPressureLoadoutRules::LoadoutSize)
-	{
-		return;
-	}
-	EPressureWeapon Loadout[FPressureLoadoutRules::LoadoutSize];
-	Settings->GetLoadout(Loadout);
-	Loadout[SlotIndex] = FPressureLoadoutRules::NextChoice(Loadout, SlotIndex);
-	Settings->SetLoadout(Loadout);
-	RefreshLoadoutLabels();
-
-	// The new slots haven't replicated back yet, so this note predicts the server's rule.
-	if (APressureCharacter* Pawn = Cast<APressureCharacter>(GetOwningPlayerPawn()))
-	{
-		Pawn->SendSavedLoadout();
-		if (const UPressureComboComponent* Combo = Pawn->GetCombo())
-		{
-			SetLoadoutNote(FPressureLoadoutRules::CanApplyNow(Combo->Get().bTree, Combo->Get().Rank));
-		}
-	}
-}
 
 #undef LOCTEXT_NAMESPACE

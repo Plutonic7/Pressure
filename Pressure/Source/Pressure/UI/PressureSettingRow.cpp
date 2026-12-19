@@ -29,17 +29,17 @@ namespace
 	{
 		FComboBoxStyle Style = Combo->GetWidgetStyle();
 		Style.ComboButtonStyle.SetButtonStyle(PressureMenuStyle::Button());
-		Style.ComboButtonStyle.SetMenuBorderBrush(Box(FLinearColor(0.f, 0.f, 0.f, 0.97f), Red, 2.f));
+		Style.ComboButtonStyle.SetMenuBorderBrush(Box(FLinearColor(0.02f, 0.024f, 0.028f, 0.98f), Accent, 1.f));
 		Style.SetContentPadding(FMargin(10.f, 3.f));
 		Combo->SetWidgetStyle(Style);
 
 		FTableRowStyle Item = Combo->GetItemStyle();
 		const FSlateBrush Clear = Box(FLinearColor::Transparent);
-		const FSlateBrush Hot = Box(FLinearColor(0.55f, 0.02f, 0.015f, 1.f));
+		const FSlateBrush Hot = Box(CellHover);
 		Item.SetEvenRowBackgroundBrush(Clear).SetOddRowBackgroundBrush(Clear)
 			.SetEvenRowBackgroundHoveredBrush(Hot).SetOddRowBackgroundHoveredBrush(Hot)
-			.SetActiveBrush(Box(Red)).SetActiveHoveredBrush(Box(Red))
-			.SetInactiveBrush(Box(RedDark)).SetInactiveHoveredBrush(Hot);
+			.SetActiveBrush(Box(AccentDark)).SetActiveHoveredBrush(Box(AccentDark))
+			.SetInactiveBrush(Box(FLinearColor::Transparent)).SetInactiveHoveredBrush(Hot);
 		Combo->SetItemStyle(Item);
 	}
 }
@@ -88,12 +88,12 @@ void UPressureSettingRow::InitSlider(const FText& Label, FName InProperty, float
 	Slider->SetMaxValue(Max);
 	Slider->SetStepSize(Step);
 	Slider->MouseUsesStep = true; // snap to the step while dragging (no setter in 5.8)
-	// A thin grey track and a red block for a thumb (the bar/handle colours tint these, so keep them white).
+	// A thin grey track and a gold block for a thumb (the bar/handle colours tint these, so keep them white).
 	FSliderStyle SliderStyle = Slider->GetWidgetStyle();
 	SliderStyle.SetNormalBarImage(Box(FLinearColor(1.f, 1.f, 1.f, 0.22f)))
 		.SetHoveredBarImage(Box(FLinearColor(1.f, 1.f, 1.f, 0.4f)))
-		.SetNormalThumbImage(Box(Red, FLinearColor::White, 1.f, FVector2D(12.f, 22.f)))
-		.SetHoveredThumbImage(Box(FLinearColor::White, Red, 1.f, FVector2D(12.f, 22.f)))
+		.SetNormalThumbImage(Box(Accent, FLinearColor::Black, 1.f, FVector2D(12.f, 22.f)))
+		.SetHoveredThumbImage(Box(FLinearColor::White, Accent, 1.f, FVector2D(12.f, 22.f)))
 		.SetBarThickness(4.f);
 	Slider->SetWidgetStyle(SliderStyle);
 	Slider->SetSliderBarColor(FLinearColor::White);
@@ -105,7 +105,7 @@ void UPressureSettingRow::InitSlider(const FText& Label, FName InProperty, float
 
 	USizeBox* ValueBox = WidgetTree->ConstructWidget<USizeBox>();
 	ValueBox->SetWidthOverride(70.f);
-	ValueText = MakeText(WidgetTree, FText::GetEmpty(), 16, Orange);
+	ValueText = MakeText(WidgetTree, FText::GetEmpty(), 16, Accent);
 	ValueText->SetJustification(ETextJustify::Right);
 	ValueBox->AddChild(ValueText);
 	Row->AddChildToHorizontalBox(ValueBox)->SetVerticalAlignment(VAlign_Center);
@@ -120,15 +120,15 @@ void UPressureSettingRow::InitCheck(const FText& Label, FName InProperty)
 	UHorizontalBox* Row = BuildFrame(Label);
 
 	Check = WidgetTree->ConstructWidget<UCheckBox>();
-	// A hard square: black and outlined when off, solid red when on.
+	// A hard square: dark and outlined when off, solid gold when on.
 	FCheckBoxStyle CheckStyle = Check->GetWidgetStyle();
 	const FVector2D CheckSize(22.f, 22.f);
-	CheckStyle.SetUncheckedImage(Box(FLinearColor(0.f, 0.f, 0.f, 0.8f), Edge, 2.f, CheckSize))
-		.SetUncheckedHoveredImage(Box(FLinearColor(0.f, 0.f, 0.f, 0.8f), FLinearColor::White, 2.f, CheckSize))
-		.SetUncheckedPressedImage(Box(RedDark, FLinearColor::White, 2.f, CheckSize))
-		.SetCheckedImage(Box(Red, FLinearColor::White, 2.f, CheckSize))
-		.SetCheckedHoveredImage(Box(FLinearColor(1.f, 0.2f, 0.12f), FLinearColor::White, 2.f, CheckSize))
-		.SetCheckedPressedImage(Box(RedDark, FLinearColor::White, 2.f, CheckSize))
+	CheckStyle.SetUncheckedImage(Box(FLinearColor(0.f, 0.f, 0.f, 0.8f), Edge, 1.f, CheckSize))
+		.SetUncheckedHoveredImage(Box(FLinearColor(0.f, 0.f, 0.f, 0.8f), Accent, 1.f, CheckSize))
+		.SetUncheckedPressedImage(Box(AccentDark, Accent, 1.f, CheckSize))
+		.SetCheckedImage(Box(Accent, FLinearColor::White, 1.f, CheckSize))
+		.SetCheckedHoveredImage(Box(FLinearColor(1.f, 0.86f, 0.56f), FLinearColor::White, 1.f, CheckSize))
+		.SetCheckedPressedImage(Box(AccentDark, Accent, 1.f, CheckSize))
 		.SetHoveredSound(UiSound(false))
 		.SetCheckedSound(UiSound(true))
 		.SetUncheckedSound(UiSound(true));
