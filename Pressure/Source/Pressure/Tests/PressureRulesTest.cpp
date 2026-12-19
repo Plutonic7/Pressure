@@ -32,11 +32,16 @@ namespace
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesFloor, "Pressure.Combo.DamageFloor", RulesFlags)
 bool FRulesFloor::RunTest(const FString&)
 {
-	TestEqual(TEXT("C can't kill"), FPressureRules::Hurt(1.5f, 100.f, 1, false), 1.f);
-	TestEqual(TEXT("B can't kill"), FPressureRules::Hurt(10.f, 25.f, 2, false), 1.f);
-	TestEqual(TEXT("A kills"), FPressureRules::Hurt(10.f, 30.f, 3, false), 0.f);
-	TestEqual(TEXT("a kill trick works at C"), FPressureRules::Hurt(1.f, 2.f, 1, true), 0.f);
-	TestEqual(TEXT("but not at D"), FPressureRules::Hurt(1.f, 2.f, 0, true), 1.f);
+	// With room for this much more damage, the share of the hit that lands.
+	auto Lands = [](float Room, float Amount, int32 Rank, bool bKillTrick)
+	{
+		return FPressureRules::Landed(FPressureGauge::Full - FPressureGauge::FromDamage(Room), Amount, Rank, bKillTrick);
+	};
+	TestEqual(TEXT("C can't kill"), Lands(1.5f, 100.f, 1, false), 0.5f, 0.001f);
+	TestEqual(TEXT("B can't kill"), Lands(10.f, 25.f, 2, false), 9.f, 0.001f);
+	TestEqual(TEXT("A kills"), Lands(10.f, 30.f, 3, false), 10.f, 0.001f);
+	TestEqual(TEXT("a kill trick works at C"), Lands(1.f, 2.f, 1, true), 1.f, 0.001f);
+	TestEqual(TEXT("but not at D"), Lands(1.f, 2.f, 0, true), 0.f, 0.001f);
 	TestEqual(TEXT("D does 1"), FPressureRules::Damage(0), 1.f);
 	TestEqual(TEXT("A does 30"), FPressureRules::Damage(3), 30.f);
 	return true;

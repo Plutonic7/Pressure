@@ -1,6 +1,6 @@
 // PRESSURE - the HUD palette, shared by the HUD source files.
 // Mostly white, red and orange on near-black, with hard edges. Cool colours (cyan) are kept for
-// movement resources (dash charges, grapple) so they read apart from health at a glance.
+// movement resources (dash charges, grapple) so they read apart from the pressure gauge at a glance.
 
 #pragma once
 

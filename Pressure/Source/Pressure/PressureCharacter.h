@@ -58,13 +58,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Pressure|Body")
 	FName LegsHiddenFromBone = TEXT("spine_03");
 
-	// ---- health
+	// ---- pressure (replaced health 2026-12-19; rules in Combat/PressureGauge.h)
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pressure|Health")
-	float MaxHealth = 350.f;
+	/** 0 to 100. Damage raises it, quiet time drains it, and at 100 you explode. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category="Pressure|Gauge")
+	float Pressure = 0.f;
 
-	UPROPERTY(Replicated, BlueprintReadOnly, Category="Pressure|Health")
-	float Health = 350.f;
+	/** Server: world time of the last damage you dealt or took. The gauge drains once this is FPressureGauge::DrainDelay ago. */
+	float LastCombatTime = 0.f;
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -76,7 +77,7 @@ protected:
 	void PressureZoom(float Distance = 260.f);
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
-	/** Console test command: "PressureDamage 25" hurts you, "PressureDamage -25" heals you. */
+	/** Console test command: "PressureDamage 25" hurts you, "PressureDamage -25" vents as much. */
 	UFUNCTION(Exec)
 	void PressureDamage(float Amount = 25.f);
 	UFUNCTION(Server, Reliable)
@@ -340,14 +341,18 @@ public:
 	/** Returns the PRESSURE movement component **/
 	UPressureMovementComponent* GetPressureMovement() const;
 
-	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetHealth() const { return Health; }
-	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetMaxHealth() const { return MaxHealth; }
+	/** 0 to 100; at 100 you explode. */
+	UFUNCTION(BlueprintPure, Category="Pressure|Gauge") float GetPressure() const { return Pressure; }
 	bool IsDead() const { return bDead; }
 	UPressureArsenalComponent* GetArsenal() const { return Arsenal; }
 	UPressureHarpoonComponent* GetHarpoon() const { return Harpoon; }
 	UPressureComboComponent* GetCombo() const { return Combo; }
-	/** Server. */
-	void ServerHeal(float Amount);
+	/** Server: lowers your gauge by this many points. */
+	void ServerVent(float Percent);
+	/** Server: you dealt or took damage, so the gauge waits before draining. */
+	void NoteCombat();
+	/** Server: someone close by exploded. */
+	void ServerCaughtInBurst();
 	/** Server: the grapple is ready again (combo rewards). */
 	void ClearGrappleCooldown();
 	void ClearGrappleCooldownLocal();

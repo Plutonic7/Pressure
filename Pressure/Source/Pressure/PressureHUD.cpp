@@ -458,7 +458,7 @@ void APressureHUD::DrawNameplates()
 	PC->GetPlayerViewPoint(ViewLoc, ViewRot);
 	const FVector ViewDir = ViewRot.Vector();
 
-	// A thin health strip and a name over other players; teammates in their own colour.
+	// A thin pressure strip and a name over other players; teammates in their own colour.
 	for (APressureCharacter* It : FrameCharacters)
 	{
 		if (It == Pawn)
@@ -477,7 +477,7 @@ void APressureHUD::DrawNameplates()
 		{
 			Text(TEXT("BOOST"), P.X, P.Y - S(46.f), S(13.f), FLinearColor(0.3f, 1.f, 0.4f), 1);
 		}
-		const float Frac = It->GetMaxHealth() > 0.f ? FMath::Clamp(It->GetHealth() / It->GetMaxHealth(), 0.f, 1.f) : 1.f;
+		const float Frac = FMath::Clamp(It->GetPressure() / FPressureGauge::Full, 0.f, 1.f);
 		DrawRect(HudWithAlpha(FLinearColor::Black, 0.7f), P.X - S(31.f), P.Y - S(13.f), S(62.f), S(6.f));
 		DrawRect(HudRed, P.X - S(30.f), P.Y - S(12.f), S(60.f) * Frac, S(4.f));
 	}

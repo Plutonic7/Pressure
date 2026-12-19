@@ -340,14 +340,16 @@ float APressureCharacter::TakeDamage(float DamageAmount, FDamageEvent const& Dam
 	const float Actual = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	if (HasAuthority() && Actual > 0.f)
 	{
-		Health = FMath::Clamp(Health - Actual, 0.f, MaxHealth);
+		Pressure = FPressureGauge::Raise(Pressure, Actual);
+		NoteCombat();
 		if (!EventInstigator || EventInstigator != GetController())
 		{
 			Combo->ServerTookHit();
 		}
-		if (Health <= 0.f)
+		if (FPressureGauge::IsFull(Pressure))
 		{
 			Die();
+			PressureCombat::Burst(this);
 		}
 	}
 	return Actual;
@@ -431,7 +433,7 @@ void APressureCharacter::PressureDamage(float Amount)
 
 void APressureCharacter::ServerPressureDamage_Implementation(float Amount)
 {
-	// Host only: a joined player must not be able to heal themselves from the console.
+	// Host only: a joined player must not be able to vent themselves from the console.
 	if (!IsLocallyControlled())
 	{
 		return;
@@ -442,7 +444,7 @@ void APressureCharacter::ServerPressureDamage_Implementation(float Amount)
 	}
 	else
 	{
-		Health = FMath::Clamp(Health - Amount, 0.f, MaxHealth); // negative = heal
+		Pressure = FPressureGauge::Raise(Pressure, Amount); // negative = vent
 	}
 }
 
@@ -575,7 +577,7 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	// The owner already knows (it predicts its own grapple), so only send it to everyone else.
 	DOREPLIFETIME_CONDITION(APressureCharacter, bRepGrappling, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(APressureCharacter, RepGrappleAnchor, COND_SkipOwner);
-	DOREPLIFETIME(APressureCharacter, Health);
+	DOREPLIFETIME(APressureCharacter, Pressure);
 	DOREPLIFETIME(APressureCharacter, bDead);
 	DOREPLIFETIME(APressureCharacter, ItemLevels);
 }
@@ -704,7 +706,7 @@ void APressureCharacter::BeginPlay()
 
 	if (HasAuthority())
 	{
-		Health = MaxHealth;
+		Pressure = 0.f;
 	}
 
 	BeginPlayItems();
@@ -726,6 +728,11 @@ void APressureCharacter::Tick(float DeltaSeconds)
 	UpdateGrappleRope();
 	UpdateMovementSounds();
 	TickItems(DeltaSeconds);
+
+	if (HasAuthority() && !bDead)
+	{
+		Pressure = FPressureGauge::Drain(Pressure, GetWorld()->GetTimeSeconds() - LastCombatTime, DeltaSeconds);
+	}
 
 	// A loadout picked mid-combo goes on as soon as the combo is over.
 	if (HasAuthority() && Combo && FPressureLoadoutRules::ShouldApplyPending(bPendingLoadout, Combo->Get().bTree, Combo->Get().Rank))

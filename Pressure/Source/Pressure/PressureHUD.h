@@ -21,11 +21,11 @@ class UTextureRenderTarget2D;
  *  ULTRAKILL-style layout at 1080p, scaled with screen height (1280x720 to 4K):
  *
  *   top right      combo meter, tilted: rank title, bar, timer line, feed of hits
- *   top centre     the enemy in front of you: name and health
- *   bottom left    six weapon slots, segmented health, dash charges, grapple
+ *   top centre     the enemy in front of you: name and pressure
+ *   bottom left    six weapon slots, segmented pressure gauge, dash charges, grapple
  *   centre         crosshair with hit marker, lit weapons to its right, parry prompt lower left
  *   top left       speedometer and FPS, small, both toggled in Settings > Gameplay (testing aids)
- *   screen edges   red flash when you take damage, pulsing when health is low
+ *   screen edges   red flash when you take damage, pulsing when your pressure is critical
  *
  *  Maps with objective markers or zones (the old reactor match) also get the objective strip,
  *  waypoints, minimap and zone banners; maps without them don't draw any of it.
@@ -83,7 +83,7 @@ protected:
 	void DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings);
 	/** Grapple-in-range brackets around the crosshair. */
 	void DrawMovementInfo(const FVector2D& Center);
-	/** The bottom-left status block (weapon, health, dash, grapple) and the damage flash. */
+	/** The bottom-left status block (weapon, pressure, dash, grapple) and the damage flash. */
 	void DrawVitals();
 	/** Speedometer and FPS, if turned on. */
 	void DrawReadouts(const UPressureGameUserSettings& Settings);
@@ -126,7 +126,7 @@ private:
 	// ---- combat, hits, damage
 	void DrawHitMarker(const FVector2D& Center);
 	void DrawBladeTrail(const FVector2D& Center);
-	void DrawDamageFlash(float HealthFraction);
+	void DrawDamageFlash(float Pressure);
 	void DrawHomingBrackets(const APressureCharacter& Me);
 	void DrawDashHoming(const APressureCharacter& Me);
 	void DrawEnemyBar(const APressureCharacter& Me);
@@ -177,7 +177,6 @@ private:
 	float TextSlant = 0.f; // > 0: Text and BigText lean right (italic) by this much per unit of height
 	float HomingFade = 0.f;                  // the dash-homing brackets fade in and out
 	TWeakObjectPtr<AActor> HomingLast;       // who they were on, so they can fade away
-	float VitalsLastHealth = -1.f;   // the vitals shake when this drops
 	float VitalsShakeStart = -10.f;
 	float VitalsShakeAmp = 0.f;
 	UPROPERTY(Transient) TObjectPtr<USceneCaptureComponent2D> MinimapCapture;
@@ -230,20 +229,20 @@ private:
 	TArray<TWeakObjectPtr<APressureProjectile>> CuedShots; // incoming shots already beeped for
 	float NextCueTime = 0.f;
 	TWeakObjectPtr<const AActor> EnemyShown;
-	float EnemyTrail = 0.f;
-	float EnemyLastHealth = 0.f;
+	float EnemyTrail = 0.f; // lags behind their pressure after a hit
+	float EnemyLastPressure = 0.f;
 	float EnemyHoldUntil = 0.f;
 
-	// Hits and health
+	// Hits and pressure
 	float HitMarkerTime = -10.f;
 	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
 	float StrokeShown[8] = {}; // 0..1 per brushstroke: wipes in on rank-up, dries out when the rank or the time drops
 	bool bHitMarkerKill = false;
-	float LastHealth = -1.f;
-	float HealthTrail = -1.f;    // lags behind health after a hit (the dark red chunk on the bar)
+	float LastPressure = -1.f;
+	float PressureTrail = -1.f;  // lags behind the gauge after a hit (the bright chunk on the bar is what was just added)
 	float DamageFlashTime = -10.f;
-	float HealFrom = 0.f;
-	float HealTime = -10.f;
+	float VentFrom = 0.f;
+	float VentTime = -10.f;
 
 	FString Notice;
 	float NoticeEnd = 0.f;

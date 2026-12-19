@@ -6,7 +6,6 @@
 #include "Components/TextRenderComponent.h"
 #include "Combat/PressureComboComponent.h"
 #include "EngineUtils.h"
-#include "PressureAirPuff.h"
 #include "PressureCharacter.h"
 #include "PressureProjectile.h"
 #include "TimerManager.h"
@@ -118,7 +117,7 @@ void APressureTarget::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(APressureTarget, LastDamage);
 	DOREPLIFETIME(APressureTarget, bShooting);
 	DOREPLIFETIME(APressureTarget, Hits);
-	DOREPLIFETIME(APressureTarget, Health);
+	DOREPLIFETIME(APressureTarget, Pressure);
 	DOREPLIFETIME(APressureTarget, Throws);
 	DOREPLIFETIME(APressureTarget, ThrowYaw);
 }
@@ -136,27 +135,37 @@ float APressureTarget::TakeDamage(float Amount, FDamageEvent const& Event, ACont
 		SinceDamaged = 0.f;
 		++Hits;
 		OnRep_Hits();
-		Health = FMath::Max(0.f, Health - Actual);
-		OnRep_Health();
+		Pressure = FPressureGauge::Raise(Pressure, Actual);
+		OnRep_Pressure();
 		if (IsDown())
 		{
+			PressureCombat::Burst(this);
 			FTimerHandle Handle;
-			GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this] { Health = 350.f; OnRep_Health(); }), DownTime, false);
+			GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this] { Pressure = 0.f; OnRep_Pressure(); }), DownTime, false);
 		}
 	}
 	return Actual;
 }
 
-void APressureTarget::OnRep_Health()
+void APressureTarget::ServerCaughtInBurst()
+{
+	if (HasAuthority() && !IsDown())
+	{
+		const float Before = Pressure;
+		Pressure = FPressureGauge::AfterBurst(Pressure);
+		LastDamage = FPressureGauge::ToDamage(Pressure - Before);
+		SinceDamaged = 0.f;
+		++Hits;
+		OnRep_Hits();
+	}
+}
+
+void APressureTarget::OnRep_Pressure()
 {
 	Figure->SetVisibility(!IsDown(), true);
 	if (IsDown() && !bWasDown)
 	{
-		// Gone in a puff of smoke: three big clouds stacked up the body.
-		for (const float Z : { 40.f, 100.f, 160.f })
-		{
-			APressureAirPuff::Spawn(GetWorld(), GetActorLocation() + FVector(0.f, 0.f, Z), false, 1.7f, 0.8f);
-		}
+		PressureCombat::ShowBurst(this);
 	}
 	bWasDown = IsDown();
 }
@@ -248,10 +257,10 @@ void APressureTarget::OnRep_Hits()
 void APressureTarget::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (HasAuthority() && !IsDown() && Health < 350.f && (SinceDamaged += DeltaSeconds) >= 7.f)
+	if (HasAuthority() && !IsDown())
 	{
-		Health = 350.f;
-		OnRep_Health();
+		SinceDamaged += DeltaSeconds;
+		Pressure = FPressureGauge::Drain(Pressure, SinceDamaged, DeltaSeconds);
 	}
 	if (ThrowAge < ThrowTime)
 	{

@@ -1,4 +1,4 @@
-// PRESSURE - the combat HUD: combo meter, weapon slots and health, enemy bar, parry prompt, homing brackets,
+// PRESSURE - the combat HUD: combo meter, weapon slots and the pressure gauge, enemy bar, parry prompt, homing brackets,
 // finisher warning and the earned-weapon choice. Every word goes through Text/BigText (PressureTech).
 
 #include "PressureHUD.h"
@@ -36,9 +36,11 @@ namespace
 	constexpr float ShatterTime = 0.25f;
 	constexpr float EnemyRange = 2500.f;
 	constexpr float MeterTilt = 11.f;    // degrees, rising to the right: word, underline bar and feed share it (Quinn 2026-12-12)
-	constexpr float TrailHold = 1.0f;    // health lost stays marked this long before it drains (was 0.35 s)
-	constexpr float TrailDrain = 150.f;  // health per second once it drains (was 250 / 180)
-	const FLinearColor TrailColor(0.5f, 0.04f, 0.04f, 0.9f); // a dark red, not white
+	constexpr float TrailHold = 1.0f;    // pressure just added stays marked this long
+	constexpr float TrailCatchUp = 43.f; // then the mark closes by this many points per second
+	constexpr float HitStep = 0.15f;     // a rise this big is a hit (half a point of damage)
+	constexpr float VentStep = 5.f;      // a drop this big is a vent; draining falls far less between two updates
+	const FLinearColor TrailColor(1.f, 0.62f, 0.3f, 0.95f); // hot: the part a hit just added
 
 	const TCHAR* RankWord(int32 Rank)
 	{
@@ -222,7 +224,7 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
 	if (!Character)
 	{
-		LastHealth = -1.f;
+		LastPressure = -1.f;
 		return;
 	}
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
@@ -275,27 +277,27 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 		}
 	}
 
-	const float Health = Character->GetHealth();
-	if (LastHealth >= 0.f && Health < LastHealth - 0.5f)
+	const float Pressure = Character->GetPressure();
+	if (LastPressure >= 0.f && Pressure > LastPressure + HitStep)
 	{
 		DamageFlashTime = Time;
-		APressureCameraManager::ShakePawn(Character, FPressureShakeRules::HurtTrauma(LastHealth - Health)); // getting hit jolts your view
+		APressureCameraManager::ShakePawn(Character, FPressureShakeRules::HurtTrauma(FPressureGauge::ToDamage(Pressure - LastPressure))); // getting hit jolts your view
 	}
-	else if (LastHealth >= 0.f && Health > LastHealth + 0.5f)
+	else if (LastPressure >= 0.f && Pressure < LastPressure - VentStep)
 	{
-		HealFrom = LastHealth;
-		HealTime = Time;
+		VentFrom = LastPressure;
+		VentTime = Time;
 	}
-	// The trail holds for a moment after a hit, then drains down to the real health.
-	if (Health >= HealthTrail || HealthTrail < 0.f)
+	// The trail holds for a moment after a hit, then climbs up to the real gauge.
+	if (Pressure <= PressureTrail || PressureTrail < 0.f)
 	{
-		HealthTrail = Health;
+		PressureTrail = Pressure;
 	}
 	else if (Time - DamageFlashTime > TrailHold)
 	{
-		HealthTrail = FMath::Max(Health, HealthTrail - DeltaTime * TrailDrain);
+		PressureTrail = FMath::Min(Pressure, PressureTrail + DeltaTime * TrailCatchUp);
 	}
-	LastHealth = Health;
+	LastPressure = Pressure;
 }
 
 // ======================================================================== combo meter (top right)
@@ -970,23 +972,23 @@ void APressureHUD::DrawEnemyBar(const APressureCharacter& Me)
 		EnemyShown.Reset();
 		return;
 	}
-	const float Health = PressureCombat::Health(Shown);
-	if (EnemyShown.Get() != Shown || Health > EnemyTrail)
+	const float Pressure = PressureCombat::Pressure(Shown);
+	if (EnemyShown.Get() != Shown || Pressure < EnemyTrail)
 	{
 		EnemyShown = Shown;
-		EnemyTrail = Health;
-		EnemyLastHealth = Health;
+		EnemyTrail = Pressure;
+		EnemyLastPressure = Pressure;
 	}
 	else
 	{
-		if (Health < EnemyLastHealth - 0.5f)
+		if (Pressure > EnemyLastPressure + HitStep)
 		{
 			EnemyHoldUntil = Time + TrailHold;
 		}
-		EnemyLastHealth = Health;
+		EnemyLastPressure = Pressure;
 		if (Time >= EnemyHoldUntil)
 		{
-			EnemyTrail = FMath::Max(Health, EnemyTrail - GetWorld()->GetDeltaSeconds() * TrailDrain);
+			EnemyTrail = FMath::Min(Pressure, EnemyTrail + GetWorld()->GetDeltaSeconds() * TrailCatchUp);
 		}
 	}
 	const float W = S(520.f);
@@ -994,8 +996,8 @@ void APressureHUD::DrawEnemyBar(const APressureCharacter& Me)
 	const float Y = HasObjectives() ? S(110.f) : S(34.f); // below the objective strip when there is one
 	Text(PressureCombat::Name(Shown), X + W * 0.5f, Y, S(20.f), HudWhite, 1, true);
 	DrawRect(HudWithAlpha(FLinearColor::Black, 0.8f), X - S(2.f), Y + S(28.f), W + S(4.f), S(18.f));
-	DrawRect(TrailColor, X, Y + S(30.f), W * FMath::Clamp(EnemyTrail / FPressureRules::MaxHealth, 0.f, 1.f), S(14.f));
-	DrawRect(HudRed, X, Y + S(30.f), W * FMath::Clamp(Health / FPressureRules::MaxHealth, 0.f, 1.f), S(14.f));
+	DrawRect(TrailColor, X, Y + S(30.f), W * FMath::Clamp(Pressure / FPressureGauge::Full, 0.f, 1.f), S(14.f));
+	DrawRect(HudRed, X, Y + S(30.f), W * FMath::Clamp(EnemyTrail / FPressureGauge::Full, 0.f, 1.f), S(14.f));
 }
 
 void APressureHUD::DrawPickChoice(const FVector2D& Center)
@@ -1020,14 +1022,14 @@ void APressureHUD::DrawPickChoice(const FVector2D& Center)
 	}
 }
 
-// ======================================================================== bottom left: weapons, health, movement
+// ======================================================================== bottom left: weapons, pressure, movement
 
 void APressureHUD::DrawVitals()
 {
 	// 2026-12-12 redesign: the plate is cut from the user's mockup (ArtSource/UI/v2/build_plate.py, 600 x 238 px, text painted out).
 	// Every number, name and fill is live and sits at the position measured from that picture (plate pixels).
 	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
-	if (!Character || Character->GetMaxHealth() <= 0.f)
+	if (!Character)
 	{
 		return;
 	}
@@ -1035,11 +1037,10 @@ void APressureHUD::DrawVitals()
 	TGuardValue<float> SlantGuard(TextSlant, 0.f); // upright, as in Mock_B: sheared text rendered soft
 	const UPressureArsenalComponent* Arsenal = Character->GetArsenal();
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
-	const float MaxHealth = Character->GetMaxHealth();
-	const float Health = FMath::Clamp(Character->GetHealth(), 0.f, MaxHealth);
-	const bool bLow = Health / MaxHealth < 0.25f;
+	const float Pressure = Character->GetPressure();
+	const bool bCritical = Pressure >= FPressureGauge::Critical;
 	const bool bCalm = Calm();
-	DrawDamageFlash(Health / MaxHealth);
+	DrawDamageFlash(Pressure);
 	if (!HudChrome) { HudChrome = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudPlate.T_HudPlate")); }
 	if (!HudPlateRed) { HudPlateRed = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/T_HudPlateRed.T_HudPlateRed")); }
 	// Long brush streaks on the left edge and the bottom right corner, cut from the mockup: always there, behind everything.
@@ -1079,7 +1080,7 @@ void APressureHUD::DrawVitals()
 	const FVector2D Origin(MinimapTarget ? Margin + MinimapScreenSize * UIScale + S(20.f) + 30.f * K : -TexX0 * K, Canvas->ClipY - TexH * K);
 	constexpr float TiltDegrees = 0.f; // the art already leans; the text was measured on it
 	const FVector2D Pivot = Origin + FVector2D(0.f, TexH) * K;
-	const FVector2D HealthShake = FVector2D::ZeroVector; // no HUD shake (Quinn 2026-12-12)
+	const FVector2D GaugeShake = FVector2D::ZeroVector; // no HUD shake (Quinn 2026-12-12)
 	const float Cs = FMath::Cos(FMath::DegreesToRadians(TiltDegrees)), Sn = FMath::Sin(FMath::DegreesToRadians(TiltDegrees));
 	auto P = [&](float x, float y)
 	{
@@ -1212,41 +1213,42 @@ void APressureHUD::DrawVitals()
 		}
 	}
 
-	// ---- health: the painted number in its own frame, then nine red blocks in theirs
+	// ---- pressure: the painted percentage in its own frame, then nine blocks that fill up red
 	Panel(Frame(40.f, 262.f, 118.f, 180.f, 10.f, 8.f));
 	Panel(Frame(272.f, 560.f, 118.f, 180.f, 10.f, 8.f));
-	const float Pulse = bLow ? (bCalm ? 1.f : 0.5f + 0.5f * FMath::Sin(Time * 2.f * PI * 1.5f)) : 0.f;
+	const float Pulse = bCritical ? (bCalm ? 1.f : 0.5f + 0.5f * FMath::Sin(Time * 2.f * PI * 1.5f)) : 0.f;
 	{
 		TGuardValue<int32> Painted(BrushLevel, 3);
 		const FVector2D Big = P(170.f, 146.f), Small = P(172.f, 153.f); // centred in its frame
-		Text(FString::FromInt(FMath::CeilToInt(Health)), Big.X, Big.Y - 0.47f * 60.f * K, 60.f * K, bLow ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 2);
-		Text(FString::Printf(TEXT("/%d"), FMath::CeilToInt(MaxHealth)), Small.X, Small.Y - 0.47f * 27.f * K, 27.f * K, HudWithAlpha(HudWhite, 0.9f), 0);
+		Text(FString::FromInt(FPressureGauge::Shown(Pressure)), Big.X, Big.Y - 0.47f * 60.f * K, 60.f * K, bCritical ? FMath::Lerp(HudRed, HudWhite, Pulse) : HudWhite, 2);
+		TGuardValue<int32> Plain(BrushLevel, -1); // the painted letters have no percent sign
+		Text(TEXT("%"), Small.X, Small.Y - 0.47f * 27.f * K, 27.f * K, HudWithAlpha(HudWhite, 0.9f), 0);
 	}
 	constexpr int32 Blocks = 9;
-	const float BlockHealth = MaxHealth / Blocks;
-	const bool bHealing = Time - HealTime < 0.7f;
+	constexpr float BlockSize = FPressureGauge::Full / Blocks;
+	const bool bVenting = Time - VentTime < 0.7f;
 	const FLinearColor BlockRed(0.95f, 0.03f, 0.03f);
 	for (int32 i = 0; i < Blocks; ++i)
 	{
 		const float x0 = 290.f + 29.6f * i, w = 25.6f;
-		auto Frac = [&](float Amount) { return FMath::Clamp((Amount - i * BlockHealth) / BlockHealth, 0.f, 1.f); };
-		const float f = Frac(Health), tf = Frac(HealthTrail), hf = Frac(HealFrom);
+		auto Frac = [&](float Amount) { return FMath::Clamp((Amount - i * BlockSize) / BlockSize, 0.f, 1.f); };
+		const float f = Frac(Pressure), tf = Frac(PressureTrail), vf = Frac(VentFrom);
 		if (f > 0.f) { Part(128.f, 170.f, x0, w, 7.f, 0.f, f, BlockRed); Part(128.f, 133.f, x0, w, 0.8f, 0.f, f, HudWithAlpha(FLinearColor(1.f, 0.6f, 0.55f), 0.55f)); }
 		if (f < 1.f)
 		{
-			Part(128.f, 170.f, x0, w, 7.f, f, 1.f, FLinearColor(0.2f, 0.015f, 0.015f)); // missing health: the block stays, dark, so the possible max shows
+			Part(128.f, 170.f, x0, w, 7.f, f, 1.f, FLinearColor(0.2f, 0.015f, 0.015f)); // room left: the block stays, dark, so you can see how far the top is
 			const TArray<FVector2D> Cell = { P(x0, 128.f), P(x0 + w, 128.f), P(x0 + w - 7.f, 170.f), P(x0 - 7.f, 170.f) };
 			Outline(Cell, HudWithAlpha(BlockRed, 0.55f), FMath::Max(1.f, S(1.f)));
 		}
-		if (tf > f) { Part(128.f, 170.f, x0, w, 7.f, f, tf, TrailColor); }
-		if (bHealing && f > hf) { Part(128.f, 170.f, x0, w, 7.f, hf, f, FLinearColor(0.2f, 0.9f, 0.3f)); }
+		if (f > tf) { Part(128.f, 170.f, x0, w, 7.f, tf, f, TrailColor); }
+		if (bVenting && vf > f) { Part(128.f, 170.f, x0, w, 7.f, f, vf, FLinearColor(0.2f, 0.9f, 0.3f)); }
 	}
 	if (!Move)
 	{
 		return;
 	}
 
-	// ---- GRAPPLE: a vertical bar right of the health blocks, filling bottom to top as it recharges
+	// ---- GRAPPLE: a vertical bar right of the pressure blocks, filling bottom to top as it recharges
 	const float Remaining = Move->GetGrappleCooldownRemaining();
 	const float Ready = Move->GrappleCooldown > 0.f ? 1.f - FMath::Clamp(Remaining / Move->GrappleCooldown, 0.f, 1.f) : 1.f;
 	Panel(Frame(568.f, 600.f, 118.f, 180.f, 10.f, 5.f));
