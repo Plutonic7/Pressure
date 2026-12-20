@@ -257,12 +257,20 @@ void APressureTarget::OnRep_Hits()
 void APressureTarget::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (HasAuthority() && !IsDown())
+	// SinceDamaged only feeds Drain, which is a no-op at 0 pressure; every hit resets SinceDamaged to 0 before raising Pressure.
+	const bool bDrain = HasAuthority() && Pressure > 0.f && !IsDown();
+	const bool bThrow = ThrowAge < ThrowTime;
+	const bool bHit = SinceHit < 3.f;
+	if (!bDrain && !bThrow && !bHit)
+	{
+		return;
+	}
+	if (bDrain)
 	{
 		SinceDamaged += DeltaSeconds;
 		Pressure = FPressureGauge::Drain(Pressure, SinceDamaged, DeltaSeconds);
 	}
-	if (ThrowAge < ThrowTime)
+	if (bThrow)
 	{
 		// Overarm: wind back, whip forward past straight down at the release, settle back to hanging.
 		ThrowAge += DeltaSeconds;
@@ -272,7 +280,7 @@ void APressureTarget::Tick(float DeltaSeconds)
 			: FMath::InterpEaseInOut(40.f, 0.f, (T - 0.3f) / (ThrowTime - 0.3f), 2.f);
 		RightShoulder->SetRelativeRotation(FRotator(Pitch, 0.f, 8.f));
 	}
-	if (SinceHit >= 3.f)
+	if (!bHit)
 	{
 		return;
 	}

@@ -20,18 +20,17 @@ struct PRESSURE_API FPressureMirrorRules
 	static constexpr float HalfY = 120.f;
 	/** Closer than this to the middle of the glass, always draw. */
 	static constexpr float CloseUp = 170.f;
-	/** The corner of the screen sees further than the side: 1.25 is a 4:3 screen, wider ones need less. */
-	static constexpr float CornerScale = 1.25f;
 	/** Extra view angle in degrees, because the check runs just before the camera's final turn of the frame. */
 	static constexpr float AngleSlack = 8.f;
 
 	/**
-	 *  @param Eye, Look      the camera's position and unit view direction
+	 *  @param Eye, View      the camera's position and rotation (including roll)
 	 *  @param FieldOfView    horizontal field of view in degrees
+	 *  @param Aspect         viewport width / height (falls back to 16:9 when non-positive)
 	 *  @param Glass          the middle of the glass; its up axis is the direction it faces
 	 *  @param bWasDrawing    whether the mirror is drawn now
 	 */
-	static bool ShouldDraw(const FVector& Eye, const FVector& Look, float FieldOfView, const FTransform& Glass, bool bWasDrawing);
+	static bool ShouldDraw(const FVector& Eye, const FRotator& View, float FieldOfView, float Aspect, const FTransform& Glass, bool bWasDrawing);
 };
 
 /**

@@ -30,6 +30,7 @@ private:
 
 	UPROPERTY(ReplicatedUsing=OnRep_Taken) bool bTaken = false;
 	float Remaining = 0.f; // counted down on every machine from the moment it is taken
+	int32 ShownSecond = INDEX_NONE; // last second written to Label, so SetText only rebuilds the text mesh when it changes
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Trigger;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Bar;
