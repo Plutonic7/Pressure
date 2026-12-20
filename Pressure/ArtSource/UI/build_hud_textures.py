@@ -26,7 +26,7 @@ chrome[414:466, 474:524] = 0  # the little slash between the number and its maxi
 
 # Additive art: subtract the backdrop so only the frames and glow remain.
 chrome = np.clip((chrome - 45.0) * (255.0 / 210.0), 0, 255)
-# Split the gold from the rest (red blocks, purple bars, white lettering) by hue, so only the gold can shine.
+# Take the gold out by hue; the red blocks, purple bars and white lettering stay.
 hsv = np.array(Image.fromarray(chrome.astype(np.uint8)).convert("HSV")).astype(np.float32)
 hue, sat = hsv[..., 0] * 360.0 / 255.0, hsv[..., 1] / 255.0
 
@@ -40,7 +40,6 @@ gold_w = smooth(9, 17, hue) * (1 - smooth(52, 64, hue)) * smooth(0.12, 0.32, sat
 gold = chrome * gold_w[..., None]
 rest = chrome - gold
 Image.fromarray(rest.astype(np.uint8)).save(os.path.join(HERE, "T_HudChrome.png"))
-Image.fromarray(gold.astype(np.uint8)).save(os.path.join(HERE, "T_HudGold.png"))
 
 # Glass: anything that is not backdrop, closed up and filled, softened.
 lit = src.max(axis=2) > 70
