@@ -61,7 +61,7 @@ void APressureHUD::GaugeSprite(float X, float Y, float W, float H, float U, floa
 void APressureHUD::GaugeLabel(const FString& Label, float X, float Y, float Size, float Width, float Degrees, FLinearColor Ink)
 {
 	// Advances from export.cjs, in tenths of a pixel at 25 px. Keep native text for non-ASCII bindings.
-	static constexpr int32 Advances[] = {
+	static constexpr int32 GaugeFontAdvances[] = {
 		41, 72, 86, 138, 128, 225, 151, 44, 67, 67, 81, 153, 58, 80, 54, 94, 128, 95, 113,
 		103, 123, 102, 116, 110, 116, 116, 54, 54, 144, 147, 144, 114, 218, 153, 136, 118, 148, 128,
 		119, 140, 163, 82, 80, 148, 121, 204, 157, 143, 134, 144, 142, 113, 131, 157, 148, 221, 148,
@@ -77,7 +77,7 @@ void APressureHUD::GaugeLabel(const FString& Label, float X, float Y, float Size
 			Text(Label, O.X + S(X), O.Y + S(Y - Size * .5f), S(Size), Ink, 1);
 			return;
 		}
-		Length += Advances[Ch - 32] * .1f + 1.f;
+		Length += GaugeFontAdvances[Ch - 32] * .1f + 1.f;
 	}
 	if (Length <= 0.f) { return; }
 	const float SY = Size / 25.f, SX = FMath::Min(SY, Width / Length);
@@ -85,7 +85,7 @@ void APressureHUD::GaugeLabel(const FString& Label, float X, float Y, float Size
 	for (TCHAR Ch : Label)
 	{
 		const int32 I = Ch - 32;
-		const float Advance = Advances[I] * .1f + 1.f;
+		const float Advance = GaugeFontAdvances[I] * .1f + 1.f;
 		if (Ch != ' ')
 		{
 			const FVector2D D = FVector2D(SX * (Pen + Advance * .5f), 0.f).GetRotated(Degrees);

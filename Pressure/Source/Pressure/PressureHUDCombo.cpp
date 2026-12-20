@@ -18,7 +18,7 @@ using namespace PressureHUDCombo;
 
 namespace
 {
-	constexpr float FeedAfterCombo = 3.f; // the feed lingers this long after a combo ends
+	constexpr float ComboFeedLinger = 3.f; // the feed lingers this long after a combo ends
 	constexpr float FinisherHold = 2.f;
 	const FLinearColor ComboGold(1.f, .5f, .07f);
 
@@ -77,7 +77,7 @@ namespace
 	}
 
 	// Advances from export.cjs, in tenths of a pixel at 40 px, for ASCII 32 to 126.
-	constexpr int32 Advances[] = {
+	constexpr int32 ComboFontAdvances[] = {
 		65, 115, 138, 221, 205, 360, 241, 71, 108, 108, 130, 245, 93, 128, 87, 150, 205, 153, 181, 166, 196, 163, 186, 176, 185, 186, 87, 87,
 		230, 235, 230, 182, 348, 245, 218, 189, 236, 204, 190, 224, 260, 132, 128, 237, 194, 327, 251, 230, 214, 230, 228, 180, 210, 252, 238,
 		353, 237, 220, 197, 106, 129, 106, 212, 183, 82, 189, 187, 147, 190, 169, 116, 178, 196, 100, 95, 188, 98, 286, 198, 191, 190, 186, 138,
@@ -90,14 +90,14 @@ namespace
 		auto Index = [](TCHAR Ch) { return Ch >= 32 && Ch <= 126 ? Ch - 32 : '-' - 32; };
 		const float SY = Size / 40.f, Spacing = 1.6f;
 		float Length = 0.f;
-		for (TCHAR Ch : Line) { Length += Advances[Index(Ch)] * .1f + Spacing; }
+		for (TCHAR Ch : Line) { Length += ComboFontAdvances[Index(Ch)] * .1f + Spacing; }
 		if (Length <= 0.f) { return; }
 		const float SX = FMath::Min(SY, Width / Length);
 		float Pen = Centre.X - .5f * Length * SX;
 		for (int32 i = 0; i < Line.Len(); ++i)
 		{
 			const int32 Cell = Index(Line[i]);
-			const float Advance = (Advances[Cell] * .1f + Spacing) * SX;
+			const float Advance = (ComboFontAdvances[Cell] * .1f + Spacing) * SX;
 			if (Line[i] != ' ' && i < Count)
 			{
 				Out.Quad(FVector2D(Pen + .5f * Advance - 32.f * SX, Centre.Y - 28.f * SY), FVector2D(64.f * SX, 0.f), FVector2D(0.f, 56.f * SY),
@@ -174,7 +174,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	ShownCharge = bCalm ? Combo.Bar : FMath::FInterpTo(ShownCharge, Combo.Bar, Dt, 14.f);
 
 	// A finished combo stays up with its feed, then the whole meter fades.
-	const float Fade = bActive || bFinisher || bBoost || bAlwaysShow || !bFeedEnded ? 1.f : FMath::Clamp((FeedAfterCombo - (Time - FeedEndTime)) / .6f, 0.f, 1.f);
+	const float Fade = bActive || bFinisher || bBoost || bAlwaysShow || !bFeedEnded ? 1.f : FMath::Clamp((ComboFeedLinger - (Time - FeedEndTime)) / .6f, 0.f, 1.f);
 	const FVector2D Origin(Canvas->ClipX - S(FromRight), S(FromTop));
 	const float Unit = S(MeterScale);
 	auto At = [&](const FVector2f& P) { return Origin + FVector2D(P) * Unit; };
