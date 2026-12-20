@@ -465,6 +465,10 @@ protected:
 	/** Console test command "PressureShotoShots": presses V and takes screenshots through the draw, the cut and the sheathe (Saved/Screenshots). */
 	UFUNCTION(Exec)
 	void PressureShotoShots();
+	/** Console test command "PressureWeaponShots": plays the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook on the dummies,
+	 *  logging WEAPONSHOTS lines and saving screenshots to Saved/WeaponShots, then quits. "PressureWeaponShots 1": the scope only. */
+	UFUNCTION(Exec)
+	void PressureWeaponShots(int32 Mode = 0);
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */
 	UFUNCTION(Exec)
 	void PressureUpgrade(int32 Item = 0);
