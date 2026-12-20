@@ -357,6 +357,42 @@ def railcannon(w):
     w.ball((0.0, 0, 0.14), 0.03, "trim")
 
 
+def sniper_rifle(w):
+    # The receiver outline keeps the joined mesh's origin at the grip.
+    w.poly([(-0.05, 0.015), (-0.05, 0.05), (-0.034, 0.066), (0.224, 0.066),
+            (0.224, 0.012), (0.18, -0.008), (0.09, -0.008), (0.075, 0), (-0.02, 0)], 0.058)
+    w.disc((0.005, -0.049, 0.027), 0.064, 0.008, (32, 0, 0))  # right-hand bolt
+    w.ball((0.005, -0.077, 0.01), 0.016, "trim")
+    w.box((-0.014, 0, -0.05), (0.046, 0.038, 0.126), (0, 16, 0))
+    w.box((0.05, 0, -0.038), (0.086, 0.018, 0.01))  # trigger guard
+    w.box((0.087, 0, -0.02), (0.01, 0.018, 0.042))
+    w.box((0.041, 0, -0.011), (0.01, 0.012, 0.029), (0, -18, 0), "trim")
+    w.box((0.14, 0, -0.042), (0.076, 0.043, 0.08))  # box magazine
+    w.box((0.14, 0, -0.084), (0.082, 0.048, 0.012), slot="trim")
+
+    w.poly([(-0.285, 0.052), (-0.04, 0.052), (-0.04, 0.02), (-0.15, 0.009),
+            (-0.246, -0.062), (-0.285, -0.062)], 0.046)
+    w.box((-0.29, 0, -0.005), (0.02, 0.054, 0.134))  # butt pad
+    w.box((-0.191, 0, 0.06), (0.146, 0.052, 0.022), slot="trim")  # cheek rest
+    w.poly([(0.21, 0.054), (0.453, 0.054), (0.425, 0.008), (0.21, 0.008)], 0.05)
+    for x in (0.352, 0.38, 0.408):
+        w.box((x, 0, 0.031), (0.012, 0.053, 0.034), (0, 28, 0), "trim")
+    w.cyl((0.61, 0, 0.04), 0.38, 0.012)
+    w.cyl((0.816, 0, 0.04), 0.068, 0.022, slot="trim")  # muzzle brake
+    w.cyl((0.8, 0, 0.04), 0.01, 0.023)
+
+    scope_z = 0.11
+    w.cyl((0.14, 0, scope_z), 0.24, 0.02)
+    w.cyl((0.01, 0, scope_z), 0.06, 0.025)  # eyepiece
+    w.cyl((0.268, 0, scope_z), 0.064, 0.032)  # objective
+    w.cyl((0.286, 0, scope_z), 0.009, 0.033, slot="trim")
+    for x in (0.068, 0.202):
+        w.box((x, 0, 0.078), (0.03, 0.034, 0.032))
+        w.cyl((x, 0, scope_z), 0.022, 0.024)
+    w.cylz((0.135, 0, 0.136), 0.024, 0.015, slot="trim")
+    w.disc((0.135, 0.026, scope_z), 0.024, 0.015, slot="trim")
+
+
 def knives(w):
     # Three kunai held fanned out: a leaf blade, a wrapped grip and a ring pommel each.
     for angle in (-24.0, 0.0, 24.0):
@@ -535,6 +571,7 @@ WEAPONS = {
     "AssaultRifle": assault_rifle, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
     "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "KusaBall": kusa_ball, "KusaLink": kusa_link, "KusaLinkGold": kusa_link_gold, "FlameArm": flame_arm,
     "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath,
+    "SniperRifle": sniper_rifle,
     "LightningGun": lightning_gun,
     "GrenadeLauncher": grenade_launcher, "GrenadeShell": grenade_shell, "StakeGun": stake_gun, "Stake": stake,
     "ReactorOrb": reactor_orb, "ReactorCore": reactor_core, "TrickCleaver": trick_cleaver, "TrickCleaverLong": trick_cleaver_long,
