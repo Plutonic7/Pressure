@@ -23,7 +23,7 @@
 
 **Intent:** Only the entries that have a source:
 - from Plan.md (main source of truth): first to 30 kills, reverse health bar, eliminated at 100%, about 15 minutes with a 25 minute cap. The code's two-phase match does not match this; the code is behind the design.
-- from Plan.md: no payload phases, no STAGGER, no HEAT/RESERVE, no SS ranks (superseded by the 17 Dec Design Bible update).
+- from Plan.md: no payload phases, no STAGGER, no HEAT/RESERVE (superseded by the 17 Dec Design Bible update).
 - INTENT UNKNOWN: why the ship hub exists and what it is for.
 
 ## Look and references
@@ -50,7 +50,7 @@ Plan.md target: close-range readability, with danger signals (crosshair change a
 ## Features
 <!-- Marks come from the code. Items marked [x] have code and, where noted, unit tests. -->
 - [x] Movement: wall run, slide, double jump, dash, mantle, wall bounce, slide hop, momentum, jump pad, grapple, ladders, monkey bars (PressureMovementComponent, PressureLadder, PressureMonkeyBar; movement tuning test)
-- [x] Combo rank system C to S with decay, damage by rank, and the lit-weapon bonus (PressureComboComponent, PressureRules; rules test)
+- [x] Combo rank system C to SSS with decay, damage by rank, and the lit-weapon bonus. S does not end the combo, each combo has one S finisher, and running out of time costs one rank (PressureComboComponent, PressureRules; rules test)
 - [x] Parry system with perfect parry and a chain of up to five parries (PressureRules; rules test)
 - [x] Light weapon arsenal: 20 weapon kinds across melee, hitscan, projectile, burst, axe, coin, harpoon, dash and beam fire modes (PressureArsenal; arsenal test)
 - [x] Universal loadout: any 4 of 7 light weapons, no duplicates (PressureLoadout; loadout test)
@@ -82,7 +82,7 @@ Plan.md target: close-range readability, with danger signals (crosshair change a
 - Drop-in spawn from above *(from Plan.md: parked)*
 - Mid-match scenery changes that move cover *(from Plan.md: parked)*
 - Theme buffs as a second buff *(from Plan.md: parked)*
-- STAGGER, HEAT/RESERVE, SS ranks, payload phases *(from Plan.md: superseded by the Design Bible update)*
+- STAGGER, HEAT/RESERVE, payload phases *(from Plan.md: superseded by the Design Bible update)*
 - Two-phase team match and Reactor transformation: superseded by Plan.md; the code is to be replaced *(from Plan.md)*
 - Skill matchmaking, until the player base is big enough *(from Plan.md: later)*
 - Nothing is for sale; progression is cosmetic after the first 5 to 10 hours *(from Plan.md)*

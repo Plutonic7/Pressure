@@ -250,7 +250,7 @@ bool FRulesTuning::RunTest(const FString&)
 		B.Rank = 2; B.bTree = true; B.TimeLeft = 1.f;
 		A.Rank = 3; A.bTree = true; A.TimeLeft = 1.f;
 		TestTrue(TEXT("B: 0.96 s of 1 s left is not out"), B.Tick(0.96f) == FPressureComboState::EEnd::None);
-		TestTrue(TEXT("A: the same 0.96 s runs out (5% faster)"), A.Tick(0.96f) == FPressureComboState::EEnd::TimedOut);
+		TestTrue(TEXT("A: the same 0.96 s runs out (5% faster)"), A.Tick(0.96f) == FPressureComboState::EEnd::Dropped);
 	}
 	TestEqual(TEXT("combo timer"), FPressureRules::ComboTime, 4.5f);
 	TestEqual(TEXT("5 hits: no promise yet"), FPressureRules::MarkRank(1, 5), 0);
@@ -263,6 +263,91 @@ bool FRulesTuning::RunTest(const FString&)
 	TestEqual(TEXT("advanced: A at 10"), FPressureRules::MarkRank(6, 10), 3);
 	TestEqual(TEXT("advanced: still A at 14"), FPressureRules::MarkRank(6, 14), 3);
 	TestEqual(TEXT("advanced: S at 15"), FPressureRules::MarkRank(6, 15), 4);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesAboveS, "Pressure.Combo.RanksAboveS", RulesFlags)
+bool FRulesAboveS::RunTest(const FString&)
+{
+	using R = FPressureRules;
+	TestTrue(TEXT("S, then SS, then SSS at the top"), R::RankS == 4 && R::RankSS == 5 && R::RankSSS == 6 && R::MaxRank == R::RankSSS);
+	TestTrue(TEXT("each bar is bigger than the last"), R::BarSize(R::RankS) > R::BarSize(3) && R::BarSize(R::RankSS) > R::BarSize(R::RankS));
+	TestTrue(TEXT("SS and SSS never hit softer than S"), R::Damage(R::RankSS) >= R::Damage(R::RankS) && R::Damage(R::RankSSS) >= R::Damage(R::RankSS));
+
+	// Score forced to zero: the landed-hit guarantee takes you to S and no further.
+	FPressureComboState Marked = RulesAtC();
+	for (int32 i = 0; i < 100; ++i)
+	{
+		FPressureHitInfo Info = RulesHit(EW::Shotgun);
+		Info.Volley = 0.f;
+		Marked.Hit(Info);
+	}
+	TestEqual(TEXT("the hit guarantee stops at S"), Marked.Rank, R::RankS);
+
+	// Landing hits for points climbs on, one rank at a time, and stops at SSS.
+	FPressureComboState C = RulesAtC();
+	int32 Previous = C.Rank;
+	for (int32 i = 0; i < 200; ++i)
+	{
+		C.Hit(RulesHit(i % 2 ? EW::HandCannon : EW::Shotgun));
+		TestTrue(TEXT("never skips a rank above S"), C.Rank <= FMath::Max(Previous + 1, R::RankS));
+		Previous = C.Rank;
+	}
+	TestEqual(TEXT("enough hits reach SSS"), C.Rank, R::RankSSS);
+	TestEqual(TEXT("the top bar reads full"), C.BarFraction(), 1.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesFinisherOnce, "Pressure.Combo.FinisherOncePerCombo", RulesFlags)
+bool FRulesFinisherOnce::RunTest(const FString&)
+{
+	FPressureComboState C = RulesAtC();
+	TestFalse(TEXT("nothing below S"), C.TakeFinisher());
+	C.bTree = true;
+	C.Rank = FPressureRules::RankS;
+	TestTrue(TEXT("reaching S gives it"), C.TakeFinisher());
+	TestFalse(TEXT("once"), C.TakeFinisher());
+	C.Rank = FPressureRules::RankSS;
+	TestFalse(TEXT("not again at SS"), C.TakeFinisher());
+	C.Rank = 3;
+	C.Rank = FPressureRules::RankS;
+	TestFalse(TEXT("nor by dropping to A and climbing back"), C.TakeFinisher());
+	C.Reset();
+	C.Rank = FPressureRules::RankS;
+	TestTrue(TEXT("a new combo earns a new one"), C.TakeFinisher());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesDropOneRank, "Pressure.Combo.TimeoutDropsOneRank", RulesFlags)
+bool FRulesDropOneRank::RunTest(const FString&)
+{
+	using EEnd = FPressureComboState::EEnd;
+	FPressureComboState C = RulesAtC();
+	for (int32 i = 0; i < 200 && C.Rank < FPressureRules::RankSSS; ++i)
+	{
+		C.Hit(RulesHit(i % 2 ? EW::HandCannon : EW::Shotgun));
+	}
+	for (int32 Expected = FPressureRules::RankSS; Expected >= 1; --Expected)
+	{
+		TestTrue(TEXT("the timer drops a rank"), C.Tick(FPressureRules::ComboTime + 0.1f) == EEnd::Dropped);
+		TestEqual(TEXT("just one"), C.Rank, Expected);
+		TestEqual(TEXT("halfway along the lower bar"), C.BarFraction(), 0.5f, 0.001f);
+		TestEqual(TEXT("with a fresh timer"), C.TimeLeft, FPressureRules::ComboTime, 0.001f);
+	}
+	TestTrue(TEXT("below C the combo is over"), C.Tick(FPressureRules::ComboTime + 0.1f) == EEnd::TimedOut);
+
+	// The hits already counted must not hand the lost rank straight back.
+	FPressureComboState D = RulesAtC();
+	FPressureHitInfo Nothing = RulesHit(EW::Shotgun);
+	Nothing.Volley = 0.f;
+	for (int32 i = 0; i < 17; ++i) { D.Hit(Nothing); }
+	TestEqual(TEXT("S by the guarantee"), D.Rank, FPressureRules::RankS);
+	D.Tick(FPressureRules::ComboTime + 0.1f);
+	D.Hit(Nothing);
+	TestEqual(TEXT("still A after one more hit"), D.Rank, 3);
+	D.Tick(FPressureRules::ComboTime + 0.1f);
+	D.Hit(Nothing);
+	TestEqual(TEXT("and still B below that"), D.Rank, 2);
 	return true;
 }
 

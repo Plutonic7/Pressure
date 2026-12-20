@@ -320,20 +320,14 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 
 	// ---- timers
 	const FPressureComboState::EEnd End = State.Tick(DeltaTime);
-	if (End == FPressureComboState::EEnd::TimedOut)
+	if (End == FPressureComboState::EEnd::Dropped)
 	{
-		const int32 Ended = State.Rank;
-		WeakFinisher(Ended);
+		ClientRankDropped();
+	}
+	else if (End == FPressureComboState::EEnd::TimedOut)
+	{
 		State.Reset();
-		if (Ended >= 2)
-		{
-			ClientComboFailed();
-			RestoreCooldowns();
-		}
-		else
-		{
-			ClientNote(TEXT("COMBO ENDED"));
-		}
+		ClientNote(TEXT("COMBO ENDED"));
 	}
 	else if (End == FPressureComboState::EEnd::HeadStartExpired)
 	{
@@ -457,7 +451,6 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 		ClientNote(TEXT("HELD AT 99%  ·  REACH A TO KILL"));
 	}
 
-	const int32 Before = State.Rank;
 	if (Strike.Trick == EPressureTrick::PerfectParry)
 	{
 		State.Trick(Strike.Trick, EPressureWeapon::Shoto);
@@ -490,7 +483,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 			ClientFeed(Strike.Attack, Strike.Landed, Strike.Bonus != EPressureTrick::Count || Strike.Trick != EPressureTrick::Count, Label);
 		}
 	}
-	if (State.Rank >= 4 && Before < 4)
+	if (State.TakeFinisher())
 	{
 		Finisher(Strike);
 	}
@@ -533,10 +526,9 @@ void UPressureComboComponent::ServerVolleyHit(int32 VolleyId, FPressureStrike St
 	}
 	else if (Volley->Landed > 2 && State.bTree)
 	{
-		const int32 Before = State.Rank;
 		State.Extra(Volley->Extra, Strike.Attack);
 		ClientFeed(Strike.Attack, 1, false, FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
-		if (State.Rank >= 4 && Before < 4)
+		if (State.TakeFinisher())
 		{
 			Finisher(Strike);
 		}
@@ -545,10 +537,9 @@ void UPressureComboComponent::ServerVolleyHit(int32 VolleyId, FPressureStrike St
 
 void UPressureComboComponent::ServerParried()
 {
-	const int32 Before = State.Rank;
 	State.Parry();
 	ClientFeed(EPressureWeapon::Shoto, 1, true, TEXT("PARRY"));
-	if (State.Rank >= 4 && Before < 4)
+	if (State.TakeFinisher())
 	{
 		FPressureStrike Strike;
 		Strike.Victim = LastVictim.Get();
@@ -604,30 +595,30 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 	{
 		++Mine->SCombos;
 	}
-	State.Reset();
-	RestoreCooldowns();
-	ClientFinisher(Word, false, Sound.Theme, Sound.Shape, Sound.Effect, Sound.Special);
+	RestoreCooldowns(); // the combo goes on from S (2026-12-19)
+	ClientFinisher(Word, Sound.Theme, Sound.Shape, Sound.Effect, Sound.Special);
 }
 
-void UPressureComboComponent::WeakFinisher(int32 Rank)
+void UPressureComboComponent::DebugSetRank(int32 Rank)
 {
-	AActor* Victim = LastVictim.Get();
-	if (Rank < 2 || Rank > 3)
+	State.Reset();
+	State.Rank = FMath::Clamp(Rank, 0, FPressureRules::MaxRank);
+	if (State.Rank > 0)
 	{
-		return;
-	}
-	if (Victim && PressureCombat::IsAlive(Victim))
-	{
-		const float Amount = Rank == 3 ? FPressureRules::WeakFinisherA : FPressureRules::WeakFinisherB;
-		const float Dealt = FPressureRules::Landed(PressureCombat::Pressure(Victim), Amount, Rank, false);
-		if (Dealt > 0.f)
+		State.bTree = true;
+		State.bFinished = true; // no free finisher
+		State.TimeLeft = FPressureRules::ComboTime;
+		State.Bar = 0.6f * FPressureRules::BarSize(State.Rank);
+		State.Element = EPressureWeapon::Shotgun;
+		State.Shape = EPressureWeapon::HandCannon;
+		// A full feed, so the whole meter can be seen and measured.
+		ClientFeed(EPressureWeapon::Shoto, 1, true, TEXT("PARRY"));
+		for (const EPressureWeapon Weapon : { EPressureWeapon::AssaultRifle, EPressureWeapon::Shoto, EPressureWeapon::HandCannon, EPressureWeapon::Shotgun })
 		{
-			Damage(Victim, Dealt, Victim->GetActorLocation(), FVector::UpVector);
+			ClientFeed(Weapon, 1, false, FPressureArsenalRules::HitWord(Weapon, State.Rank));
 		}
 	}
-	// Failing at A: the S word it was building, weakened (WEAK TOXIN); at B only the opening weapon is known.
-	const FString Name = Rank == 3 ? FPressureRules::UltimateWord(State.Element, State.Shape) : FString(FPressureRules::ElementWord(State.Element));
-	ClientFinisher(FString::Printf(TEXT("WEAK %s"), *Name), true, -1, -1, -1, -1);
+	Publish();
 }
 
 void UPressureComboComponent::Vent(float Percent)
@@ -688,7 +679,7 @@ void UPressureComboComponent::ClientFeed_Implementation(EPressureWeapon Attack, 
 	}
 }
 
-void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word, bool bShatter, int32 Theme, int32 Shape, int32 Effect, int32 Special)
+void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word, int32 Theme, int32 Shape, int32 Effect, int32 Special)
 {
 	if (APressureHUD* HUD = HudOf(Character()))
 	{
@@ -697,15 +688,12 @@ void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word,
 		Sound.Shape = Shape;
 		Sound.Effect = Effect;
 		Sound.Special = Special;
-		HUD->ShowFinisher(Word, bShatter, Sound);
+		HUD->ShowFinisher(Word, Sound);
 	}
-	if (!bShatter) // a real S finisher lands with a jolt; a weak one doesn't
-	{
-		APressureCameraManager::ShakePawn(Character(), FPressureShakeRules::FinisherTrauma);
-	}
+	APressureCameraManager::ShakePawn(Character(), FPressureShakeRules::FinisherTrauma);
 }
 
-void UPressureComboComponent::ClientComboFailed_Implementation()
+void UPressureComboComponent::ClientRankDropped_Implementation()
 {
 	if (APressureHUD* HUD = HudOf(Character()))
 	{
