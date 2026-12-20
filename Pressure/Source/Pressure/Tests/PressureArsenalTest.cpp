@@ -171,9 +171,10 @@ bool FArsenalFireRate::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalRocketSelf, "Pressure.Arsenal.RocketSelfDamageFloor", ArsenalFlags)
 bool FArsenalRocketSelf::RunTest(const FString&)
 {
-	TestEqual(TEXT("a quarter of the blast"), FPressureArsenalRules::SelfDamage(60.f, 100.f), 15.f);
-	TestEqual(TEXT("a rocket jump stops at 15 health"), FPressureArsenalRules::SelfDamage(60.f, 20.f), 5.f);
-	TestEqual(TEXT("already that low: no protection"), FPressureArsenalRules::SelfDamage(60.f, 10.f), 15.f);
+	auto WithRoomFor = [](float Damage) { return FPressureGauge::Full - FPressureGauge::FromDamage(Damage); };
+	TestEqual(TEXT("a quarter of the blast"), FPressureArsenalRules::SelfDamage(60.f, 0.f), 15.f);
+	TestEqual(TEXT("a rocket jump leaves room for 15 more"), FPressureArsenalRules::SelfDamage(60.f, WithRoomFor(20.f)), 5.f, 0.001f);
+	TestEqual(TEXT("already that full: no protection"), FPressureArsenalRules::SelfDamage(60.f, WithRoomFor(10.f)), 15.f);
 	return true;
 }
 
@@ -248,9 +249,9 @@ bool FArsenalSlayer::RunTest(const FString&)
 	TestEqual(TEXT("greatsword is two-handed"), R::Hand(EPressureWeapon::Greatsword), 0);
 	TestEqual(TEXT("knives are left-handed"), R::Hand(EPressureWeapon::Knives), -1);
 	TestEqual(TEXT("the rest are right-handed"), R::Hand(EPressureWeapon::Shotgun), 1);
-	TestTrue(TEXT("mostly melee heals"), FPressureRules::MostlyMelee(5, 8));
+	TestTrue(TEXT("mostly melee vents"), FPressureRules::MostlyMelee(5, 8));
 	TestFalse(TEXT("half is not mostly"), FPressureRules::MostlyMelee(4, 8));
-	TestFalse(TEXT("no hits, no heal"), FPressureRules::MostlyMelee(0, 0));
+	TestFalse(TEXT("no hits, no vent"), FPressureRules::MostlyMelee(0, 0));
 	TestEqual(TEXT("whip string: right then left"), R::NextWhipStep(0, 0.3f), 1);
 	TestEqual(TEXT("then the backhand"), R::NextWhipStep(1, 0.3f), 2);
 	TestEqual(TEXT("then it starts over"), R::NextWhipStep(2, 0.3f), 0);

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Combat/PressureGauge.h"
 #include "Combat/PressureSWordData.h"
 #include "Weapons/PressureArsenal.h"
 #include "Weapons/PressureLoadout.h"
@@ -15,7 +16,6 @@ enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, DoubleJump, Dash
 
 struct FPressureRules
 {
-	static constexpr float MaxHealth = 350.f;
 	static constexpr float ARankDecay = 1.05f; // A drains 5% faster (Quinn 2026-12-12)
 	static constexpr float ComboTime = 4.5f; // 3.3 -> 4.5 (Quinn 2026-12-11): decays slower
 	/** Points for a hit with a lit (suggested) weapon, after the opening hit. Shoto and grapple never get it. */
@@ -59,9 +59,10 @@ struct FPressureRules
 	}
 	static constexpr int32 PicksEvery = 5; // S combos per intermediate pick
 	// Sizes the design leaves open (proposals, tune in playtests).
-	static constexpr float BigHeal = 150.f;
-	// Slayer: no heal from melee hits. An S combo built mostly from melee (more than half its hits) heals this much.
-	static constexpr float MeleeSHeal = 100.f;
+	// Rewards that lower your own gauge, in percent: the old heals of 150 and 100 health, converted.
+	static constexpr float BigVent = 43.f;
+	// Slayer: nothing from melee hits. An S combo built mostly from melee (more than half its hits) vents this much.
+	static constexpr float MeleeSVent = 29.f;
 	static bool MostlyMelee(int32 MeleeHits, int32 AllHits) { return AllHits > 0 && MeleeHits * 2 > AllHits; }
 	static constexpr float WeakFinisherB = 25.f;
 	static constexpr float WeakFinisherA = 60.f;
@@ -89,15 +90,10 @@ struct FPressureRules
 		return ByRank[FMath::Clamp(Rank, 0, 4)];
 	}
 
-	/** Health after a hit. Below A you can't take anyone under 1, unless a kill trick at C or B. */
-	static float Hurt(float Health, float Amount, int32 Rank, bool bKillTrick)
+	/** How much of a hit lands on someone at this pressure. Below A you can't fill anyone's gauge to the top, unless a kill trick at C or B. */
+	static float Landed(float Pressure, float Amount, int32 Rank, bool bKillTrick)
 	{
-		const float Left = Health - Amount;
-		if (Rank >= 3 || (bKillTrick && Rank >= 1))
-		{
-			return FMath::Max(0.f, Left);
-		}
-		return FMath::Max(FMath::Min(Health, 1.f), Left);
+		return FPressureGauge::Landed(Pressure, Amount, Rank >= 3 || (bKillTrick && Rank >= 1));
 	}
 
 	static float BarSize(int32 Rank)
@@ -213,7 +209,7 @@ struct FPressureRules
 	/**
 	 *  What the S hit names the finisher: always the tree word for opening x 2nd group x 3rd group, so every one of the 240 is
 	 *  reachable (2026-12-13; the earlier special words SMITE, GUILLOTINE, RENEWAL and SURGE no longer shadow them: a Shoto or Grapple
-	 *  S hit is the tree's 4th variation, whose heal / boost still happens). Only a smacked axe keeps CYCLONE.
+	 *  S hit is the tree's 4th variation, whose vent / boost still happens). Only a smacked axe keeps CYCLONE.
 	 */
 	static FString FinisherWord(EPressureWeapon Element, EPressureWeapon Shape, EPressureWeapon Payoff, bool bCyclone)
 	{
@@ -292,7 +288,7 @@ struct FPressureHitInfo
 	float Volley = 1.f;
 	/** The attack was lit (suggested) when it was used. Worth FPressureRules::LitBonus after the opening hit. */
 	bool bLit = false;
-	/** A melee weapon landed this hit (decides whether an S combo heals). */
+	/** A melee weapon landed this hit (decides whether an S combo vents pressure). */
 	bool bMelee = false;
 	/** Smacked axe or coin: trick bonus and trick repeat halving. */
 	EPressureTrick Bonus = EPressureTrick::Count;
@@ -307,7 +303,7 @@ struct FPressureComboState
 	float Bar = 0.f;          // points into the current rank
 	bool bTree = false;       // from the opening hit
 	int32 Hits = 0;
-	int32 MeleeHits = 0; // hits from melee weapons, for the S-combo heal
+	int32 MeleeHits = 0; // hits from melee weapons, for the S-combo vent
 	int32 AllHits = 0;
 	/** Hits toward the landed-hit rank guarantee, weighted like their points: about three rifle bullets make one (2026-12-16). */
 	float MarkHits = 0.f;
@@ -544,7 +540,7 @@ private:
 		if (bTree && Rank == 4)
 		{
 			// The S word upgrades the A word along the weapon used most while A was built (Quinn 2026-12-12). Shoto, Grapple,
-			// Railcannon and Greatsword S hits keep their own payoff (heal, boost, special words). Ties go to the S hit.
+			// Railcannon and Greatsword S hits keep their own payoff (vent, boost, special words). Ties go to the S hit.
 			const bool bSpecial = With == EPressureWeapon::Shoto || With == EPressureWeapon::Grapple || With == EPressureWeapon::Railcannon || With == EPressureWeapon::Greatsword;
 			Payoff = With;
 			if (!bSpecial)

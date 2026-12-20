@@ -11,7 +11,10 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/Material.h"
 #include "Fonts/FontMeasure.h"
 #include "UI/PressureFont.h"
 #include "Framework/Application/SlateApplication.h"
@@ -46,6 +49,15 @@ APressureHUD::APressureHUD()
 void APressureHUD::BeginPlay()
 {
 	Super::BeginPlay();
+	// Both match and ship HUDs draw the gauge. Keep these references across respawns.
+	GaugeEdge = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeEdge.T_GaugeEdge"));
+	GaugePanel = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugePanel.T_GaugePanel"));
+	GaugePanes = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugePanes.T_GaugePanes"));
+	GaugeTitle = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeTitle.T_GaugeTitle"));
+	if (UMaterial* Ink = LoadObject<UMaterial>(nullptr, TEXT("/Game/Pressure/UI/Gauge/M_GaugeGlass.M_GaugeGlass")))
+	{
+		GaugeGlass = UMaterialInstanceDynamic::Create(Ink, this);
+	}
 	if (!IsMatchHUD())
 	{
 		return;
@@ -95,6 +107,9 @@ bool APressureHUD::BeginFrame()
 	UIScale = Canvas->ClipY / 1080.f;
 	GatherFrameActors();
 	UpdateCombat(DeltaTime);
+	// Keep the local warning over the world and under the glass, title and weapon choice.
+	if (LastPressure >= 0.f) { DrawDamageFlash(LastPressure); }
+	DrawGaugeGlass();
 	return true;
 }
 
@@ -458,7 +473,7 @@ void APressureHUD::DrawNameplates()
 	PC->GetPlayerViewPoint(ViewLoc, ViewRot);
 	const FVector ViewDir = ViewRot.Vector();
 
-	// A thin health strip and a name over other players; teammates in their own colour.
+	// A thin pressure strip and a name over other players; teammates in their own colour.
 	for (APressureCharacter* It : FrameCharacters)
 	{
 		if (It == Pawn)
@@ -477,7 +492,7 @@ void APressureHUD::DrawNameplates()
 		{
 			Text(TEXT("BOOST"), P.X, P.Y - S(46.f), S(13.f), FLinearColor(0.3f, 1.f, 0.4f), 1);
 		}
-		const float Frac = It->GetMaxHealth() > 0.f ? FMath::Clamp(It->GetHealth() / It->GetMaxHealth(), 0.f, 1.f) : 1.f;
+		const float Frac = FMath::Clamp(It->GetPressure() / FPressureGauge::Full, 0.f, 1.f);
 		DrawRect(HudWithAlpha(FLinearColor::Black, 0.7f), P.X - S(31.f), P.Y - S(13.f), S(62.f), S(6.f));
 		DrawRect(HudRed, P.X - S(30.f), P.Y - S(12.f), S(60.f) * Frac, S(4.f));
 	}

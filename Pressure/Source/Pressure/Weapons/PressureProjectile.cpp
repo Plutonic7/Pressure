@@ -517,13 +517,13 @@ void APressureProjectile::Splash(const FVector& At, AActor* Direct)
 		const FVector Away = Victim->GetActorLocation() - At;
 		if (Victim == Source)
 		{
-			// Your own blast: a quarter of the damage, never finishing you off from above 15, and a push (rocket jump).
+			// Your own blast: a quarter of the damage, never finishing you off unless you are almost full, and a push (rocket jump).
 			APressureCharacter* Self = Cast<APressureCharacter>(Victim);
 			if (Self && !Self->IsDead())
 			{
 				const float Falloff = FMath::Clamp(1.f - Away.Size() / Radius, 0.f, 1.f);
 				Self->ServerLaunch(Self->GetVelocity() + Away.GetSafeNormal() * RocketSelfKnockback * Falloff); // keeps your momentum
-				const float Hurt = FPressureArsenalRules::SelfDamage(BlastSelfDamage() * Falloff, Self->GetHealth());
+				const float Hurt = FPressureArsenalRules::SelfDamage(BlastSelfDamage() * Falloff, Self->GetPressure());
 				UGameplayStatics::ApplyDamage(Self, Hurt, Self->GetController(), Self, UDamageType::StaticClass());
 			}
 			continue;
@@ -542,8 +542,7 @@ void APressureProjectile::Deal(AActor* Victim, const FVector& Dir, const FVector
 	if (!Fighter)
 	{
 		// A training dummy's shot: stings, but never kills.
-		const float Health = PressureCombat::Health(Victim);
-		UGameplayStatics::ApplyDamage(Victim, Health - FPressureRules::Hurt(Health, FPressureRules::Damage(2), 2, false), nullptr, Source, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(Victim, FPressureRules::Landed(PressureCombat::Pressure(Victim), FPressureRules::Damage(2), 2, false), nullptr, Source, UDamageType::StaticClass());
 		return;
 	}
 	if (Fighter->IsDead())

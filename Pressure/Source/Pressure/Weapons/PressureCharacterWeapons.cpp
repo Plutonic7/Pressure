@@ -342,11 +342,26 @@ void APressureCharacter::ServerChoosePick_Implementation(EPressureWeapon W)
 	GetWorldTimerManager().SetTimer(RespawnTimer, this, &APressureCharacter::Respawn, 0.5f, false);
 }
 
-void APressureCharacter::ServerHeal(float Amount)
+void APressureCharacter::ServerVent(float Percent)
 {
-	if (HasAuthority() && !bDead && Amount > 0.f)
+	if (HasAuthority() && !bDead && Percent > 0.f)
 	{
-		Health = FMath::Min(Health + Amount, MaxHealth);
+		Pressure = FMath::Max(0.f, Pressure - Percent);
+	}
+}
+
+void APressureCharacter::NoteCombat()
+{
+	LastCombatTime = GetWorld()->GetTimeSeconds();
+}
+
+void APressureCharacter::ServerCaughtInBurst()
+{
+	if (HasAuthority() && !bDead)
+	{
+		// Not TakeDamage: winning a close fight must not also cut your combo time.
+		Pressure = FPressureGauge::AfterBurst(Pressure);
+		NoteCombat();
 	}
 }
 
@@ -375,6 +390,7 @@ void APressureCharacter::OnRep_Dead()
 	{
 		return;
 	}
+	PressureCombat::ShowBurst(this);
 	Arsenal->FireReleased();
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();

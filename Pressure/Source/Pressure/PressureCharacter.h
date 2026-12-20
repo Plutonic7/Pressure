@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
 #include "PressureItems.h"
+#include "PressureSpeedFOV.h"
 #include "Weapons/PressureArsenal.h"
 #include "Weapons/PressureLoadout.h"
 #include "PressureCharacter.generated.h"
@@ -58,13 +59,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Pressure|Body")
 	FName LegsHiddenFromBone = TEXT("spine_03");
 
-	// ---- health
+	// ---- pressure (replaced health 2026-12-19; rules in Combat/PressureGauge.h)
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Pressure|Health")
-	float MaxHealth = 350.f;
+	/** 0 to 100. Damage raises it, quiet time drains it, and at 100 you explode. */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category="Pressure|Gauge")
+	float Pressure = 0.f;
 
-	UPROPERTY(Replicated, BlueprintReadOnly, Category="Pressure|Health")
-	float Health = 350.f;
+	/** Server: world time of the last damage you dealt or took. The gauge drains once this is FPressureGauge::DrainDelay ago. */
+	float LastCombatTime = 0.f;
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -76,7 +78,7 @@ protected:
 	void PressureZoom(float Distance = 260.f);
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
-	/** Console test command: "PressureDamage 25" hurts you, "PressureDamage -25" heals you. */
+	/** Console test command: "PressureDamage 25" hurts you, "PressureDamage -25" vents as much. */
 	UFUNCTION(Exec)
 	void PressureDamage(float Amount = 25.f);
 	UFUNCTION(Server, Reliable)
@@ -99,8 +101,7 @@ protected:
 	class UInputAction* MouseLookAction;
 	
 public:
-	/** Swaps the default CMC for UPressureMovementComponent. The default argument keeps
-	 *  subclasses (Shooter/Horror variants) with plain constructors compiling. */
+	/** Swaps the default CMC for UPressureMovementComponent. */
 	APressureCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 protected:
@@ -189,9 +190,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Pressure|Body")
 	float SlideViewDrop = 112.f;
 
-	/** Extra field of view while sliding, for a sense of speed (degrees). */
+	/** Horizontal speed (cm/s) where speed-based FOV widening reaches its maximum (matches the max slide speed). */
 	UPROPERTY(EditAnywhere, Category="Pressure|Body")
-	float SlideFOVKick = 6.f;
+	float SpeedFOVFullSpeed = FPressureSpeedFOVRules::DefaultFullSpeed;
+
+	/** Maximum view scale applied to the player's base FOV at or above SpeedFOVFullSpeed (1.3 widens 90 to ~104.9 and 120 to ~132.1). */
+	UPROPERTY(EditAnywhere, Category="Pressure|Body")
+	float SpeedFOVMaxScale = FPressureSpeedFOVRules::DefaultMaxScale;
 
 	/** Body animations other players see (imported from the GASP->Manny pack). Missing = fallback pose. */
 	UPROPERTY(EditDefaultsOnly, Category="Pressure|Animation")
@@ -301,7 +306,8 @@ private:
 
 	float CurrentViewDrop = 0.f;
 	float CurrentLean = 0.f;
-	float CurrentFOVKick = 0.f;
+	/** Smoothed speed-based view scale (1 = base FOV setting). */
+	float CurrentFOVScale = 1.f;
 	/** A heavy shot's brief FOV punch (FPressureShakeRules::FirePunch), settling back to 0. */
 	float FOVPunch = 0.f;
 
@@ -340,14 +346,18 @@ public:
 	/** Returns the PRESSURE movement component **/
 	UPressureMovementComponent* GetPressureMovement() const;
 
-	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetHealth() const { return Health; }
-	UFUNCTION(BlueprintPure, Category="Pressure|Health") float GetMaxHealth() const { return MaxHealth; }
+	/** 0 to 100; at 100 you explode. */
+	UFUNCTION(BlueprintPure, Category="Pressure|Gauge") float GetPressure() const { return Pressure; }
 	bool IsDead() const { return bDead; }
 	UPressureArsenalComponent* GetArsenal() const { return Arsenal; }
 	UPressureHarpoonComponent* GetHarpoon() const { return Harpoon; }
 	UPressureComboComponent* GetCombo() const { return Combo; }
-	/** Server. */
-	void ServerHeal(float Amount);
+	/** Server: lowers your gauge by this many points. */
+	void ServerVent(float Percent);
+	/** Server: you dealt or took damage, so the gauge waits before draining. */
+	void NoteCombat();
+	/** Server: someone close by exploded. */
+	void ServerCaughtInBurst();
 	/** Server: the grapple is ready again (combo rewards). */
 	void ClearGrappleCooldown();
 	void ClearGrappleCooldownLocal();

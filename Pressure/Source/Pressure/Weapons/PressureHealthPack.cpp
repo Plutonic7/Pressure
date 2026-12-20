@@ -1,4 +1,4 @@
-// PRESSURE - health packs.
+// PRESSURE - vents (they were health packs).
 
 #include "Weapons/PressureHealthPack.h"
 #include "Components/SphereComponent.h"
@@ -48,7 +48,7 @@ APressureHealthPack::APressureHealthPack()
 	Label->SetWorldSize(26.f);
 	Label->SetHorizontalAlignment(EHTA_Center);
 	Label->SetTextRenderColor(FColor(255, 255, 255));
-	Label->SetText(FText::FromString(TEXT("+50 HP")));
+	Label->SetText(FText::FromString(FString::Printf(TEXT("VENT %.0f%%"), VentAmount)));
 }
 
 void APressureHealthPack::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -63,7 +63,7 @@ void APressureHealthPack::OnRep_Taken()
 	Bar->SetHiddenInGame(bTaken);
 	Cross->SetHiddenInGame(bTaken);
 	Label->SetTextRenderColor(bTaken ? FColor(150, 150, 150) : FColor(255, 255, 255));
-	if (!bTaken) { Label->SetText(FText::FromString(TEXT("+50 HP"))); }
+	if (!bTaken) { Label->SetText(FText::FromString(FString::Printf(TEXT("VENT %.0f%%"), VentAmount))); }
 }
 
 void APressureHealthPack::Tick(float DeltaSeconds)
@@ -86,9 +86,9 @@ void APressureHealthPack::Tick(float DeltaSeconds)
 			for (AActor* Actor : Near)
 			{
 				APressureCharacter* Who = Cast<APressureCharacter>(Actor);
-				if (Who && !Who->IsDead() && Who->GetHealth() < Who->GetMaxHealth())
+				if (Who && !Who->IsDead() && Who->GetPressure() > 0.f)
 				{
-					Who->ServerHeal(HealAmount);
+					Who->ServerVent(VentAmount);
 					bTaken = true;
 					OnRep_Taken(); // the server is a client of itself too
 					break;

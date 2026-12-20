@@ -48,7 +48,7 @@ void APressureGameMode::BeginPlay()
 			const bool bFloor = GetWorld()->LineTraceSingleByChannel(Floor, At, At - FVector(0.f, 0.f, 1000.f), ECC_Visibility);
 			APressureWeaponPickup::Drop(GetWorld(), bFloor ? FVector(Floor.ImpactPoint) : At, Weapons[i], true);
 		}
-		// Two health packs (+50 HP, back after 10 s), further out than the weapons (Quinn 2026-12-13).
+		// Two vents (-14% pressure, back after 10 s), further out than the weapons (Quinn 2026-12-13).
 		for (int32 i = 0; i < 2; ++i)
 		{
 			const FVector At = Start->GetActorLocation() + Start->GetActorForwardVector() * 700.f

@@ -1,4 +1,4 @@
-// PRESSURE - a health pack in the map: walk over it for +50 HP, then it is gone for 10 s with a clock over it.
+// PRESSURE - a vent in the map (it was the health pack): walk over it to lose 14% pressure, then it is gone for 10 s with a clock over it.
 
 #pragma once
 
@@ -18,7 +18,7 @@ class PRESSURE_API APressureHealthPack : public AActor
 public:
 	APressureHealthPack();
 
-	static constexpr float HealAmount = 50.f;
+	static constexpr float VentAmount = 14.f; // the old +50 health, in percent
 	static constexpr float CooldownTime = 10.f;
 
 	virtual void Tick(float DeltaSeconds) override;

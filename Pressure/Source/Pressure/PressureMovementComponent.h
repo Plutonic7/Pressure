@@ -184,6 +184,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(Units="CentimetersPerSecond"))
 	float MaxWallRunSpeed = 450.f;
 
+	/** Acceleration from your input along a wall. Separate from MaxAcceleration, so retuning the run on the ground leaves wall runs alone. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(ClampMin="0"))
+	float WallRunAcceleration = 1024.f;
+
 	/** Vertical speed is clamped to this on entry, and falling faster than it ends the run. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(Units="CentimetersPerSecond"))
 	float MaxVerticalWallRunSpeed = 250.f;
@@ -484,6 +488,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Pressure") bool IsOnLadder() const;
 	bool IsInShip() const;
+	/** WallRunAcceleration on a wall, MaxAcceleration everywhere else. */
+	virtual float GetMaxAcceleration() const override;
 	virtual float GetMaxBrakingDeceleration() const override;
 	virtual bool CanAttemptJump() const override;
 	virtual bool DoJump(bool bReplayingMoves, float DeltaTime) override;

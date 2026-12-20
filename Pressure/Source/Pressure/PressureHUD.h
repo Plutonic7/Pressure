@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "Combat/PressureRules.h"
+#include "PressureHUDGauge.h"
 #include "PressureHUD.generated.h"
 
 class APressureCharacter;
@@ -15,17 +16,18 @@ class APressureTarget;
 class UPressureGameUserSettings;
 class USceneCaptureComponent2D;
 class UTexture2D;
+class UMaterialInstanceDynamic;
 class UTextureRenderTarget2D;
 
 /**
  *  ULTRAKILL-style layout at 1080p, scaled with screen height (1280x720 to 4K):
  *
  *   top right      combo meter, tilted: rank title, bar, timer line, feed of hits
- *   top centre     the enemy in front of you: name and health
- *   bottom left    six weapon slots, segmented health, dash charges, grapple
+ *   top centre     the enemy in front of you: name and pressure
+ *   bottom left    seven weapon slots, pressure valve, dash charges, grapple, Shoto
  *   centre         crosshair with hit marker, lit weapons to its right, parry prompt lower left
  *   top left       speedometer and FPS, small, both toggled in Settings > Gameplay (testing aids)
- *   screen edges   red flash when you take damage, pulsing when health is low
+ *   screen edges   red flash when you take damage, pulsing when your pressure is critical
  *
  *  Maps with objective markers or zones (the old reactor match) also get the objective strip,
  *  waypoints, minimap and zone banners; maps without them don't draw any of it.
@@ -83,7 +85,7 @@ protected:
 	void DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings);
 	/** Grapple-in-range brackets around the crosshair. */
 	void DrawMovementInfo(const FVector2D& Center);
-	/** The bottom-left status block (weapon, health, dash, grapple) and the damage flash. */
+	/** The bottom-left status block (weapon, pressure, dash, grapple) and the damage flash. */
 	void DrawVitals();
 	/** Speedometer and FPS, if turned on. */
 	void DrawReadouts(const UPressureGameUserSettings& Settings);
@@ -126,7 +128,7 @@ private:
 	// ---- combat, hits, damage
 	void DrawHitMarker(const FVector2D& Center);
 	void DrawBladeTrail(const FVector2D& Center);
-	void DrawDamageFlash(float HealthFraction);
+	void DrawDamageFlash(float Pressure);
 	void DrawHomingBrackets(const APressureCharacter& Me);
 	void DrawDashHoming(const APressureCharacter& Me);
 	void DrawEnemyBar(const APressureCharacter& Me);
@@ -158,15 +160,23 @@ private:
 	/** A hollow rectangle with square corners. */
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness);
 
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudChrome; // the vitals' frames and glow (ArtSource/UI/HudReference.png)
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudIcons;     // dash / grapple / shoto icons, 3 cells
+	// UV layout and crack arrival times come from ArtSource/UI/gauge/export.cjs.
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugePanel;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeEdge;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> GaugeGlass;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugePanes;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeTitle;
+	FVector2D GaugeOrigin() const;
+	void DrawGaugeGlass();
+	void DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Shoto);
+	void GaugeSprite(float X, float Y, float W, float H, float U, float V, float UW, float VH, float Degrees, FLinearColor Ink = FLinearColor::White);
+	void GaugeLabel(const FString& Label, float X, float Y, float Size, float Width, float Degrees, FLinearColor Ink = FLinearColor::White);
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudBarStroke; // one rough brush stroke, the combo charge bar
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudWordB;     // the painted BURSTING, cut from the mockup
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGoldArt;   // just the gold parts of it, the only part that shines
 	UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> EdgeArt; // six edge brush strokes (T_HudEdge0..5): none at D, one more per step of rank, six at S
 	float EdgeShown[6] = {};
 	float VitalsSplat = 0.f;
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudPlateRed; // the vitals plate's red splatter layer, drawn only as the rank climbs
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudPaint; // painted A-Z for the rank words (T_HudPaint)
 	/** Draws a word from the painted alphabet. Top is the top of the glyph cell, H its height. */
 	void DrawPainted(const FString& InText, float Left, float Top, float H, const FLinearColor& Color, float ShadowOffset);
@@ -177,7 +187,6 @@ private:
 	float TextSlant = 0.f; // > 0: Text and BigText lean right (italic) by this much per unit of height
 	float HomingFade = 0.f;                  // the dash-homing brackets fade in and out
 	TWeakObjectPtr<AActor> HomingLast;       // who they were on, so they can fade away
-	float VitalsLastHealth = -1.f;   // the vitals shake when this drops
 	float VitalsShakeStart = -10.f;
 	float VitalsShakeAmp = 0.f;
 	UPROPERTY(Transient) TObjectPtr<USceneCaptureComponent2D> MinimapCapture;
@@ -230,20 +239,28 @@ private:
 	TArray<TWeakObjectPtr<APressureProjectile>> CuedShots; // incoming shots already beeped for
 	float NextCueTime = 0.f;
 	TWeakObjectPtr<const AActor> EnemyShown;
-	float EnemyTrail = 0.f;
-	float EnemyLastHealth = 0.f;
+	float EnemyTrail = 0.f; // lags behind their pressure after a hit
+	float EnemyLastPressure = 0.f;
 	float EnemyHoldUntil = 0.f;
 
-	// Hits and health
+	// Hits and pressure
 	float HitMarkerTime = -10.f;
 	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
 	float StrokeShown[8] = {}; // 0..1 per brushstroke: wipes in on rank-up, dries out when the rank or the time drops
 	bool bHitMarkerKill = false;
-	float LastHealth = -1.f;
-	float HealthTrail = -1.f;    // lags behind health after a hit (the dark red chunk on the bar)
+	float LastPressure = -1.f;
+	float PressureTrail = -1.f;  // lags behind the gauge after a hit (the bright chunk on the bar is what was just added)
 	float DamageFlashTime = -10.f;
-	float HealFrom = 0.f;
-	float HealTime = -10.f;
+	float BeatPhase = 0.f;
+	float HighFor = 0.f;
+	TWeakObjectPtr<const APressureCharacter> GaugeOwner;
+	float NeedlePressure = 0.f;
+	float NeedleStart = 0.f;
+	float NeedleTime = -1.f;
+	PressureHUDGauge::FGlass Glass;
+	float PreviousGlass = 0.f;
+	float GaugeStepTime = 0.f;
+	float VentTime = -10.f;
 
 	FString Notice;
 	float NoticeEnd = 0.f;

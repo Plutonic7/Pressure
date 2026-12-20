@@ -15,7 +15,12 @@ class UStaticMeshComponent;
 namespace PressureCombat
 {
 	PRESSURE_API bool IsAlive(const AActor* Who);
-	PRESSURE_API float Health(const AActor* Who);
+	/** 0 to 100; at 100 they explode. */
+	PRESSURE_API float Pressure(const AActor* Who);
+	/** Server: Who just exploded. Every other player and training target close by, in the open, gains FPressureGauge::BurstPressure. */
+	PRESSURE_API void Burst(const AActor* Who);
+	/** Every machine: the look and sound of that explosion. */
+	PRESSURE_API void ShowBurst(const AActor* Who);
 	PRESSURE_API bool IsEnemy(const AActor* Me, const AActor* Other);
 	PRESSURE_API FString Name(const AActor* Who);
 	PRESSURE_API bool CanSee(const UWorld* World, const FVector& Eye, const AActor* Who);
@@ -100,7 +105,7 @@ private:
 	void OnMoveEvent(EPressureMoveKind Kind);
 	void Finisher(const FPressureStrike& Strike);
 	void WeakFinisher(int32 Rank);
-	void Heal(float Amount);
+	void Vent(float Percent);
 	void RestoreCooldowns();
 	void Damage(AActor* Victim, float Amount, const FVector& Point, const FVector& Dir);
 	void Publish();

@@ -340,14 +340,16 @@ float APressureCharacter::TakeDamage(float DamageAmount, FDamageEvent const& Dam
 	const float Actual = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	if (HasAuthority() && Actual > 0.f)
 	{
-		Health = FMath::Clamp(Health - Actual, 0.f, MaxHealth);
+		Pressure = FPressureGauge::Raise(Pressure, Actual);
+		NoteCombat();
 		if (!EventInstigator || EventInstigator != GetController())
 		{
 			Combo->ServerTookHit();
 		}
-		if (Health <= 0.f)
+		if (FPressureGauge::IsFull(Pressure))
 		{
 			Die();
+			PressureCombat::Burst(this);
 		}
 	}
 	return Actual;
@@ -431,7 +433,7 @@ void APressureCharacter::PressureDamage(float Amount)
 
 void APressureCharacter::ServerPressureDamage_Implementation(float Amount)
 {
-	// Host only: a joined player must not be able to heal themselves from the console.
+	// Host only: a joined player must not be able to vent themselves from the console.
 	if (!IsLocallyControlled())
 	{
 		return;
@@ -442,7 +444,7 @@ void APressureCharacter::ServerPressureDamage_Implementation(float Amount)
 	}
 	else
 	{
-		Health = FMath::Clamp(Health - Amount, 0.f, MaxHealth); // negative = heal
+		Pressure = FPressureGauge::Raise(Pressure, Amount); // negative = vent
 	}
 }
 
@@ -575,7 +577,7 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	// The owner already knows (it predicts its own grapple), so only send it to everyone else.
 	DOREPLIFETIME_CONDITION(APressureCharacter, bRepGrappling, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(APressureCharacter, RepGrappleAnchor, COND_SkipOwner);
-	DOREPLIFETIME(APressureCharacter, Health);
+	DOREPLIFETIME(APressureCharacter, Pressure);
 	DOREPLIFETIME(APressureCharacter, bDead);
 	DOREPLIFETIME(APressureCharacter, ItemLevels);
 }
@@ -704,7 +706,7 @@ void APressureCharacter::BeginPlay()
 
 	if (HasAuthority())
 	{
-		Health = MaxHealth;
+		Pressure = 0.f;
 	}
 
 	BeginPlayItems();
@@ -727,22 +729,32 @@ void APressureCharacter::Tick(float DeltaSeconds)
 	UpdateMovementSounds();
 	TickItems(DeltaSeconds);
 
+	if (HasAuthority() && !bDead)
+	{
+		Pressure = FPressureGauge::Drain(Pressure, GetWorld()->GetTimeSeconds() - LastCombatTime, DeltaSeconds);
+	}
+
 	// A loadout picked mid-combo goes on as soon as the combo is over.
 	if (HasAuthority() && Combo && FPressureLoadoutRules::ShouldApplyPending(bPendingLoadout, Combo->Get().bTree, Combo->Get().Rank))
 	{
 		ApplyLoadout(PendingLoadout);
 	}
 
-	// Apex-style speed feel: a few extra degrees of FOV while sliding (your own camera only).
+	// Speed-driven FOV widening in every movement state (your own camera only).
 	if (IsLocallyControlled())
 	{
 		const UPressureMovementComponent* PressureMovement = GetPressureMovement();
-		const bool bSliding = PressureMovement && PressureMovement->IsSliding();
-		CurrentFOVKick = FMath::FInterpTo(CurrentFOVKick, bSliding ? SlideFOVKick : 0.f, DeltaSeconds, 8.f);
-		FOVPunch = FMath::FInterpTo(FOVPunch, 0.f, DeltaSeconds, FPressureShakeRules::PunchSettle);
 		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
-		// The heavy-shot punch scales with the screen shake setting (and Reduce motion).
-		FirstPersonCameraComponent->SetFieldOfView((Settings ? Settings->FieldOfView : 90.f) + CurrentFOVKick + FOVPunch * (Settings ? Settings->GetShakeScale() : 1.f));
+		const float TargetScale = PressureMovement
+			? FPressureSpeedFOVRules::TargetScale(GetVelocity().Size2D(), PressureMovement->MaxWalkSpeed, SpeedFOVFullSpeed, SpeedFOVMaxScale, Settings && Settings->bReduceMotion)
+			: 1.f;
+		CurrentFOVScale = FMath::FInterpTo(CurrentFOVScale, TargetScale, DeltaSeconds, FPressureSpeedFOVRules::InterpSpeed);
+		FOVPunch = FMath::FInterpTo(FOVPunch, 0.f, DeltaSeconds, FPressureShakeRules::PunchSettle);
+		const float BaseFOV = Settings ? Settings->FieldOfView : 90.f;
+		// The heavy-shot punch adds on top and scales with the screen shake setting (and Reduce motion).
+		FirstPersonCameraComponent->SetFieldOfView(
+			FPressureSpeedFOVRules::ApplyScale(BaseFOV, CurrentFOVScale)
+			+ FOVPunch * (Settings ? Settings->GetShakeScale() : 1.f));
 	}
 }
 

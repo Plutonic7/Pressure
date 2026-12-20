@@ -1,10 +1,11 @@
-// PRESSURE - a training target: a player's worth of health, shows the last number, gets up again, and throws
+// PRESSURE - a training target: a player's pressure gauge, shows the last number, gets up again, and throws
 // slow blades at whoever stands near so the parry can be practised (console: pressure.DummyShoots 0).
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Combat/PressureGauge.h"
 #include "PressureTarget.generated.h"
 
 class UCapsuleComponent;
@@ -25,8 +26,11 @@ public:
 	/** Server: blades on or off. They start off. */
 	void ServerToggleShooting();
 
-	float GetHealth() const { return Health; }
-	bool IsDown() const { return Health <= 0.f; }
+	/** 0 to 100; at 100 it explodes. */
+	float GetPressure() const { return Pressure; }
+	bool IsDown() const { return FPressureGauge::IsFull(Pressure); }
+	/** Server: someone close by exploded. */
+	void ServerCaughtInBurst();
 
 	virtual float TakeDamage(float Amount, FDamageEvent const& Event, AController* EventInstigator, AActor* Causer) override;
 	virtual void BeginPlay() override;
@@ -37,7 +41,7 @@ private:
 	UFUNCTION()
 	void OnRep_Hits();
 	UFUNCTION()
-	void OnRep_Health();
+	void OnRep_Pressure();
 	UFUNCTION()
 	void OnRep_Shooting();
 	UFUNCTION()
@@ -47,8 +51,8 @@ private:
 	/** Every part back to its own colour (black, orange belt, red head while armed), or all flashed by a hit. */
 	void Paint(bool bFlash);
 
-	UPROPERTY(ReplicatedUsing=OnRep_Health) float Health = 350.f;
-	float SinceDamaged = 0.f; // server: a dummy nobody hits for 7 s is healed to full
+	UPROPERTY(ReplicatedUsing=OnRep_Pressure) float Pressure = 0.f;
+	float SinceDamaged = 0.f; // server: drains like a player once nobody has hit it for a while
 
 	UPROPERTY(ReplicatedUsing=OnRep_Shooting) bool bShooting = false;
 	UPROPERTY(Replicated) float LastDamage = 0.f;

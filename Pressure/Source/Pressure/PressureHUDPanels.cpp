@@ -5,6 +5,7 @@
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
 #include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/App.h"
@@ -273,32 +274,30 @@ void APressureHUD::DrawReadouts(const UPressureGameUserSettings& Settings)
 	}
 }
 
-// ======================================================================== bottom left: status block
+// ======================================================================== local pressure
 
-void APressureHUD::DrawDamageFlash(float HealthFraction)
+void APressureHUD::DrawDamageFlash(float Pressure)
 {
-	// Red creeping in from the screen edges: a hard hit flash, and a slow pulse when health is low.
-	const float HitAge = Time - DamageFlashTime;
-	float A = HitAge >= 0.f && HitAge < 0.45f ? 0.8f * (1.f - HitAge / 0.45f) : 0.f;
-	if (HealthFraction > 0.f && HealthFraction < 0.25f)
+	if (!GaugeEdge) { return; }
+	const bool bReduced = UPressureGameUserSettings::Get()->bReduceMotion;
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	FLinearColor Ink;
+	if (FPressureGauge::IsFull(Pressure))
 	{
-		A = FMath::Max(A, 0.3f + 0.12f * FMath::Sin(Time * 5.f));
+		const float Alpha = PressureHUDGauge::DeathOpacity(Pressure, Time - GaugeStepTime, bReduced);
+		DrawRect(HudWithAlpha(FLinearColor::FromSRGBColor(FColor(131, 0, 18)), .18f * Alpha), 0.f, 0.f, W, H);
+		Ink = HudWithAlpha(FLinearColor::FromSRGBColor(FColor(163, 0, 22)), .16f * Alpha);
 	}
-	if (A <= 0.01f)
+	else
 	{
-		return;
+		const float Pulse = PressureHUDGauge::Pulse(Pressure, BeatPhase, HighFor, bReduced);
+		const float Flash = PressureHUDGauge::HitFlash(Time - DamageFlashTime);
+		Ink = Flash > Pulse ? HudRed : FLinearColor::FromSRGBColor(FColor(221, 4, 31));
+		Ink.A = FMath::Max(Flash, Pulse);
 	}
-	const float ClipX = Canvas->ClipX;
-	const float ClipY = Canvas->ClipY;
-	constexpr int32 Bands = 8;
-	const float Step = S(14.f);
-	for (int32 i = 0; i < Bands; ++i)
+	if (Ink.A > 0.f)
 	{
-		const FLinearColor C = HudWithAlpha(HudRed, A * (1.f - static_cast<float>(i) / Bands) * 0.5f);
-		const float In = i * Step;
-		DrawRect(C, 0.f, In, ClipX, Step);                  // top
-		DrawRect(C, 0.f, ClipY - In - Step, ClipX, Step);   // bottom
-		DrawRect(C, In, 0.f, Step, ClipY);                  // left
-		DrawRect(C, ClipX - In - Step, 0.f, Step, ClipY);   // right
+		DrawTexture(GaugeEdge, 0.f, 0.f, W, H, 0.f, 0.f, 1.f, 1.f, Ink, BLEND_Translucent);
 	}
 }

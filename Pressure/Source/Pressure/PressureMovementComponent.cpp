@@ -180,16 +180,16 @@ UPressureMovementComponent::UPressureMovementComponent()
 	// them) is multiplied by the same SpeedScale below, so the game feels the same, just faster.
 	// Distances (ranges, reach, heights) and vertical speeds are not scaled.
 	MaxWalkSpeed = 325.f;
-	MaxAcceleration = 1024.f;
+	MaxAcceleration = 1536.f;          // 1024 -> 1536 (2026-12-19): walk speed in about 0.21 s, was 0.32. Wall runs keep WallRunAcceleration
 	JumpZVelocity = 600.f;             // 520 -> 600 (2026-12-11): ~160 cm jumps kept under the heavier gravity
 	GravityScale = 1.15f;             // 1.4 -> 1.0 -> 0.65 (2026-12-09) -> 0.85 (2026-12-10) -> 1.15 (2026-12-11): less floaty
 
-	// Ground grip (2026-12-10: "friction is way too high"). Engine defaults were 8 / 2 / 2048, which
-	// stopped you in about 0.05 s. Now a stop from walk speed takes about 0.3 s, and moving faster
-	// than walk speed (landing with momentum) uses OverspeedFrictionScale on top of this.
-	GroundFriction = 3.f;
+	// Ground grip. Engine defaults were 8 / 2 / 2048 (~0.05 s stop, "way too high" on 2026-12-10),
+	// then 3 / 1 / 512 (~0.36 s, too slippery on 2026-12-19), then 5 / 1 / 768 (~0.23 s). Now a stop from
+	// walk speed takes about 0.21 s, and moving faster than walk speed (landing with momentum) uses OverspeedFrictionScale on top of this.
+	GroundFriction = 5.5f;
 	BrakingFrictionFactor = 1.f;
-	BrakingDecelerationWalking = 512.f; // scaled by SpeedScale below
+	BrakingDecelerationWalking = 832.f; // scaled by SpeedScale below
 
 	// Air: keep momentum. Air strafing needs AirControl > 0 because the engine scales the
 	// input acceleration by it before CalcVelocity sees it; we only use its direction.
@@ -216,7 +216,7 @@ UPressureMovementComponent::UPressureMovementComponent()
 		&MinSlideEnterSpeed, &MinSlideSpeed, &SlideEnterBoost, &SlideBoostSpeedCap, &SlideGravityForce,
 		&BrakingDecelerationSliding, &BrakingDecelerationSlidingLate, &SlideWishSpeedCap, &MaxSlideSpeed,
 		&MantleExitSpeed, &MantleSlideBoostSpeed,
-		&MinWallRunSpeed, &MaxWallRunSpeed, &WallAttractionForce, &WallJumpOffSpeed,
+		&MinWallRunSpeed, &MaxWallRunSpeed, &WallRunAcceleration, &WallAttractionForce, &WallJumpOffSpeed,
 		&DashSpeed,
 		&GrapplePullAcceleration, &GrappleMaxSpeed })
 	{
@@ -411,6 +411,11 @@ void UPressureMovementComponent::PhysLadder(float deltaTime, int32 Iterations)
 		LadderCooldown = 0.8f;
 		SetMovementMode(MOVE_Falling);
 	}
+}
+
+float UPressureMovementComponent::GetMaxAcceleration() const
+{
+	return IsWallRunning() ? WallRunAcceleration : Super::GetMaxAcceleration();
 }
 
 float UPressureMovementComponent::GetMaxBrakingDeceleration() const

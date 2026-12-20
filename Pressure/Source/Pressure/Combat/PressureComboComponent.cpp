@@ -11,10 +11,12 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "PressureAirPuff.h"
 #include "PressureCharacter.h"
 #include "PressureHUD.h"
 #include "PressureCameraManager.h"
 #include "PressureShake.h"
+#include "PressureTracer.h"
 #include "PressureMovementComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureHarpoonComponent.h"
@@ -45,14 +47,72 @@ namespace PressureCombat
 		return Target && !Target->IsDown();
 	}
 
-	float Health(const AActor* Who)
+	float Pressure(const AActor* Who)
 	{
 		if (const APressureCharacter* Fighter = Cast<APressureCharacter>(Who))
 		{
-			return Fighter->GetHealth();
+			return Fighter->GetPressure();
 		}
 		const APressureTarget* Target = Cast<APressureTarget>(Who);
-		return Target ? Target->GetHealth() : 0.f;
+		return Target ? Target->GetPressure() : 0.f;
+	}
+
+	/** The middle of the body. Training targets have their origin on the floor. */
+	static FVector MiddleOfBody(const AActor* Who)
+	{
+		return Who->GetActorLocation() + FVector(0.f, 0.f, Cast<APressureTarget>(Who) ? 100.f : 0.f);
+	}
+
+	void Burst(const AActor* Who)
+	{
+		UWorld* World = Who ? Who->GetWorld() : nullptr;
+		if (!World)
+		{
+			return;
+		}
+		const FVector From = MiddleOfBody(Who);
+		auto Reaches = [&](const AActor* Other)
+		{
+			if (Other == Who || !IsAlive(Other) || FVector::Dist(From, MiddleOfBody(Other)) > FPressureGauge::BurstRadius)
+			{
+				return false;
+			}
+			// Walls stop it; bodies don't.
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureBurst), false, Who);
+			Params.AddIgnoredActor(Other);
+			return !World->LineTraceTestByObjectType(From, MiddleOfBody(Other), FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+		};
+		for (TActorIterator<APressureCharacter> It(World); It; ++It) { if (Reaches(*It)) { It->ServerCaughtInBurst(); } }
+		for (TActorIterator<APressureTarget> It(World); It; ++It) { if (Reaches(*It)) { It->ServerCaughtInBurst(); } }
+	}
+
+	void ShowBurst(const AActor* Who)
+	{
+		UWorld* World = Who ? Who->GetWorld() : nullptr;
+		if (!World || World->GetNetMode() == NM_DedicatedServer)
+		{
+			return;
+		}
+		const FVector At = MiddleOfBody(Who);
+		APressureCameraManager::ShakeNear(World, At, FPressureGauge::BurstRadius);
+		// Steam up the body and hot streaks thrown out as far as the explosion reaches.
+		// Not the steam for your own body: from inside it whites out the cracks running across your screen.
+		const APawn* Body = Cast<APawn>(Who);
+		if (!Body || !Body->IsLocallyControlled())
+		{
+			for (const float Z : { -60.f, 0.f, 60.f })
+			{
+				APressureAirPuff::Spawn(World, At + FVector(0.f, 0.f, Z), false, 1.7f, 0.8f);
+			}
+		}
+		for (int32 i = 0; i < 16; ++i)
+		{
+			APressureTracer::Spawn(World, At, At + FMath::VRand() * FPressureGauge::BurstRadius * FMath::FRandRange(0.5f, 1.f), FLinearColor(1.f, 0.25f, 0.08f), 6.f, 0.25f);
+		}
+		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Blast")))
+		{
+			UGameplayStatics::PlaySoundAtLocation(World, Sound, At, 1.f, 0.6f);
+		}
 	}
 
 	bool IsEnemy(const AActor* Me, const AActor* Other)
@@ -316,8 +376,7 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 				if (Other != Target && PressureCombat::IsAlive(Other) && PressureCombat::IsEnemy(Me, Other)
 					&& FVector::Dist(At, Other->GetActorLocation()) <= FPressureRules::UltimateSplashRadius)
 				{
-					const float Health = PressureCombat::Health(Other);
-					Damage(Other, Health - FPressureRules::Hurt(Health, FPressureRules::UltimateSplash, 0, false), Other->GetActorLocation(), FVector::UpVector);
+					Damage(Other, FPressureRules::Landed(PressureCombat::Pressure(Other), FPressureRules::UltimateSplash, 0, false), Other->GetActorLocation(), FVector::UpVector);
 				}
 			};
 			for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Splash(*It); }
@@ -370,7 +429,8 @@ void UPressureComboComponent::Damage(AActor* Victim, float Amount, const FVector
 	const float Done = UGameplayStatics::ApplyPointDamage(Victim, Amount, Dir, Hit, Me->GetController(), Me, UDamageType::StaticClass());
 	if (Done > 0.f)
 	{
-		Me->GetArsenal()->ServerDealt(Victim, FMath::Min(Done, FPressureRules::MaxHealth), Point, Dir);
+		Me->NoteCombat();
+		Me->GetArsenal()->ServerDealt(Victim, FMath::Min(Done, FPressureGauge::DamageToFill), Point, Dir);
 	}
 }
 
@@ -385,8 +445,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 	const int32 Rank = Strike.SourceRank >= 0 ? Strike.SourceRank : State.Rank;
 	const bool bKillTrick = Strike.Trick != EPressureTrick::Count && FPressureRules::KillTrick(Strike.Trick) && !State.Jumped(Strike.Trick);
 	const float Wanted = FPressureRules::Damage(Rank) * Strike.DamageScale;
-	const float Health = PressureCombat::Health(Victim);
-	const float Dealt = Health - FPressureRules::Hurt(Health, Wanted, Rank, bKillTrick);
+	const float Dealt = FPressureRules::Landed(PressureCombat::Pressure(Victim), Wanted, Rank, bKillTrick);
 	LastVictim = Victim;
 	if (Dealt > 0.f)
 	{
@@ -394,7 +453,8 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 	}
 	else if (Wanted > 0.f)
 	{
-		ClientNote(TEXT("HELD AT 1  ·  REACH A TO KILL"));
+		Me->NoteCombat();
+		ClientNote(TEXT("HELD AT 99%  ·  REACH A TO KILL"));
 	}
 
 	const int32 Before = State.Rank;
@@ -512,7 +572,7 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 
 	if (Payoff == EPressureWeapon::Shoto && !Strike.bSmacked)
 	{
-		Heal(FPressureRules::BigHeal);
+		Vent(FPressureRules::BigVent);
 	}
 	else if (Payoff == EPressureWeapon::Grapple && !Strike.bSmacked)
 	{
@@ -532,13 +592,13 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 	}
 	if (bMeleeS)
 	{
-		Heal(FPressureRules::MeleeSHeal);
-		ClientNote(TEXT("MELEE S  ·  +100 HEALTH"));
+		Vent(FPressureRules::MeleeSVent);
+		ClientNote(FString::Printf(TEXT("MELEE S  ·  -%.0f%% PRESSURE"), FPressureRules::MeleeSVent));
 	}
 	if (bHadBoost)
 	{
-		Heal(FPressureRules::BigHeal); // proposal: the saved boost pays out as an extra heal
-		ClientNote(TEXT("BOOST  ·  +150 HEALTH"));
+		Vent(FPressureRules::BigVent); // proposal: the saved boost pays out as an extra vent
+		ClientNote(FString::Printf(TEXT("BOOST  ·  -%.0f%% PRESSURE"), FPressureRules::BigVent));
 	}
 	if (APressurePlayerState* Mine = Me->GetPlayerState<APressurePlayerState>())
 	{
@@ -558,9 +618,8 @@ void UPressureComboComponent::WeakFinisher(int32 Rank)
 	}
 	if (Victim && PressureCombat::IsAlive(Victim))
 	{
-		const float Health = PressureCombat::Health(Victim);
 		const float Amount = Rank == 3 ? FPressureRules::WeakFinisherA : FPressureRules::WeakFinisherB;
-		const float Dealt = Health - FPressureRules::Hurt(Health, Amount, Rank, false);
+		const float Dealt = FPressureRules::Landed(PressureCombat::Pressure(Victim), Amount, Rank, false);
 		if (Dealt > 0.f)
 		{
 			Damage(Victim, Dealt, Victim->GetActorLocation(), FVector::UpVector);
@@ -571,9 +630,9 @@ void UPressureComboComponent::WeakFinisher(int32 Rank)
 	ClientFinisher(FString::Printf(TEXT("WEAK %s"), *Name), true, -1, -1, -1, -1);
 }
 
-void UPressureComboComponent::Heal(float Amount)
+void UPressureComboComponent::Vent(float Percent)
 {
-	Character()->ServerHeal(Amount);
+	Character()->ServerVent(Percent);
 }
 
 void UPressureComboComponent::RestoreCooldowns()

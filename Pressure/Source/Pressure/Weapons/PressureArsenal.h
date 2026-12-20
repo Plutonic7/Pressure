@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Combat/PressureGauge.h"
 #include "PressureGripPose.h"
 #include "PressureArsenal.generated.h"
 
@@ -600,11 +601,12 @@ struct PRESSURE_API FPressureArsenalRules
 		return From;
 	}
 
-	/** Your own rocket: a quarter damage, and it never takes you below 15 health if you had more. */
-	static float SelfDamage(float Raw, float CurrentHealth)
+	/** Your own rocket: a quarter damage, and it always leaves you room for 15 more damage (about 96% pressure) if you had it. */
+	static float SelfDamage(float Raw, float Pressure)
 	{
 		const float Hurt = Raw * 0.25f;
-		return CurrentHealth > 15.f ? FMath::Min(Hurt, CurrentHealth - 15.f) : Hurt;
+		const float Room = FPressureGauge::ToDamage(FPressureGauge::Full - Pressure);
+		return Room > 15.f ? FMath::Min(Hurt, Room - 15.f) : Hurt;
 	}
 
 	/** Server rate limit. A shot may arrive half an interval early (network jitter), but early shots don't add up. */
