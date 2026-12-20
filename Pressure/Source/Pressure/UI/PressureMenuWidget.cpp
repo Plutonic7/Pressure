@@ -631,7 +631,7 @@ void UPressureMenuWidget::EquipInSelectedSlot(EPressureWeapon W)
 		Pawn->SendSavedLoadout();
 		if (const UPressureComboComponent* Combo = Pawn->GetCombo())
 		{
-			SetLoadoutNote(FPressureLoadoutRules::CanApplyNow(Combo->Get().bTree, Combo->Get().Rank));
+			SetLoadoutNote(FPressureLoadoutRules::CanApplyNow(Combo->Get().Rank));
 		}
 	}
 }

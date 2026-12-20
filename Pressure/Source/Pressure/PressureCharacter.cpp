@@ -764,7 +764,7 @@ void APressureCharacter::Tick(float DeltaSeconds)
 	}
 
 	// A loadout picked mid-combo goes on as soon as the combo is over.
-	if (HasAuthority() && Combo && FPressureLoadoutRules::ShouldApplyPending(bPendingLoadout, Combo->Get().bTree, Combo->Get().Rank))
+	if (HasAuthority() && Combo && FPressureLoadoutRules::ShouldApplyPending(bPendingLoadout, Combo->Get().Rank))
 	{
 		ApplyLoadout(PendingLoadout);
 	}

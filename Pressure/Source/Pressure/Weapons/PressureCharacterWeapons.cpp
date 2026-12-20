@@ -86,7 +86,7 @@ void APressureCharacter::ServerSetLoadout_Implementation(const TArray<EPressureW
 	EPressureWeapon Clean[FPressureLoadoutRules::LoadoutSize];
 	FPressureLoadoutRules::FromArray(Weapons, Clean); // made-up or broken loadouts become the default
 	const FPressureComboNet& State = Combo->Get();
-	if (FPressureLoadoutRules::CanApplyNow(State.bTree, State.Rank))
+	if (FPressureLoadoutRules::CanApplyNow(State.Rank))
 	{
 		ApplyLoadout(Clean);
 		return;

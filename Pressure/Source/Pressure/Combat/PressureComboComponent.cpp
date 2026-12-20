@@ -24,8 +24,6 @@
 
 namespace
 {
-	constexpr float LitGrace = 0.25f; // a shot sent just before the lights changed still counts as lit
-
 	APressureHUD* HudOf(const APressureCharacter* Who)
 	{
 		const APlayerController* PC = Who ? Cast<APlayerController>(Who->GetController()) : nullptr;
@@ -202,14 +200,8 @@ void UPressureComboComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 
 bool UPressureComboComponent::CanUse(EPressureWeapon W) const
 {
-	// No lock any more (2026-12-12, Declan): lit weapons are only a suggestion; every weapon just has its own cooldown after it is used.
+	// No lock any more (2026-12-12, Declan): every weapon just has its own cooldown after it is used.
 	return true;
-}
-
-bool UPressureComboComponent::WasLit(EPressureWeapon W) const
-{
-	const uint32 Bit = FPressureRules::Bit(W);
-	return (Net.Lit & Bit) != 0 || (GetWorld()->GetTimeSeconds() - LitChanged < LitGrace && (PrevLit & Bit) != 0);
 }
 
 void UPressureComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -244,7 +236,7 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 	// ---- movement fills D to C, and shows a word for each move at D and C only
 	const bool bNow[] = { Move->IsWallRunning(), Move->IsSliding(), Move->IsGrappling() };
 	const bool bLatched = bNow[2] && !bWasMoving[2];
-	if (!bNow[2] && bWasMoving[2] && State.bTree)
+	if (!bNow[2] && bWasMoving[2] && State.Rank >= 1)
 	{
 		// Using the grapple in a combo gives it straight back (Quinn 2026-12-13).
 		Me->ClearGrappleCooldown();
@@ -302,7 +294,7 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 
 	// ---- grapple step: latching near the last enemy you hurt counts as a hit, with no damage
 	AActor* Victim = LastVictim.Get();
-	if (bLatched && State.bTree && WasLit(EPressureWeapon::Grapple) && Victim && PressureCombat::IsAlive(Victim)
+	if (bLatched && State.Rank >= 1 && Victim && PressureCombat::IsAlive(Victim)
 		&& FVector::Dist(Me->GetActorLocation(), Victim->GetActorLocation()) <= FPressureRules::GrappleStepRange
 		&& PressureCombat::CanSee(GetWorld(), Me->GetPawnViewLocation(), Victim))
 	{
@@ -328,11 +320,6 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 	{
 		State.Reset();
 		ClientNote(TEXT("COMBO ENDED"));
-	}
-	else if (End == FPressureComboState::EEnd::HeadStartExpired)
-	{
-		State.Reset();
-		ClientNote(TEXT("HEAD START LOST"));
 	}
 
 	// ---- ultimates winding up
@@ -385,19 +372,6 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 void UPressureComboComponent::Publish()
 {
 	APressureCharacter* Me = Character();
-	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
-	Me->GetArsenal()->GetSlots(Slots);
-	const uint32 Lit = State.Lit(Slots, Me->GetArsenal()->ReadyMask());
-	if (Lit != Net.Lit)
-	{
-		const bool bGrappleLit = (Lit & ~Net.Lit & FPressureRules::Bit(EPressureWeapon::Grapple)) != 0;
-		PrevLit = Net.Lit;
-		LitChanged = GetWorld()->GetTimeSeconds();
-		if (bGrappleLit && State.bTree)
-		{
-			Me->ClearGrappleCooldown();
-		}
-	}
 	if (State.Rank > Net.Rank && Me->GetPressureMovement())
 	{
 		// Ranking up gives half a dash charge back (Quinn 2026-12-13); the client keeps its own dash clock.
@@ -406,10 +380,7 @@ void UPressureComboComponent::Publish()
 	}
 	Net.Rank = static_cast<uint8>(State.Rank);
 	Net.Bar = State.BarFraction();
-	Net.bTree = State.bTree;
 	Net.TimeLeft = FMath::Max(0.f, State.TimeLeft);
-	Net.HeadStart = State.bTree ? 0.f : FMath::Max(0.f, State.HeadStartLeft);
-	Net.Lit = Lit;
 	Net.Element = State.Element;
 	Net.Shape = State.Shape;
 }
@@ -467,7 +438,6 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 		Info.bTargetAirborne = Body && Body->GetCharacterMovement()->IsFalling();
 		Info.bLongRange = FVector::Dist(Me->GetActorLocation(), Victim->GetActorLocation()) >= FPressureRules::LongRange;
 		Info.Volley = Strike.Volley;
-		Info.bLit = FPressureRules::LitForStrike(Strike.LitAtFire, WasLit(Strike.Attack));
 		Info.Bonus = Strike.Bonus;
 		Info.Trick = Strike.Trick;
 		if (State.Hit(Info))
@@ -524,7 +494,7 @@ void UPressureComboComponent::ServerVolleyHit(int32 VolleyId, FPressureStrike St
 		Volley->Extra = State.Score(Plain) * (FPressureRules::Volley(1, Volley->Fired, Rank) - 1.f);
 		ServerStrike(Strike);
 	}
-	else if (Volley->Landed > 2 && State.bTree)
+	else if (Volley->Landed > 2 && State.Rank >= 1)
 	{
 		State.Extra(Volley->Extra, Strike.Attack);
 		ClientFeed(Strike.Attack, 1, false, FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
@@ -555,7 +525,7 @@ void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
 	// A parry that reaches S always gives the ultimate.
 	const bool bParryS = Strike.Trick == EPressureTrick::Parry || Strike.Trick == EPressureTrick::PerfectParry;
 	const EPressureWeapon Payoff = bParryS ? EPressureWeapon::Count : State.Payoff;
-	const FString Word = FPressureRules::FinisherWord(State.Element, State.Shape, Payoff, Strike.bSmacked);
+	const FString Word = FPressureRules::FinisherWord(State.Element, Strike.bSmacked);
 	const FPressureRules::FFinisherSound Sound = FPressureRules::FinisherSoundFor(State.Element, State.Shape, Payoff, Strike.bSmacked);
 	const bool bHadBoost = bBoost;
 	const bool bMeleeS = FPressureRules::MostlyMelee(State.MeleeHits, State.AllHits);
@@ -605,7 +575,6 @@ void UPressureComboComponent::DebugSetRank(int32 Rank)
 	State.Rank = FMath::Clamp(Rank, 0, FPressureRules::MaxRank);
 	if (State.Rank > 0)
 	{
-		State.bTree = true;
 		State.bFinished = true; // no free finisher
 		State.TimeLeft = FPressureRules::ComboTime;
 		State.Bar = 0.6f * FPressureRules::BarSize(State.Rank);

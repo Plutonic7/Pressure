@@ -26,7 +26,7 @@ class UTextureRenderTarget2D;
  *   top right      combo meter: a steel letter in broken glass, its heat the charge and time left; title, feed of hits
  *   top centre     the enemy in front of you: name and pressure
  *   bottom left    seven weapon slots, pressure valve, dash charges, grapple, Shoto
- *   centre         crosshair with hit marker, lit weapons to its right, parry prompt lower left
+ *   centre         crosshair with hit marker, parry prompt lower left
  *   top left       speedometer and FPS, small, both toggled in Settings > Gameplay (testing aids)
  *   screen edges   red flash when you take damage, pulsing when your pressure is critical
  *
@@ -92,7 +92,7 @@ protected:
 	void DrawReadouts(const UPressureGameUserSettings& Settings);
 	/** The combo meter. bAlwaysShow: draw it even with no combo yet (at the training dummy). */
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
-	/** Lit weapons, parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
+	/** Parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
 	// Folded into DrawVitals / DrawComboMeter; kept so APressureShipHUD compiles until the ship hub is removed.

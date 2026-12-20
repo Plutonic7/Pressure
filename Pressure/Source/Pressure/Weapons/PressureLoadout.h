@@ -30,10 +30,10 @@ struct PRESSURE_API FPressureLoadoutRules
 	 *  Returns false, changing nothing, for a weapon that is not light or a slot out of range.
 	 */
 	static bool Assign(EPressureWeapon (&Loadout)[LoadoutSize], int32 SlotIndex, EPressureWeapon W);
-	/** A new loadout applies at once only outside a combo: no tree and rank D. Otherwise at respawn. */
-	static bool CanApplyNow(bool bTree, int32 Rank) { return !bTree && Rank == 0; }
+	/** A new loadout applies at once only outside a combo: rank D. Otherwise at respawn or when the combo ends. */
+	static bool CanApplyNow(int32 Rank) { return Rank == 0; }
 	/** A loadout picked mid-combo applies as soon as the combo is over (or at respawn, whichever comes first). */
-	static bool ShouldApplyPending(bool bPending, bool bTree, int32 Rank) { return bPending && CanApplyNow(bTree, Rank); }
+	static bool ShouldApplyPending(bool bPending, int32 Rank) { return bPending && CanApplyNow(Rank); }
 	/** True when slots 1-4 hold the pick; the earned and found slots don't count. */
 	static bool IsEquipped(const EPressureWeapon (&Saved)[LoadoutSize], const EPressureWeapon (&Slots)[FPressureArsenalRules::NumSlots])
 	{

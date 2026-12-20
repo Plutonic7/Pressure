@@ -1328,7 +1328,7 @@ void UPressureMovementComponent::PerformDash()
 
 	// Mid combo, a dash goes at the enemy you are looking at. A few degrees of slack (DashAssistDegrees) so you need not be dead on.
 	const bool bHoming = HomingActive();
-	if (const APressureCharacter* Me = Cast<APressureCharacter>(CharacterOwner); Me && Me->GetCombo() && (bHoming || Me->GetCombo()->Get().bTree))
+	if (const APressureCharacter* Me = Cast<APressureCharacter>(CharacterOwner); Me && Me->GetCombo() && (bHoming || Me->GetCombo()->Get().Rank >= 1))
 	{
 		const AController* Controller = Me->GetController();
 		const FVector Eye = UpdatedComponent->GetComponentLocation() + FVector(0.f, 0.f, Me->BaseEyeHeight);

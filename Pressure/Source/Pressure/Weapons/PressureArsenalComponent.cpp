@@ -765,14 +765,14 @@ void UPressureArsenalComponent::FirePressed()
 	{
 		return;
 	}
-	// A cooling weapon is also unlit, so say which it is before calling it locked.
+	// Say why the weapon cannot fire.
 	if (FPressureRules::IsIntermediate(Switch.Weapon) && GetCooldownLeft(Switch.Weapon) > 0.f)
 	{
 		HUD->ShowNotice(TEXT("COOLING DOWN"));
 	}
 	else if (!Owner->GetCombo()->CanUse(Switch.Weapon))
 	{
-		HUD->ShowNotice(TEXT("LOCKED  Ãƒâ€šÃ‚Â·  USE A LIT WEAPON"));
+		HUD->ShowNotice(TEXT("LOCKED"));
 	}
 	else if (FPressureArsenalRules::Spec(Switch.Weapon).MaxCharges > 0 && Charges.Get(Switch.Weapon) <= 0)
 	{
@@ -872,7 +872,7 @@ void UPressureArsenalComponent::ShotoPressed()
 			const APlayerController* PC = Cast<APlayerController>(Owner->GetController());
 			if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
 			{
-				HUD->ShowNotice(TEXT("SHOTO NOT LIT"));
+				HUD->ShowNotice(TEXT("SHOTO LOCKED"));
 			}
 			return;
 		}
@@ -1602,7 +1602,6 @@ APressureProjectile* UPressureArsenalComponent::Launch(EPressureWeapon W, const 
 	if (Shot)
 	{
 		Shot->Init(W, Character(), Speed, Character()->GetCombo()->GetRank());
-		Shot->SetLitAtFire(Character()->GetCombo()->IsLitNow(W));
 	}
 	return Shot;
 }
@@ -1860,7 +1859,7 @@ void UPressureArsenalComponent::ServerCleaverFlip_Implementation(FVector_NetQuan
 	}
 	ServerNextCleaverFlip = Now + FPressureArsenalRules::CleaverTransformCooldown;
 	MulticastCleaverFlip(!bCleaverLong);
-	// The flip is an attack in the new form, if the weapon may be used right now (a lit weapon mid-combo).
+	// The flip is an attack in the new form, if the weapon may be used right now.
 	if (Owner->GetCombo()->CanUse(EPressureWeapon::TrickCleaver))
 	{
 		ServerSwing(Owner->GetPawnViewLocation(), FVector(Dir).GetSafeNormal(), EPressureWeapon::TrickCleaver,

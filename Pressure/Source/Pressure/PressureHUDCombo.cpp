@@ -156,7 +156,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	const bool bBoost = Character->GetCombo()->IsBoostCarried();
 	const bool bFinisher = !FinisherText.IsEmpty() && Time - FinisherTime < FinisherHold;
-	const bool bActive = Combo.Rank > 0 || Combo.bTree || Combo.Bar > 0.f;
+	const bool bActive = Combo.Rank > 0 || Combo.Bar > 0.f;
 	if (!bAlwaysShow && !bFinisher && !bBoost && !bActive && Feed.Num() == 0)
 	{
 		bComboShown = false;
@@ -165,10 +165,9 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	const bool bCalm = UPressureGameUserSettings::Get()->bReduceMotion;
 	const float Dt = GetWorld()->IsPaused() ? 0.f : GetWorld()->GetDeltaSeconds();
 	const int32 Rank = FMath::Clamp<int32>(Combo.Rank, 0, Ranks - 1);
-	const bool bHeadStart = Combo.HeadStart > 0.f;
 
 	// Drain smoothly between the server's updates, and jump back up when time is added. New charge pours in quickly.
-	const float Left = Combo.bTree ? Combo.TimeLeft / FPressureRules::ComboTime : bHeadStart ? Combo.HeadStart / FPressureRules::HeadStartTime : 1.f;
+	const float Left = Combo.Rank >= 1 ? Combo.TimeLeft / FPressureRules::ComboTime : 1.f;
 	const float Target = FMath::Clamp(Left, 0.f, 1.f);
 	ShownLeft = Target > ShownLeft ? Target : FMath::FInterpTo(ShownLeft, Target, Dt, 12.f);
 	ShownCharge = bCalm ? Combo.Bar : FMath::FInterpTo(ShownCharge, Combo.Bar, Dt, 14.f);
@@ -272,10 +271,10 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 
 	// ---- under it: the finisher's name, then what you have landed, newest on top
 	float RowY = 186.f;
-	if (bFinisher || (Rank == 3 && Combo.bTree))
+	if (bFinisher || Rank == 3)
 	{
 		// At A the finisher spells itself out as the bar fills; at S it lands, in gold.
-		const FString Word = bFinisher ? FinisherText : FString(FPressureRules::UltimateWord(Combo.Element, Combo.Shape));
+		const FString Word = bFinisher ? FinisherText : FString(FPressureRules::ElementWord(Combo.Element));
 		const int32 Count = bFinisher || bCalm ? Word.Len() : 1 + FMath::FloorToInt(Combo.Bar * Word.Len());
 		const float Age = Time - FinisherTime;
 		const float Pop = bFinisher && !bCalm ? 1.f + .45f * FMath::Square(FMath::Clamp(1.f - Age / .25f, 0.f, 1.f)) : 1.f;
@@ -381,6 +380,6 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	}
 	bComboShown = true;
 
-	const TCHAR* Reward = bBoost ? TEXT("BOOST CARRIED: +150 ON NEXT S") : bHeadStart ? TEXT("BONUS POINTS ON NEXT LANDED ATTACK") : TEXT("");
+	const TCHAR* Reward = bBoost ? TEXT("BOOST CARRIED: +150 ON NEXT S") : TEXT("");
 	Text(Reward, Canvas->ClipX * .5f, Canvas->ClipY * .5f + S(70.f), S(16.f), FLinearColor(1.f, .82f, .1f), 1);
 }

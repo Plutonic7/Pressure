@@ -148,10 +148,9 @@ bool FLoadoutAssign::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutCanApplyNow, "Pressure.Loadout.CanApplyNow", LoadoutFlags)
 bool FLoadoutCanApplyNow::RunTest(const FString&)
 {
-	TestTrue(TEXT("rank D, no combo: now"), LR::CanApplyNow(false, 0));
-	TestFalse(TEXT("in a combo"), LR::CanApplyNow(true, 1));
-	TestFalse(TEXT("at C before the opening hit"), LR::CanApplyNow(false, 1));
-	TestFalse(TEXT("combo begun at D (head start)"), LR::CanApplyNow(true, 0));
+	TestTrue(TEXT("rank D: now"), LR::CanApplyNow(0));
+	TestFalse(TEXT("at C"), LR::CanApplyNow(1));
+	TestFalse(TEXT("at B"), LR::CanApplyNow(2));
 	return true;
 }
 
@@ -167,10 +166,10 @@ bool FLoadoutKeepOrFirst::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutPendingApplies, "Pressure.Loadout.PendingApplies", LoadoutFlags)
 bool FLoadoutPendingApplies::RunTest(const FString&)
 {
-	TestTrue(TEXT("waiting, combo over at D: apply now"), LR::ShouldApplyPending(true, false, 0));
-	TestFalse(TEXT("waiting, still in a combo"), LR::ShouldApplyPending(true, true, 2));
-	TestFalse(TEXT("waiting, combo begun at D"), LR::ShouldApplyPending(true, true, 0));
-	TestFalse(TEXT("nothing waiting"), LR::ShouldApplyPending(false, false, 0));
+	TestTrue(TEXT("waiting, combo over at D: apply now"), LR::ShouldApplyPending(true, 0));
+	TestFalse(TEXT("waiting, still in a combo"), LR::ShouldApplyPending(true, 2));
+	TestFalse(TEXT("waiting, at C"), LR::ShouldApplyPending(true, 1));
+	TestFalse(TEXT("nothing waiting"), LR::ShouldApplyPending(false, 0));
 	return true;
 }
 

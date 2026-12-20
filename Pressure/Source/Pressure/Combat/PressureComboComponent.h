@@ -34,7 +34,6 @@ struct FPressureStrike
 	AActor* Victim = nullptr;
 	EPressureWeapon Attack = EPressureWeapon::AssaultRifle;
 	int32 SourceRank = -1; // the rank when the shot was made; -1 = now
-	int32 LitAtFire = -1;  // 1/0 = was the weapon lit when the shot was made; -1 = judge at landing
 	FVector Point = FVector::ZeroVector;
 	FVector Dir = FVector::ForwardVector;
 	bool bCountHit = true;   // a sequence step (false: extra victims, second coin)
@@ -55,10 +54,7 @@ struct FPressureComboNet
 
 	UPROPERTY() uint8 Rank = 0;
 	UPROPERTY() float Bar = 0.f;
-	UPROPERTY() bool bTree = false;
 	UPROPERTY() float TimeLeft = 0.f;
-	UPROPERTY() float HeadStart = 0.f;
-	UPROPERTY() uint32 Lit = ~0u;
 	UPROPERTY() EPressureWeapon Element = EPressureWeapon::Count;
 	UPROPERTY() EPressureWeapon Shape = EPressureWeapon::Count;
 };
@@ -75,8 +71,6 @@ public:
 	bool IsBoostCarried() const { return bBoost; }
 	/** May this attack be used now? Always, since the lock was removed (2026-12-11). */
 	bool CanUse(EPressureWeapon W) const;
-	/** Server: was W lit just now (with the short grace after the lights change). Snapshotted by projectiles at fire time. */
-	bool IsLitNow(EPressureWeapon W) const { return WasLit(W); }
 	/** Server: something other than your legs or the grapple launched you. */
 	void NoteLaunched() { bWeaponLaunched = true; LaunchedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f; }
 
@@ -137,10 +131,6 @@ private:
 
 	FPressureComboState State;
 	TWeakObjectPtr<AActor> LastVictim;
-	/** Server: was this attack lit when it was used? Allows a moment of grace for lag. */
-	bool WasLit(EPressureWeapon W) const;
-	uint32 PrevLit = ~0u;
-	float LitChanged = -10.f;
 	bool bWasMoving[static_cast<int32>(EPressureMoveKind::Count)] = {};
 	bool bWasDashing = false;
 	bool bWasMantling = false;
