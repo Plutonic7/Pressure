@@ -29,18 +29,82 @@ namespace PressureHUDGauge
 		return Pressure >= 50.f ? TEXT("WARM") : TEXT("STABLE");
 	}
 
-	/** Snap a hit to its highest step. Hold the previous step through one point of drain.
-	 *  Previous = INDEX_NONE on join or respawn. Only a finishing hit can show step 10. */
-	inline int32 CrackFrame(float Pressure, int32 Previous = INDEX_NONE)
+	/** Highest ten-point mark reached on a hit. Only a finishing hit can show step 10. */
+	inline int32 CrackFrame(float Pressure)
 	{
-		if (FPressureGauge::IsFull(Pressure)) { return 10; }
-		const int32 Step = FMath::Clamp(FMath::FloorToInt(Pressure / 10.f), 0, 9);
-		return Previous > Step && Previous < 10 && Pressure >= Previous * 10.f - 1.f ? Previous : Step;
+		return FPressureGauge::IsFull(Pressure) ? 10 : FMath::Clamp(FMath::FloorToInt(Pressure / 10.f), 0, 9);
 	}
 
-	/** Fraction of the viewport reached by the fracture front since impact. */
-	inline float Spread(float Age, bool bReduced)
+	struct FGlass
 	{
-		return bReduced ? 1.f : FMath::Clamp(Age / 0.31f, 0.f, 1.f);
+		float Pressure = -1.f;
+		float Value = 0.f;
+		float PeakPressure = 0.f;
+		float PeakValue = 0.f;
+		float VentFrom = 0.f;
+		float VentRemaining = 0.f;
+	};
+
+	/** Sample a hit or pull the existing tips back in proportion to pressure since the last hit.
+	 * Pass an empty state on join or pawn replacement. Rapid vents use the same distance in 200 ms. */
+	inline FGlass Advance(FGlass Glass, float Pressure, float DeltaTime, bool bReduced)
+	{
+		if (Glass.Pressure < 0.f || (FPressureGauge::IsFull(Glass.Pressure) && !FPressureGauge::IsFull(Pressure)))
+		{
+			Glass = FGlass{};
+		}
+		if (Pressure > Glass.Pressure)
+		{
+			Glass.PeakPressure = Pressure;
+			Glass.PeakValue = FMath::Max(Glass.Value, 10.f * CrackFrame(Pressure));
+			Glass.VentRemaining = 0.f;
+		}
+		else if (Glass.Pressure - Pressure > FMath::Max(1.f, FPressureGauge::DrainPerSecond * DeltaTime * 1.5f))
+		{
+			Glass.VentFrom = Glass.Value;
+			Glass.VentRemaining = .2f;
+		}
+		Glass.Pressure = Pressure;
+		const float Target = Glass.PeakPressure > 0.f ? Glass.PeakValue * (Pressure / Glass.PeakPressure) : 0.f;
+		Glass.VentRemaining = bReduced ? 0.f : FMath::Max(0.f, Glass.VentRemaining - DeltaTime);
+		Glass.Value = FMath::Lerp(Target, Glass.VentFrom, Glass.VentRemaining / .2f);
+		return Glass;
+	}
+
+	/** A short title settle from the instant the dial breaks. */
+	inline float TitleProgress(float Age, bool bReduced)
+	{
+		return bReduced ? 1.f : FMath::Clamp(Age / 0.12f, 0.f, 1.f);
+	}
+
+	/** Cycles per second. Integrate the rate to preserve phase across pressure changes. */
+	inline float BeatRate(float Pressure)
+	{
+		if (Pressure < FPressureGauge::Critical || FPressureGauge::IsFull(Pressure)) { return 0.f; }
+		return 1.f + .6f * (Pressure - FPressureGauge::Critical) / (FPressureGauge::Full - FPressureGauge::Critical);
+	}
+
+	/** Edge opacity at this phase in cycles. Ease in over 240 ms and four pressure
+	 * points above critical. Reduced motion holds the midpoint of the same range. */
+	inline float Pulse(float Pressure, float Phase, float HighFor, bool bReduced)
+	{
+		if (BeatRate(Pressure) == 0.f) { return 0.f; }
+		const float Excess = Pressure - FPressureGauge::Critical;
+		const float Peak = (.205f + .073f * FMath::Min(Excess / 4.f, 1.f) +
+			.089f * Excess / (FPressureGauge::Full - FPressureGauge::Critical)) * FMath::Clamp(HighFor / .24f, 0.f, 1.f);
+		const float Wave = bReduced ? .5f : .5f - .5f * FMath::Cos(2.f * PI * Phase);
+		return Peak * (.22f + .78f * Wave);
+	}
+
+	/** Preserve the original 0.8 hit strength multiplied by the outer band's half alpha. */
+	inline float HitFlash(float Age)
+	{
+		return Age >= 0.f && Age < .45f ? .4f * (1.f - Age / .45f) : 0.f;
+	}
+
+	/** Tint and title share their easing. A new life clears both immediately. */
+	inline float DeathOpacity(float Pressure, float Age, bool bReduced)
+	{
+		return FPressureGauge::IsFull(Pressure) ? 1.f - FMath::Pow(1.f - TitleProgress(Age, bReduced), 3.f) : 0.f;
 	}
 }

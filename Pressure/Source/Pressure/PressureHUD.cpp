@@ -13,6 +13,8 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/Material.h"
 #include "Fonts/FontMeasure.h"
 #include "UI/PressureFont.h"
 #include "Framework/Application/SlateApplication.h"
@@ -48,10 +50,14 @@ void APressureHUD::BeginPlay()
 {
 	Super::BeginPlay();
 	// Both match and ship HUDs draw the gauge. Keep these references across respawns.
+	GaugeEdge = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeEdge.T_GaugeEdge"));
 	GaugePanel = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugePanel.T_GaugePanel"));
-	GaugeGlass = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeGlass.T_GaugeGlass"));
-	GaugeReach = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeReach.T_GaugeReach"));
-	GaugeBreak = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeBreak.T_GaugeBreak"));
+	GaugePanes = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugePanes.T_GaugePanes"));
+	GaugeTitle = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeTitle.T_GaugeTitle"));
+	if (UMaterial* Ink = LoadObject<UMaterial>(nullptr, TEXT("/Game/Pressure/UI/Gauge/M_GaugeGlass.M_GaugeGlass")))
+	{
+		GaugeGlass = UMaterialInstanceDynamic::Create(Ink, this);
+	}
 	if (!IsMatchHUD())
 	{
 		return;
@@ -101,7 +107,9 @@ bool APressureHUD::BeginFrame()
 	UIScale = Canvas->ClipY / 1080.f;
 	GatherFrameActors();
 	UpdateCombat(DeltaTime);
-	DrawGaugeGlass(); // behind every HUD layer, including the reticle and minimap
+	// Keep the local warning over the world and under the glass, title and weapon choice.
+	if (LastPressure >= 0.f) { DrawDamageFlash(LastPressure); }
+	DrawGaugeGlass();
 	return true;
 }
 

@@ -1,8 +1,12 @@
-// PRESSURE - round 5 gauge. The glass is a separate pass under the entire HUD.
+// PRESSURE - pressure gauge. The glass is a separate pass under the entire HUD.
 #include "PressureHUD.h"
 #include "PressureHUDGauge.h"
 #include "PressureGameUserSettings.h"
 #include "PressureCharacter.h"
+#include "Combat/PressurePlayerState.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 
@@ -11,61 +15,39 @@ FVector2D APressureHUD::GaugeOrigin() const
 	return FVector2D(S(128.f + (MinimapTarget ? MinimapScreenSize + 44.f : 0.f)), Canvas->ClipY - S(145.f));
 }
 
+static TAutoConsoleVariable<int32> CVarGaugePanes(TEXT("Pressure.GaugePanes"), 1,
+	TEXT("Gauge glass: 0 clear, 1 tint enclosed facets near the rim."));
+
 void APressureHUD::DrawGaugeGlass()
 {
-	if (GaugeStep < 0 || !GaugeGlass || !GaugeReach || !GaugeBreak) { return; }
+	if (Glass.Value <= 0.f) { return; }
 	const bool bReduced = UPressureGameUserSettings::Get()->bReduceMotion;
+	const bool bBroken = FPressureGauge::IsFull(Glass.Pressure);
 	const float Age = Time - GaugeStepTime;
-	const FVector2D Origin = GaugeOrigin();
-	if (GaugeStep == 10)
+	const FVector2D O = GaugeOrigin();
+	if (GaugePanes && CVarGaugePanes.GetValueOnGameThread() != 0 && Glass.Value >= 10.f)
 	{
-		// The original fan is extended out to 21:9. Crop at native height for narrower displays.
-		// During the 310 ms impact only, reveal horizontal slices up to the circular wavefront.
-		const float Progress = PressureHUDGauge::Spread(Age, bReduced);
-		const float Radius = Progress * FVector2D::Distance(Origin, FVector2D(Canvas->ClipX, 0.f));
-		const float Band = Progress < 1.f ? S(8.f) : Canvas->ClipY;
-		for (float Y = 0.f; Y < Canvas->ClipY; Y += Band)
-		{
-			const float H = FMath::Min(Band, Canvas->ClipY - Y);
-			const float DY = Y + H * .5f - Origin.Y;
-			if (FMath::Abs(DY) >= Radius) { continue; }
-			const float DX = FMath::Sqrt(Radius * Radius - DY * DY);
-			const float X = FMath::Max(0.f, Origin.X - DX);
-			const float W = FMath::Min(Canvas->ClipX, Origin.X + DX) - X;
-			DrawTexture(GaugeBreak, X, Y, W, H, (X - Origin.X + S(512.f)) / S(3072.f), (Y - Origin.Y + S(960.f)) / S(1152.f),
-				W / S(3072.f), H / S(1152.f), FLinearColor::White, BLEND_Translucent);
-		}
+		const int32 I = FMath::Min(6, FMath::FloorToInt(Glass.Value / 10.f) - 1);
+		DrawTexture(GaugePanes, O.X - S(160.f), O.Y - S(160.f), S(320.f), S(320.f),
+			(I % 3) / 3.f, (I / 3) / 3.f, 1.f / 3.f, 1.f / 3.f);
 	}
+	if (GaugeGlass)
+	{
+		GaugeGlass->SetScalarParameterValue(TEXT("Glass"), Glass.Value + .05f);
+		GaugeGlass->SetScalarParameterValue(TEXT("Previous"), PreviousGlass);
+		GaugeGlass->SetScalarParameterValue(TEXT("Flash"), bReduced || bBroken ? 0.f : FMath::Max(0.f, 1.f - Age / .12f));
+		DrawMaterial(GaugeGlass, O.X - S(160.f), O.Y - S(760.f), S(896.f), S(928.f), 0.f, 0.f, 1.f, 1.f);
+	}
+	if (!bBroken || !GaugeTitle) { return; }
 
-	// Upper halves are fixed poses. Lower halves contain just the new silver edges.
-	auto Layer = [&](int32 Step, bool bGlint, float Alpha)
-	{
-		if (Step <= 0) { return; }
-		const FLinearColor Ink(1.f, 1.f, 1.f, Alpha);
-		if (!bGlint || Step <= 7)
-		{
-			const int32 I = FMath::Min(Step, 7) - 1;
-			DrawTexture(GaugeGlass, Origin.X - S(136.f), Origin.Y - S(332.f), S(480.f), S(480.f),
-				I % 4 * .25f, I / 4 * .25f + (bGlint ? .5f : 0.f), .25f, .25f, Ink, BLEND_Translucent);
-		}
-		if (Step == 8 || Step == 9)
-		{
-			DrawTexture(GaugeReach, Origin.X - S(128.f), Origin.Y - S(660.f), S(800.f), S(840.f),
-				(Step - 8) * .5f, bGlint ? .5f : 0.f, .5f, .5f, Ink, BLEND_Translucent);
-		}
-	};
-	if (!bReduced && PreviousGaugeStep > GaugeStep && Age < .2f)
-	{
-		Layer(PreviousGaugeStep, false, 1.f - Age / .2f);
-	}
-	Layer(GaugeStep, false, 1.f);
-	if (!bReduced && GaugeStep < 10 && Age < .12f)
-	{
-		for (int32 I = PreviousGaugeStep + 1; I <= GaugeStep; ++I)
-		{
-			Layer(I, true, 1.f - Age / .12f);
-		}
-	}
+	const APressurePlayerState* State = GetOwningPlayerController() ? GetOwningPlayerController()->GetPlayerState<APressurePlayerState>() : nullptr;
+	const bool bPick = State && FPressureRules::PicksPending(State->SCombos, State->PicksTaken) > 0;
+	const float T = PressureHUDGauge::TitleProgress(Age, bReduced);
+	const float Width = Canvas->ClipX * .53f * (1.f + .026f * FMath::Square(1.f - T));
+	const float Height = Width * .25f;
+	const float Alpha = PressureHUDGauge::DeathOpacity(Glass.Pressure, Age, bReduced);
+	DrawTexture(GaugeTitle, (Canvas->ClipX - Width) * .5f, S(bPick ? 213.f : 540.f) - Height * .5f,
+		Width, Height, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, Alpha));
 }
 
 // Panel coordinates are centred in the 1080p design space, UVs in atlas pixels.
@@ -137,7 +119,7 @@ void APressureHUD::DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, floa
 		const FVector2D A = Point(X + 7.f, 1.f), B = Point(X, 23.f);
 		DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor::Black, S(2.f));
 	}
-	if (PressureTrail < Pressure && GaugeStep != 10)
+	if (PressureTrail < Pressure && !FPressureGauge::IsFull(Pressure))
 	{
 		constexpr float Pitch = 393.f / 14.f;
 		for (int32 I = 0; I < 14; ++I)
@@ -162,7 +144,7 @@ void APressureHUD::DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, floa
 	const float Angle = Tilt + FMath::RadiansToDegrees(2.53f + 4.36f * NeedlePressure / 100.f);
 	const FVector2D Needle = FVector2D(38, 0).GetRotated(Angle);
 	GaugeSprite(Needle.X - 2, Needle.Y, 20, 12, 948, 310, 20, 12, Angle);
-	if (GaugeStep == 10) { GaugeSprite(0, 0, 96, 96, 742, 928, 96, 96, Tilt); }
+	if (FPressureGauge::IsFull(Pressure)) { GaugeSprite(0, 0, 96, 96, 742, 928, 96, 96, Tilt); }
 	const int32 Number = FPressureGauge::Shown(Pressure);
 	GaugeSprite(-2, 0, 72, 64, Number % 12 * 72, 416 + Number / 12 * 64, 72, 64, Tilt);
 	GaugeLabel(TEXT("PRESSURE"), 153, -56, 25, 152, Tilt);

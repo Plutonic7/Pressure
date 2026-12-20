@@ -224,6 +224,7 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
 	if (!Character)
 	{
+		Glass = {};
 		LastPressure = -1.f;
 		return;
 	}
@@ -278,20 +279,28 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	}
 
 	const float Pressure = Character->GetPressure();
-	const bool bReset = GaugeOwner.Get() != Character || LastPressure < 0.f || (GaugeStep == 10 && !FPressureGauge::IsFull(Pressure));
+	const bool bReset = GaugeOwner.Get() != Character || LastPressure < 0.f || (FPressureGauge::IsFull(Glass.Pressure) && !FPressureGauge::IsFull(Pressure));
 	if (bReset)
 	{
 		GaugeOwner = Character;
+		HighFor = BeatPhase = 0.f;
 		LastPressure = PressureTrail = NeedlePressure = NeedleStart = Pressure;
-		GaugeStep = PreviousGaugeStep = PressureHUDGauge::CrackFrame(Pressure);
+		Glass = {};
 		GaugeStepTime = VentTime = DamageFlashTime = NeedleTime = -10.f;
 	}
-	const int32 NextStep = PressureHUDGauge::CrackFrame(Pressure, GaugeStep);
-	if (NextStep != GaugeStep)
+	const float Rate = PressureHUDGauge::BeatRate(Pressure);
+	HighFor = Rate > 0.f ? HighFor + DeltaTime : 0.f;
+	BeatPhase = FMath::Frac(BeatPhase + Rate * DeltaTime);
+	const float OldGlass = Glass.Value;
+	Glass = PressureHUDGauge::Advance(Glass, Pressure, DeltaTime, UPressureGameUserSettings::Get()->bReduceMotion);
+	if (!bReset && Glass.Value > OldGlass)
 	{
-		PreviousGaugeStep = GaugeStep;
-		GaugeStep = NextStep;
+		PreviousGlass = OldGlass;
 		GaugeStepTime = Time;
+	}
+	else if (Glass.Value < OldGlass)
+	{
+		GaugeStepTime = -10.f;
 	}
 	if (Pressure > LastPressure + HitStep)
 	{
@@ -1054,7 +1063,6 @@ void APressureHUD::DrawVitals()
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	const float Pressure = Character->GetPressure();
 	const bool bCalm = Calm();
-	DrawDamageFlash(Pressure);
 	// Brush strokes on the left edge and the bottom right corner, cut from the mockups: none at D, one more at each step up, six at S.
 	{
 		const int32 Wanted[] = { 0, 1, 3, 4, 6 };

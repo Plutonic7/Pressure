@@ -34,11 +34,7 @@ bool FGaugeGlassTest::RunTest(const FString&)
 	TestEqual(TEXT("Original glass"), CrackFrame(70.f), 7);
 	TestEqual(TEXT("Still alive"), CrackFrame(99.9f), 9);
 	TestEqual(TEXT("Impact"), CrackFrame(100.f), 10);
-	TestEqual(TEXT("Multi-step hit"), CrackFrame(94.f, 2), 9);
-	TestEqual(TEXT("Drain slack"), CrackFrame(69.f, 7), 7);
-	TestEqual(TEXT("Drop one step"), CrackFrame(68.9f, 7), 6);
-	TestEqual(TEXT("No flicker on return"), CrackFrame(69.9f, 6), 6);
-	TestEqual(TEXT("Respawn clear"), CrackFrame(0.f, 10), 0);
+	TestEqual(TEXT("Multi-step hit"), CrackFrame(94.f), 9);
 	TestEqual(TEXT("Join with gauge"), CrackFrame(89.9f), 8);
 	for (int32 I = 1; I <= 1000; ++I)
 	{
@@ -61,14 +57,88 @@ bool FGaugeSlotsTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGaugeSpreadTest, "Pressure.HUD.Gauge.Spread", GaugeHUDFlags)
-bool FGaugeSpreadTest::RunTest(const FString&)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGaugeTitleProgressTest, "Pressure.HUD.Gauge.TitleProgress", GaugeHUDFlags)
+bool FGaugeTitleProgressTest::RunTest(const FString&)
 {
-	using PressureHUDGauge::Spread;
-	TestEqual(TEXT("Impact"), Spread(0.f, false), 0.f);
-	TestEqual(TEXT("Halfway"), Spread(.155f, false), .5f);
-	TestEqual(TEXT("Hold until reset"), Spread(3.f, false), 1.f);
-	TestEqual(TEXT("Immediate with reduced motion"), Spread(0.f, true), 1.f);
+	using PressureHUDGauge::TitleProgress;
+	TestEqual(TEXT("Impact"), TitleProgress(0.f, false), 0.f);
+	TestEqual(TEXT("Halfway"), TitleProgress(.06f, false), .5f);
+	TestEqual(TEXT("Hold until reset"), TitleProgress(3.f, false), 1.f);
+	TestEqual(TEXT("Immediate with reduced motion"), TitleProgress(0.f, true), 1.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGaugeDrainTest, "Pressure.HUD.Gauge.Drain", GaugeHUDFlags)
+bool FGaugeDrainTest::RunTest(const FString&)
+{
+	using namespace PressureHUDGauge;
+	FGlass G = Advance({}, 0.f, .016f, false);
+	G = Advance(G, 75.f, .016f, false);
+	TestEqual(TEXT("Hit snaps"), G.Value, 70.f);
+	G = Advance(G, 74.f, .1f, false);
+	TestEqual(TEXT("Immediate drain from a mid-step hit"), G.Value, 70.f * (74.f / 75.f));
+	for (int32 I = 73; I >= 67; --I)
+	{
+		G = Advance(G, I, .1f, false);
+		TestEqual(TEXT("Linear across a threshold"), G.Value, 70.f * (I / 75.f));
+	}
+	const float Before = G.Value;
+	G = Advance(G, 69.f, .016f, false);
+	TestEqual(TEXT("Hit cannot shorten the cracks"), G.Value, Before);
+	G = Advance(G, 85.f, .016f, false);
+	TestEqual(TEXT("Hit during drain"), G.Value, 80.f);
+	G = Advance(G, 84.f, .1f, true);
+	TestEqual(TEXT("Second drain re-anchors even in reduced motion"), G.Value, 80.f * (84.f / 85.f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGaugeVentTest, "Pressure.HUD.Gauge.Vent", GaugeHUDFlags)
+bool FGaugeVentTest::RunTest(const FString&)
+{
+	using namespace PressureHUDGauge;
+	FGlass G = Advance({}, 95.f, .016f, false);
+	TestEqual(TEXT("Join"), G.Value, 90.f);
+	TestEqual(TEXT("Instant reduced vent"), Advance(G, 0.f, .016f, true).Value, 0.f);
+	G = Advance(G, 0.f, .1f, false);
+	TestEqual(TEXT("Fast vent midpoint"), G.Value, 45.f);
+	TestEqual(TEXT("Vent complete"), Advance(G, 0.f, .1f, false).Value, 0.f);
+	G = Advance(G, 100.f, .016f, false);
+	TestEqual(TEXT("Finishing hit interrupts vent"), G.Value, 100.f);
+	TestEqual(TEXT("Respawn clears immediately"), Advance(G, 0.f, .016f, false).Value, 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGaugePulseTest, "Pressure.HUD.Gauge.Pulse", GaugeHUDFlags)
+bool FGaugePulseTest::RunTest(const FString&)
+{
+	using namespace PressureHUDGauge;
+	TestEqual(TEXT("No glow below critical"), Pulse(74.99f, .5f, 1.f, false), 0.f);
+	TestEqual(TEXT("No pop on crossing"), Pulse(75.f, .5f, 0.f, false), 0.f);
+	TestEqual(TEXT("One beat at critical"), BeatRate(75.f), 1.f);
+	TestTrue(TEXT("Rate climbs"), BeatRate(95.f) > BeatRate(75.f) && BeatRate(99.9f) <= 1.6f);
+	const float Low = Pulse(95.f, 0.f, 1.f, false);
+	const float High = Pulse(95.f, .5f, 1.f, false);
+	TestTrue(TEXT("Pressure raises peak"), High > Pulse(79.f, .5f, 1.f, false) &&
+		Pulse(79.f, .5f, 1.f, false) > Pulse(75.f, .5f, 1.f, false));
+	TestTrue(TEXT("Peak capped"), High > Low && Pulse(99.9f, .5f, 1.f, false) <= .367f);
+	TestTrue(TEXT("Steady midpoint"), FMath::IsNearlyEqual(Pulse(95.f, 0.f, 1.f, true), (Low + High) * .5f));
+	TestEqual(TEXT("No motion"), Pulse(95.f, .5f, 1.f, true), Pulse(95.f, 0.f, 1.f, true));
+	TestEqual(TEXT("Pulse stops at death"), Pulse(100.f, .5f, 1.f, false), 0.f);
+	TestEqual(TEXT("No overshoot"), BeatRate(110.f), 0.f);
+	TestEqual(TEXT("Original flash"), HitFlash(0.f), .4f);
+	TestEqual(TEXT("Flash ends"), HitFlash(.45f), 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGaugeTintTest, "Pressure.HUD.Gauge.Tint", GaugeHUDFlags)
+bool FGaugeTintTest::RunTest(const FString&)
+{
+	using PressureHUDGauge::DeathOpacity;
+	TestEqual(TEXT("Death onset"), DeathOpacity(100.f, 0.f, false), 0.f);
+	TestEqual(TEXT("Reduced motion instant"), DeathOpacity(100.f, 0.f, true), 1.f);
+	TestEqual(TEXT("Follows title"), DeathOpacity(100.f, .06f, false), .875f);
+	TestEqual(TEXT("Hold for choice"), DeathOpacity(100.f, 20.f, false), 1.f);
+	TestEqual(TEXT("Respawn clears tint"), DeathOpacity(0.f, 20.f, false), 0.f);
 	return true;
 }
 

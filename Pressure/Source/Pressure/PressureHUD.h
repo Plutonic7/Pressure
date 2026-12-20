@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "Combat/PressureRules.h"
+#include "PressureHUDGauge.h"
 #include "PressureHUD.generated.h"
 
 class APressureCharacter;
@@ -15,6 +16,7 @@ class APressureTarget;
 class UPressureGameUserSettings;
 class USceneCaptureComponent2D;
 class UTexture2D;
+class UMaterialInstanceDynamic;
 class UTextureRenderTarget2D;
 
 /**
@@ -158,11 +160,12 @@ private:
 	/** A hollow rectangle with square corners. */
 	void Frame(float X, float Y, float W, float H, const FLinearColor& Color, float Thickness);
 
-	// Round 5c. UV layout and the pressure poses come from ArtSource/UI/gauge/export.cjs.
+	// UV layout and crack arrival times come from ArtSource/UI/gauge/export.cjs.
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugePanel;
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeGlass;
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeReach;
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeBreak;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeEdge;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> GaugeGlass;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugePanes;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeTitle;
 	FVector2D GaugeOrigin() const;
 	void DrawGaugeGlass();
 	void DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Shoto);
@@ -248,12 +251,14 @@ private:
 	float LastPressure = -1.f;
 	float PressureTrail = -1.f;  // lags behind the gauge after a hit (the bright chunk on the bar is what was just added)
 	float DamageFlashTime = -10.f;
+	float BeatPhase = 0.f;
+	float HighFor = 0.f;
 	TWeakObjectPtr<const APressureCharacter> GaugeOwner;
 	float NeedlePressure = 0.f;
 	float NeedleStart = 0.f;
 	float NeedleTime = -1.f;
-	int32 GaugeStep = INDEX_NONE;
-	int32 PreviousGaugeStep = INDEX_NONE;
+	PressureHUDGauge::FGlass Glass;
+	float PreviousGlass = 0.f;
 	float GaugeStepTime = 0.f;
 	float VentTime = -10.f;
 
