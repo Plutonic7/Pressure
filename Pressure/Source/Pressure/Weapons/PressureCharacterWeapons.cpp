@@ -26,6 +26,7 @@
 #include "PressureShip.h"
 #include "PressureShipSession.h"
 #include "PressureGameUserSettings.h"
+#include "Weapons/PressureSniper.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
@@ -440,6 +441,22 @@ void APressureCharacter::MeleePressed()
 void APressureCharacter::AltFirePressed()
 {
 	Arsenal->AltFirePressed();
+}
+
+void APressureCharacter::AltFireReleased()
+{
+	Arsenal->AltFireReleased();
+}
+
+float APressureCharacter::ScopeLookScale() const
+{
+	const float Scope = Arsenal ? Arsenal->GetScopeAlpha() : 0.f;
+	if (Scope <= 0.f || !FirstPersonCameraComponent)
+	{
+		return 1.f;
+	}
+	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	return FPressureSniperRules::LookScale(Settings ? Settings->FieldOfView : 90.f, FirstPersonCameraComponent->FieldOfView);
 }
 
 

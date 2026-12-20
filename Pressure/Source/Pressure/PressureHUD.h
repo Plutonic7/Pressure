@@ -212,6 +212,12 @@ private:
 	/** Sight results for this frame: every draw pass uses the same eye point. */
 	TMap<const AActor*, bool> SightCache;
 	void GatherFrameActors();
+	/** With the chain hook in hand: the meat hook's lock marker on the enemy right click would hook, or its recharge bar, and the throw's recharge. */
+	void DrawMeatHookInfo(const APressureCharacter& Me, const class UPressureMovementComponent& Move, const FVector2D& Center);
+	/** The sniper's scope lens over the whole view once it is raised (PressureHUDScope.cpp). True if drawn: then no crosshair. */
+	bool DrawScope(const FVector2D& Center);
+	/** The face showing on each thrown bone die, above it (PressureHUDScope.cpp). */
+	void DrawDiceFaces();
 	bool SightCached(const AActor* Who, const FVector& Eye);
 
 	// Banner

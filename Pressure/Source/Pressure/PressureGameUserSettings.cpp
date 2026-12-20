@@ -81,7 +81,7 @@ void UPressureGameUserSettings::ResetPressureSettings()
 const TArray<FName>& UPressureGameUserSettings::GetRebindableActions()
 {
 	static const TArray<FName> Actions = {
-		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash, ActionGrapple, ActionAttack, ActionMelee, 
+		ActionMoveForward, ActionMoveBackward, ActionMoveLeft, ActionMoveRight, ActionJump, ActionSlide, ActionDash, ActionAttack, ActionMelee, 
 		ActionWeapon1, ActionWeapon2, ActionWeapon3, ActionWeapon4, ActionWeapon5, ActionWeapon6, ActionWeapon7, ActionWeaponNext, ActionWeaponPrev, ActionAltFire };
 	return Actions;
 }

@@ -12,7 +12,7 @@
 
 namespace PressureSWordData
 {
-	inline const TCHAR* const Parents[20][4] = {
+	inline const TCHAR* const Parents[24][4] = {
 		{ TEXT("WILDFIRE"), TEXT("HEMORRHAGE"), TEXT("EXSANGUINATE"), TEXT("BLOODLETTING") },
 		{ TEXT("FRACTURE"), TEXT("DEMOLISH"), TEXT("OBLITERATE"), TEXT("UNDOING") },
 		{ TEXT("SQUALL"), TEXT("MONSOON"), TEXT("TYPHOON"), TEXT("WHIRLWIND") },
@@ -35,8 +35,14 @@ namespace PressureSWordData
 		{ nullptr, nullptr, nullptr, nullptr },
 		{ nullptr, nullptr, nullptr, nullptr },
 		{ nullptr, nullptr, nullptr, nullptr },
+		// TODO(Quinn): the Sawed-Off's parents (2026-12-20). Null = ElementWord (BUCKSHOT).
+		{ nullptr, nullptr, nullptr, nullptr },
+		// TODO(Quinn): the Bone Die's, Sniper Rifle's and Chain Hook's parents (2026-12-20). Null = ElementWord (SNAKE EYES, DEADEYE, WHOLE HOG).
+		{ nullptr, nullptr, nullptr, nullptr },
+		{ nullptr, nullptr, nullptr, nullptr },
+		{ nullptr, nullptr, nullptr, nullptr },
 	};
-	inline const TCHAR* const Words[20][4][4] = {
+	inline const TCHAR* const Words[24][4][4] = {
 		{
 			{ TEXT("BRUSHFIRE"), TEXT("SPARKFALL"), TEXT("FLASHOVER"), TEXT("TINDERBOX") },
 			{ TEXT("BLEEDOUT"), TEXT("ARTERIAL"), TEXT("CLOTTING"), TEXT("TRANSFUSION") },
@@ -152,6 +158,34 @@ namespace PressureSWordData
 			{ nullptr, nullptr, nullptr, nullptr },
 			{ nullptr, nullptr, nullptr, nullptr },
 		},
+		{
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+		},
+		// TODO(Quinn): the Sawed-Off's S words (2026-12-20).
+		{
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+		},
+		// TODO(Quinn): the Bone Die's S words (2026-12-20).
+		{
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+		},
+		// TODO(Quinn): the Sniper Rifle's S words (2026-12-20).
+		{
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+			{ nullptr, nullptr, nullptr, nullptr },
+		},
+		// TODO(Quinn): the Chain Hook's S words (2026-12-20).
 		{
 			{ nullptr, nullptr, nullptr, nullptr },
 			{ nullptr, nullptr, nullptr, nullptr },

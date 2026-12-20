@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Combat/PressureRules.h"
+#include "Weapons/PressureMeatHook.h"
 #include "PressureMovementComponent.generated.h"
 
 /** PRESSURE's custom movement modes (used with MOVE_Custom). */
@@ -401,6 +402,32 @@ public:
 	const FGrappleState& GetGrappleState() const { return Grapple; }
 	void SetGrappleState(const FGrappleState& In) { Grapple = In; }
 
+	/**
+	 * The super shotgun's meat hook (Weapons/PressureMeatHook.h). The owner starts it the moment they click and the server
+	 * starts it when told (UPressureArsenalComponent::ServerMeatHook); after that both run the same pull and the same release
+	 * checks each move, so it is predicted like the grapple and replayed from saved moves.
+	 */
+	struct FMeatHookState
+	{
+		TWeakObjectPtr<AActor> Target;  // set while hooked
+		float Held = 0.f;               // seconds hooked
+		float CooldownRemaining = 0.f;  // counted from when it let go
+		bool bJumpHeld = false;         // jump was already held when it latched: only a fresh press lets go
+	};
+	const FMeatHookState& GetMeatHookState() const { return Hook; }
+	void SetMeatHookState(const FMeatHookState& In) { Hook = In; }
+	/** Latch onto Target and start pulling (lets go of the grapple and any bar). */
+	void StartMeatHook(AActor* Target);
+	/** Owner: the server refused this hook, so let go without the cooldown, in replays too. */
+	void RefuseMeatHook(AActor* Target);
+	bool IsMeatHooked() const { return Hook.Target.IsValid(); }
+	AActor* GetMeatHookTarget() const { return Hook.Target.Get(); }
+	float GetMeatHookCooldownRemaining() const { return Hook.CooldownRemaining; }
+	/** Where the chain bites: the middle of the target's body. */
+	static FVector MeatHookPoint(const AActor* Target);
+	/** Why the hook last let go and when (this machine's clock), for sounds and the HUD. */
+	EMeatHookEnd GetLastMeatHookEnd() const { return LastHookEnd; }
+
 	struct FMantleState
 	{
 		FVector Start = FVector::ZeroVector;
@@ -580,6 +607,12 @@ private:
 	TOptional<FVector> ReelFrozenAt;
 	bool bStaggered = false;
 	void ReleaseGrapple();
+
+	void UpdateMeatHook(float DeltaSeconds);
+	void EndMeatHook(EMeatHookEnd Why);
+	FMeatHookState Hook;
+	TWeakObjectPtr<AActor> RefusedHook; // owner: not saved, so a replayed move can't bring back a hook the server refused
+	EMeatHookEnd LastHookEnd = EMeatHookEnd::None;
 
 	bool TryLadder();
 	void PhysLadder(float deltaTime, int32 Iterations);

@@ -14,6 +14,7 @@
 class UPressureArsenalComponent;
 class UPressureComboComponent;
 class UPressureHarpoonComponent;
+class UPressureChainHookComponent;
 
 class UInputComponent;
 class USkeletalMeshComponent;
@@ -126,9 +127,11 @@ protected:
 	/** Dash key */
 	void DashPressed();
 
-	/** Grapple key: fire the hook, or let go */
+public:
+	/** The grapple weapon's attack button (UPressureArsenalComponent::FirePressed): fire the hook, or let go. It left the Q key on 2026-12-20. */
 	void GrapplePressed();
 	void GrappleReleased();
+protected:
 
 	/** The grapple rope everyone sees (a thin stretched cylinder; no asset needed). */
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Grapple")
@@ -149,6 +152,8 @@ protected:
 	/** Other players' machines don't run your movement, so the server sends them the hook state. */
 	UPROPERTY(Replicated) bool bRepGrappling = false;
 	UPROPERTY(Replicated) FVector_NetQuantize RepGrappleAnchor;
+	/** ...and who your meat hook (the chain hook's alt fire) is in (null = none). The same chain is drawn to them. */
+	UPROPERTY(Replicated) TObjectPtr<AActor> RepMeatHookTarget;
 
 	/** Toggle-slide state when the "toggle slide" setting is on */
 	bool bSlideToggledOn = false;
@@ -306,6 +311,7 @@ private:
 	bool bWasMantling = false;
 	bool bWasDashing = false;
 	bool bWasGrappling = false;
+	bool bWasMeatHooked = false;
 	bool bRopeStyled = false;
 
 	float CurrentViewDrop = 0.f;
@@ -355,6 +361,7 @@ public:
 	bool IsDead() const { return bDead; }
 	UPressureArsenalComponent* GetArsenal() const { return Arsenal; }
 	UPressureHarpoonComponent* GetHarpoon() const { return Harpoon; }
+	UPressureChainHookComponent* GetChainHook() const { return ChainHook; }
 	UPressureComboComponent* GetCombo() const { return Combo; }
 	/** Server: lowers your gauge by this many points. */
 	void ServerVent(float Percent);
@@ -423,6 +430,11 @@ public:
 	void MeleePressed();
 	/** Right click: the held weapon's alternate use (the trick cleaver changes form). */
 	void AltFirePressed();
+	void AltFireReleased();
+	/** Look speed while the sniper's scope is up, as a share of the usual (1 otherwise): FPressureSniperRules::LookScale. */
+	float ScopeLookScale() const;
+	/** The scope's lens view has hidden the first-person hands and gun (restored as it comes down). */
+	bool bScopeHidHands = false;
 
 
 	virtual void PossessedBy(AController* NewController) override;
@@ -527,6 +539,9 @@ private:
 	void AttackReleased();
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
 	TObjectPtr<UPressureHarpoonComponent> Harpoon;
+	/** The chain hook weapon's thrown hook (2026-12-20). */
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
+	TObjectPtr<UPressureChainHookComponent> ChainHook;
 	// The owner starts its reel first and answers, so the server starts at the same point in its move stream.
 	UFUNCTION(Client, Reliable)
 	void ClientStartReel(APressureCharacter* Towards, float Speed);

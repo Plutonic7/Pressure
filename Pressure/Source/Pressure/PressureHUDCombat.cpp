@@ -62,6 +62,15 @@ namespace
 			UPressureGameUserSettings::ActionWeapon4, UPressureGameUserSettings::ActionWeapon5, UPressureGameUserSettings::ActionWeapon6, UPressureGameUserSettings::ActionWeapon7 };
 		return i >= 0 && i < UE_ARRAY_COUNT(Names) ? KeyName(Names[i]) : FString::FromInt(i + 1);
 	}
+	/** The key that brings out the grapple (a weapon since 2026-12-20), or empty if it is not in the loadout. */
+	FString GrappleSlotKey(const UPressureArsenalComponent& Arsenal)
+	{
+		for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i)
+		{
+			if (Arsenal.GetSlot(i) == EPressureWeapon::Grapple) { return SlotKey(i); }
+		}
+		return FString();
+	}
 	FVector MiddleOf(const AActor* Who)
 	{
 		return Who->GetActorLocation() + FVector(0.f, 0.f, Who->IsA<APressureTarget>() ? 100.f : 0.f);
@@ -379,14 +388,15 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		const bool bShoto = Arsenal->GetShotoArmed() > 0.f; // only while it can be used: after a parry, smack or coin (Quinn 2026-12-13)
 		const UPressureMovementComponent* GrMove = Character->GetPressureMovement();
 		const bool bGrappleReady = GrMove && GrMove->GetGrappleCooldownRemaining() <= 0.f && !GrMove->IsGrappling();
-		const bool bGrapple = bGrappleReady && (Combo.Lit & R_::Bit(EPressureWeapon::Grapple)) != 0; // gone while it recharges
+		const FString GrappleKey = GrappleSlotKey(*Arsenal);
+		const bool bGrapple = bGrappleReady && !GrappleKey.IsEmpty() && (Combo.Lit & R_::Bit(EPressureWeapon::Grapple)) != 0; // gone while it recharges, or if it is not carried
 		if (bShoto)
 		{
 			Line(KeyName(S_::ActionMelee), TEXT("SHOTO"), 3, EPressureWeapon::Shoto, FLinearColor(1.f, 0.82f, 0.1f));
 		}
 		if (bGrapple)
 		{
-			Line(KeyName(S_::ActionGrapple), TEXT("GRAPPLE"), 3, EPressureWeapon::Grapple, HudPurple);
+			Line(GrappleKey, TEXT("GRAPPLE"), 3, EPressureWeapon::Grapple, HudPurple);
 		}
 		// After a grapple the way on is a dash, if one is ready.
 		if (GrMove && !bGrappleReady && GrMove->GetDashCharges() >= 1.f)
@@ -703,7 +713,9 @@ void APressureHUD::DrawVitals()
 
 	const FString DashLabel = FString::Printf(TEXT("%s  DASH  %d/%d"), *KeyName(Settings::ActionDash), FMath::FloorToInt(Dash), MaxDash);
 	GaugeLabel(DashLabel, 172, 39, 22, 183, -2.f);
-	GaugeLabel(KeyName(Settings::ActionGrapple) + TEXT("  GRAPPLE"), 335, 30, 21, 112, -2.f);
+	const FString GrappleKey = GrappleSlotKey(*Arsenal);
+	GaugeLabel(GrappleKey.IsEmpty() ? FString(TEXT("GRAPPLE")) : GrappleKey + TEXT("  GRAPPLE"), 335, 30, 21, 112, -2.f,
+		HudWithAlpha(HudWhite, GrappleKey.IsEmpty() ? .45f : 1.f)); // dim when the grapple is not in the loadout
 	GaugeLabel(KeyName(Settings::ActionMelee) + TEXT("  SHOTO 1/1"), 452, 26, 21, 105, -2.f,
 		HudWithAlpha(HudWhite, Armed > 0.f ? 1.f : .68f));
 

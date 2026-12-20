@@ -8,9 +8,10 @@
 struct PRESSURE_API FPressureLoadoutRules
 {
 
-	// ---- universal loadout (2026-12-11): any 4 of the light weapons, no duplicates. Seven since 2026-12-16 (Saw -> Assault Rifle, + Lightning Gun, + Trick Cleaver).
+	// ---- universal loadout (2026-12-11): any 4 of the light weapons, no duplicates. Seven since 2026-12-16 (Saw -> Assault Rifle, + Lightning Gun, + Trick Cleaver),
+	// twelve since 2026-12-20 (+ Grapple, which left the Q key to become a weapon, + Sawed-Off, Bone Die, Sniper Rifle, Chain Hook).
 	static constexpr int32 LoadoutSize = 4;
-	/** Assault Rifle, Shotgun, Knives, Chain Whip, Flame Arm, Lightning Gun or Trick Cleaver. */
+	/** Assault Rifle, Shotgun, Knives, Chain Whip, Flame Arm, Lightning Gun, Trick Cleaver, Grapple, Sawed-Off, Bone Die, Sniper Rifle or Chain Hook. */
 	static bool IsLight(EPressureWeapon W);
 	/** Assault Rifle, Shotgun, Knives, Chain Whip. */
 	static void DefaultLoadout(EPressureWeapon (&Out)[LoadoutSize]);

@@ -185,7 +185,8 @@ struct FPressureRules
 		static const TCHAR* Words[] = { TEXT("INFERNO"), TEXT("SHATTER"), TEXT("TEMPEST"), TEXT("THUNDER"), TEXT("STASIS"), TEXT("CINDER"),
 			TEXT("VERDICT"), TEXT("VENOM"), TEXT("SHACKLE"), TEXT("PYRE"), TEXT("MAELSTROM"), TEXT("JACKPOT"), TEXT("REQUIEM"), TEXT("MERCY"), TEXT("SNARE"),
 			TEXT("OVERLOAD"), // OVERLOAD (lightning gun): a draft, and shown until its S words are written
-			TEXT("SHRAPNEL"), TEXT("IMPALE"), TEXT("CRITICAL MASS"), TEXT("METAMORPH") }; // 2026-12-16 drafts, the same
+			TEXT("SHRAPNEL"), TEXT("IMPALE"), TEXT("CRITICAL MASS"), TEXT("METAMORPH"), // 2026-12-16 drafts, the same
+			TEXT("BUCKSHOT"), TEXT("SNAKE EYES"), TEXT("DEADEYE"), TEXT("WHOLE HOG") }; // the sawed-off, bone die and sniper (2026-12-20), drafts
 		static_assert(UE_ARRAY_COUNT(Words) == static_cast<int32>(EPressureWeapon::Count), "one word per attack");
 		return W < EPressureWeapon::Count ? Words[static_cast<int32>(W)] : TEXT("RUPTURE");
 	}
@@ -277,7 +278,7 @@ struct FPressureRules
 		if (Element >= EPressureWeapon::Count) { return FString(); }
 		static const TCHAR* Elements[] = { TEXT("BLEED"), TEXT("ARMOUR BREAK"), TEXT("KNOCKBACK"), TEXT("STUN"), TEXT("SLOW"), TEXT("BURN"), TEXT("VERDICT"),
 			TEXT("POISON"), TEXT("CHAIN"), TEXT("FLAME"), TEXT("AXE"), TEXT("COIN"), TEXT("REQUIEM"), TEXT("HEAL"), TEXT("HOOK"), TEXT("SHOCK"),
-			TEXT("SHRAPNEL"), TEXT("PIN"), TEXT("RADIATION"), TEXT("TRICK") };
+			TEXT("SHRAPNEL"), TEXT("PIN"), TEXT("RADIATION"), TEXT("TRICK"), TEXT("RECOIL"), TEXT("CHANCE"), TEXT("SCOPE"), TEXT("CHAIN") };
 		static_assert(UE_ARRAY_COUNT(Elements) == static_cast<int32>(EPressureWeapon::Count), "one element per attack");
 		FString Line = Elements[static_cast<int32>(Element)];
 		if (Shape < EPressureWeapon::Count)

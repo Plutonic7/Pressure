@@ -17,6 +17,10 @@ enum class EPressureWeapon : uint8
 	AssaultRifle, HandCannon, Shotgun, SuperShotgun, Nailgun, RocketArm, Railcannon,
 	Knives, ChainWhip, FlameArm, Axe, Coin, Greatsword, Shoto, Grapple, LightningGun,
 	GrenadeLauncher, StakeGun, ReactorOrb, TrickCleaver, // 2026-12-16: Quake's grenades, Painkiller's stakes, DOOM's BFG, Bloodborne's trick weapons
+	SawedOff, // 2026-12-20: huge point-blank damage and a shove back along your aim (Weapons/PressureSawedOff.h)
+	BoneDie, // 2026-12-20: a thrown die; land odd and you swap places with it (Weapons/PressureBoneDie.h, PressureBoneDieActor)
+	SniperRifle, // 2026-12-20: a scoped bolt-action rifle (Weapons/PressureSniper.h)
+	ChainHook, // 2026-12-20: a thrown hook that drags the enemy to you; alt fire is the meat hook (Weapons/PressureChainHookComponent)
 	Count UMETA(Hidden)
 };
 
@@ -59,10 +63,10 @@ struct PRESSURE_API FPressureArsenalRules
 	{
 		static const TCHAR* Plain[] = { TEXT("RIDDLED"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
 			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("SLICED"), TEXT("HOOKED"), TEXT("SHOCKED"),
-			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED") };
+			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED"), TEXT("PEPPERED"), TEXT("ROLLED"), TEXT("SNIPED"), TEXT("HOOKED") };
 		static const TCHAR* Hot[] = { TEXT("SWISS CHEESED"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
 			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("OPENED UP"), TEXT("YANKED"), TEXT("FRIED"),
-			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP") };
+			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP"), TEXT("SPLATTERED"), TEXT("SNAKE-EYED"), TEXT("DROPPED"), TEXT("REELED IN") };
 		static_assert(UE_ARRAY_COUNT(Plain) == static_cast<int32>(EPressureWeapon::Count) && UE_ARRAY_COUNT(Hot) == UE_ARRAY_COUNT(Plain), "one word per weapon");
 		const int32 I = FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1);
 		return Rank >= 2 ? Hot[I] : Plain[I];
@@ -78,6 +82,7 @@ struct PRESSURE_API FPressureArsenalRules
 	{
 		switch (W)
 		{
+		case EPressureWeapon::BoneDie:
 		case EPressureWeapon::Coin:         return { FVector(-8.f, -6.f, 9.f), FRotator::ZeroRotator }; // raised and drawn in, so the coin on the finger is in view
 		case EPressureWeapon::ChainWhip:    return { FVector(0.f, -4.f, 4.f), FRotator::ZeroRotator }; // a little raised and drawn in so the coil in the left hand is in view
 		case EPressureWeapon::Greatsword:   return { FVector(4.f, 8.f, 6.f), FRotator(100.f, 0.f, 90.f) };
@@ -102,6 +107,8 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Nailgun:
 		case EPressureWeapon::Shotgun:
 		case EPressureWeapon::SuperShotgun:
+		case EPressureWeapon::SawedOff:
+		case EPressureWeapon::SniperRifle:
 		case EPressureWeapon::Railcannon:
 		case EPressureWeapon::Greatsword:      return 0.8f; // keep the grip in proportion to the view gloves
 		case EPressureWeapon::RocketArm:
@@ -121,7 +128,8 @@ struct PRESSURE_API FPressureArsenalRules
 		};
 		switch (W)
 		{
-		case EPressureWeapon::AssaultRifle:    return Pistol(-1.6f, -5.7f, 0.325f, 2.6f, 2.3f);
+		case EPressureWeapon::AssaultRifle:
+		case EPressureWeapon::SniperRifle:     return Pistol(-1.6f, -5.7f, 0.325f, 2.6f, 2.3f); // the sniper's grip is the rifle's (a guess: Astra's 2026-12-20 blockout, unfitted)
 		case EPressureWeapon::HandCannon:      return Pistol(-2.6f, -5.7f, 0.364f, 2.5f, 2.5f);
 		case EPressureWeapon::Nailgun:         return Pistol(-2.5f, -5.8f, 0.268f, 2.5f, 2.5f);
 		case EPressureWeapon::Railcannon:      return Pistol(-6.6f, -5.2f, 0.268f, 2.5f, 2.5f);
@@ -130,14 +138,16 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::StakeGun:        return Pistol(-2.4f, -7.4f, 0.344f, 2.7f, 2.4f);
 		case EPressureWeapon::ReactorOrb:      return Pistol(-3.4f, -9.5f, 0.364f, 3.2f, 2.7f);
 		case EPressureWeapon::Shotgun:         return { {-6, 0, -2.2}, {0, -1, 0}, {-1, 0, -0.14}, 2.5f, 0.f };
-		case EPressureWeapon::SuperShotgun:    return { {-8, 0, -2.7}, {0, -1, 0}, {-1, 0, -0.14}, 3.5f, 0.f };
+		case EPressureWeapon::SuperShotgun:
+		case EPressureWeapon::SawedOff:        return { {-8, 0, -2.7}, {0, -1, 0}, {-1, 0, -0.14}, 3.5f, 0.f }; // the sawed-off borrows the super shotgun's model for now
 		case EPressureWeapon::Knives:          return { {1, 0, 0}, {0, 1, 0}, Along, 2.4f, 1.f };
 		case EPressureWeapon::Greatsword:      return { {3.9, 0, 0}, {0, 1, -0.4}, Along, 1.8f, 1.8f };
 		case EPressureWeapon::TrickCleaver:    return { {-3, 0, 0}, Down, Along, 2.35f, 2.35f };
 		case EPressureWeapon::Axe:             return { {3, 0, 0}, Down, Along, 1.8f, 1.8f };
 		case EPressureWeapon::ChainWhip:       return { {-3, 0, 0}, {0, 0, 1}, Along, 2.5f, 2.5f };
 		case EPressureWeapon::Shoto:           return { {-3, 0, 0}, {0, -0.6, 1}, {1, 0, 0}, 1.6f, 1.5f };
-		case EPressureWeapon::Coin:            return { FVector::ZeroVector, {1, -0.3, 0}, Down, 0.f, 0.f };
+		case EPressureWeapon::Coin:
+		case EPressureWeapon::BoneDie:         return { FVector::ZeroVector, {1, -0.3, 0}, Down, 0.f, 0.f }; // the die sits on the fingers like the coin
 		default:                               return { FVector::ZeroVector, FVector::ForwardVector, Down, 0.f, 0.f };
 		}
 	}
@@ -150,6 +160,7 @@ struct PRESSURE_API FPressureArsenalRules
 		{
 		case EPressureWeapon::SuperShotgun: return { {12, 0, -2}, UpGrip, Across, 4.5f, 0.f };
 		case EPressureWeapon::Railcannon:   return { {11, 0, -1}, UpGrip, Across, 4.f, 0.f };
+		case EPressureWeapon::SniperRifle:  return { {30, 0, 1}, UpGrip, Across, 4.f, 0.f }; // under the fore-end, ahead of the magazine (unfitted)
 		case EPressureWeapon::StakeGun:     return { {14, 0, -1.2}, UpGrip, Across, 4.2f, 0.f };
 		case EPressureWeapon::ReactorOrb:   return { {23, 0, -11.4}, UpGrip, Across, 4.2f, 0.f };
 		case EPressureWeapon::Greatsword:   return { {-4.7, 0, 0}, {0, 1, 0.4}, Across, 1.8f, 1.8f };
@@ -169,6 +180,8 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::AssaultRifle:    return { {29, 0, 1.5}, UpGrip, Across, 3.6f, 0.f };
 		case EPressureWeapon::HandCannon:      return { {18, 0, -0.2}, UpGrip, Across, 4.f, 0.f };
 		case EPressureWeapon::Shotgun:         return { {24, 0, 1.6}, UpGrip, Across, 4.4f, 0.f };
+		case EPressureWeapon::SawedOff:        return { {12, 0, -2}, UpGrip, Across, 4.5f, 0.f }; // the super shotgun's fore-end, whose model it borrows
+		case EPressureWeapon::ChainHook:       return { {8, 0, 0}, UpGrip, Across, 3.f, 0.f }; // the chain coiled ahead of the grip (no model yet)
 		case EPressureWeapon::Nailgun:         return { {28, 0, 2.2}, UpGrip, Across, 3.f, 0.f };
 		case EPressureWeapon::LightningGun:    return { {26, 0, -2.8}, UpGrip, Across, 8.6f, 0.f };
 		case EPressureWeapon::GrenadeLauncher: return { {45, 0, -1.6}, UpGrip, Across, 9.f, 0.f };
@@ -201,7 +214,8 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::TrickCleaver:
 		case EPressureWeapon::Axe:          return FVector(30.f, 2.f, -12.f);
 		case EPressureWeapon::ChainWhip:    return FVector(30.f, -4.f, -30.f);
-		case EPressureWeapon::Coin:         return FVector(38.f, -4.f, -16.f);
+		case EPressureWeapon::Coin:
+		case EPressureWeapon::BoneDie:      return FVector(38.f, -4.f, -16.f);
 		// Long stocks (measured: 17-23 cm behind the grip) are held far enough out that the butt meets the chest rather than going into it.
 		case EPressureWeapon::AssaultRifle:
 		case EPressureWeapon::Shotgun:      return FVector(48.f, 0.f, -18.f);
@@ -274,6 +288,10 @@ struct PRESSURE_API FPressureArsenalRules
 			{ {-30, 10, -45}, {-40, -15, 0}, 0.f, 0.f, 1.6f },   // StakeGun: levered up, a stake slid in
 			{ {-20, 0, -65}, {-50, 0, 0}, 0.f, 0.f, 0.9f },      // ReactorOrb: heaved up, slow and heavy
 			{ {-15, 35, -40}, {0, -40, 45}, 0.75f, 0.f, 1.8f },  // TrickCleaver: spun up into a reverse grip, then flipped forward
+			{ {-20, 20, -50}, {-70, 15, 10}, 0.f, 1.f, 2.0f },   // SawedOff: flipped end over end and caught, coach-gun style
+			{ {0, 10, -40}, {0, 0, 0}, 0.f, 0.f, 1.5f },          // BoneDie: tossed up from below and caught
+			{ {-10, 10, -45}, {-25, 0, 20}, 0.f, 0.f, 1.2f },     // SniperRifle: hauled up, heavy
+			{ {0, 15, -40}, {0, 0, -60}, 0.f, 0.f, 1.6f },        // ChainHook: swung up on its chain
 		};
 		static_assert(UE_ARRAY_COUNT(Styles) == static_cast<int32>(EPressureWeapon::Count), "one style per attack");
 		return Styles[FMath::Min<int32>(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];
@@ -314,6 +332,10 @@ struct PRESSURE_API FPressureArsenalRules
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Knives: a wrist flick
 		static const FFireKey Recoil[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-6, 0, 1}, {4, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
 		static const FFireKey Kick[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.2f, {-14, 0, 4}, {12, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} }; // heavy launchers buck harder
+		// The super shotgun (2026-12-20): a hard kick up, then the break-open reload. The barrels tip down and roll out to show
+		// the breech, hold while two shells go in, and snap shut with a flick back up before settling.
+		static const FFireKey Reload[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.08f, {-10, 0, 4}, {16, 0, 0}}, {0.25f, {-5, -2, -8}, {-25, 0, -20}},
+			{0.48f, {-4, -2, -9}, {-28, 0, -24}}, {0.62f, {-2, 0, -2}, {7, 0, -4}}, {0.8f, {0, 0, 0}, {0, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
 		// The trick cleaver: a short overhead cleave; the long form's wide flat sweep; and the flip, a snap out and round as it changes form.
 		static const FFireKey Cleave[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.28f, {-12, 15, 40}, {55, -10, 15}}, {0.55f, {45, -5, -30}, {-60, 10, -10}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };
@@ -334,7 +356,10 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Knives:      return Flick;
 		case EPressureWeapon::GrenadeLauncher:
 		case EPressureWeapon::StakeGun:
+		case EPressureWeapon::SawedOff:
+		case EPressureWeapon::SniperRifle:
 		case EPressureWeapon::ReactorOrb:  return Kick;
+		case EPressureWeapon::SuperShotgun: return Reload;
 		default:                           return Recoil;
 		}
 	}
@@ -348,6 +373,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Railcannon:
 		case EPressureWeapon::SuperShotgun:
 		case EPressureWeapon::ReactorOrb:
+		case EPressureWeapon::SniperRifle:
 		case EPressureWeapon::StakeGun:      return 0;
 		default:                             return 1;
 		}
@@ -365,7 +391,10 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::TrickCleaver: return Variant == CleaverLong ? 0.6f : Variant == CleaverFlip ? 0.4f : 0.32f;
 		case EPressureWeapon::GrenadeLauncher:
 		case EPressureWeapon::StakeGun:
+		case EPressureWeapon::SawedOff:
+		case EPressureWeapon::SniperRifle:
 		case EPressureWeapon::ReactorOrb:  return 0.3f;
+		case EPressureWeapon::SuperShotgun: return 0.95f; // kick and break-open reload, inside its 1.05 s between shots
 		default:                           return 0.14f;
 		}
 	}
@@ -441,6 +470,7 @@ struct PRESSURE_API FPressureArsenalRules
 		switch (W)
 		{
 		case EPressureWeapon::Knives:
+		case EPressureWeapon::BoneDie: // rolled over the knuckles the same way
 			// A little twirl on the finger: one full turn, then a tilt to show the edge.
 			P.Offset = FVector(-4.f, 0.f, 4.f) * E;
 			P.Rotation = FRotator(10.f * E, 360.f * FMath::SmoothStep(0.15f, 0.15f + 0.45f / 1.35f, A), 20.f * E * FMath::Sin(PI * U)); // spin 35% quicker
@@ -509,6 +539,8 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Greatsword:   return 0.1f;
 		case EPressureWeapon::Axe:          return 0.08f;
 		case EPressureWeapon::SuperShotgun: return 0.06f;
+		case EPressureWeapon::SawedOff:     return 0.06f;
+		case EPressureWeapon::SniperRifle:  return 0.08f;
 		case EPressureWeapon::StakeGun:     return 0.07f;
 		case EPressureWeapon::Railcannon:   return 0.06f;
 		default:                            return 0.f;

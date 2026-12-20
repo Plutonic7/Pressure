@@ -32,8 +32,12 @@ bool FLoadoutDefault::RunTest(const FString&)
 	const LW Expected[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainWhip };
 	TestTrue(TEXT("Assault Rifle, Shotgun, Knives, Chain Whip"), SameLoadout(D, Expected));
 	TestTrue(TEXT("the default is valid"), LR::IsValidLoadout(D));
-	for (const LW W : { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainWhip, LW::FlameArm, LW::LightningGun, LW::TrickCleaver }) { TestTrue(TEXT("light"), LR::IsLight(W)); }
-	for (const LW W : { LW::HandCannon, LW::Railcannon, LW::Shoto, LW::Grapple, LW::GrenadeLauncher, LW::StakeGun, LW::ReactorOrb, LW::Count }) { TestFalse(TEXT("not light"), LR::IsLight(W)); }
+	// The grapple is a light weapon since 2026-12-20: it left the Q key for a loadout slot.
+	for (const LW W : { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainWhip, LW::FlameArm, LW::LightningGun, LW::TrickCleaver, LW::Grapple, LW::SawedOff, LW::BoneDie, LW::SniperRifle, LW::ChainHook }) { TestTrue(TEXT("light"), LR::IsLight(W)); }
+	for (const LW W : { LW::HandCannon, LW::Railcannon, LW::Shoto, LW::GrenadeLauncher, LW::StakeGun, LW::ReactorOrb, LW::Count }) { TestFalse(TEXT("not light"), LR::IsLight(W)); }
+	const LW WithGrapple[] = { LW::AssaultRifle, LW::Shotgun, LW::Grapple, LW::Knives };
+	LW G[LR::LoadoutSize] = { WithGrapple[0], WithGrapple[1], WithGrapple[2], WithGrapple[3] };
+	TestTrue(TEXT("a loadout can carry the grapple"), LR::IsValidLoadout(G));
 	return true;
 }
 
@@ -47,7 +51,6 @@ bool FLoadoutSanitize::RunTest(const FString&)
 		{ LW::AssaultRifle, LW::AssaultRifle, LW::Knives, LW::ChainWhip },          // duplicate
 		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::HandCannon },     // heavy weapon
 		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::Shoto },          // shoto
-		{ LW::AssaultRifle, LW::Shotgun, LW::Grapple, LW::Knives },        // grapple
 		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, Junk },               // junk byte
 		{ LW::Count, LW::Count, LW::Count, LW::Count } };         // empty
 	for (const auto& Row : Bad)
@@ -80,7 +83,15 @@ bool FLoadoutNextChoice::RunTest(const FString&)
 	const LW G[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::LightningGun };
 	TestTrue(TEXT("Lightning Gun -> the unused Trick Cleaver"), LR::NextChoice(G, 3) == LW::TrickCleaver);
 	const LW H[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::TrickCleaver };
-	TestTrue(TEXT("Trick Cleaver wraps round, past the held Assault Rifle, Shotgun and Knives, to Chain Whip"), LR::NextChoice(H, 3) == LW::ChainWhip);
+	TestTrue(TEXT("Trick Cleaver -> the unused Grapple"), LR::NextChoice(H, 3) == LW::Grapple);
+	const LW I[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::Grapple };
+	TestTrue(TEXT("Grapple -> the unused Sawed-Off"), LR::NextChoice(I, 3) == LW::SawedOff);
+	const LW J[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::SawedOff };
+	TestTrue(TEXT("Sawed-Off -> Bone Die"), LR::NextChoice(J, 3) == LW::BoneDie);
+	const LW K[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::SniperRifle };
+	TestTrue(TEXT("Sniper Rifle -> Chain Hook"), LR::NextChoice(K, 3) == LW::ChainHook);
+	const LW L[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainHook };
+	TestTrue(TEXT("Chain Hook wraps round, past the held Assault Rifle, Shotgun and Knives, to Chain Whip"), LR::NextChoice(L, 3) == LW::ChainWhip);
 	for (int32 Slot = 0; Slot < LR::LoadoutSize; ++Slot)
 	{
 		const LW Next = LR::NextChoice(D, Slot);
@@ -97,7 +108,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutLightWeapons, "Pressure.Loadout.LightWe
 bool FLoadoutLightWeapons::RunTest(const FString&)
 {
 	const TArrayView<const LW> All = LR::LightWeapons();
-	TestEqual(TEXT("seven light weapons"), All.Num(), 7);
+	TestEqual(TEXT("twelve light weapons"), All.Num(), 12);
 	for (const LW W : All) { TestTrue(TEXT("every listed weapon is light"), LR::IsLight(W)); }
 	LW D[LR::LoadoutSize];
 	LR::DefaultLoadout(D);

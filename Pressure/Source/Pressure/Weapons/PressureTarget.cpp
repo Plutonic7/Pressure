@@ -32,6 +32,7 @@ APressureTarget::APressureTarget()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
+	SetReplicatingMovement(true); // the chain hook drags dummies (2026-12-20): everyone sees where it left them
 
 	// Origin on the floor, like the stations.
 	USceneComponent* Floor = CreateDefaultSubobject<USceneComponent>(TEXT("Floor"));

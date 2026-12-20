@@ -825,7 +825,6 @@ UWidget* UPressureMenuWidget::BuildOptionsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyJump", "Jump"), S::ActionJump);
 		AddRow(P)->InitKey(LOCTEXT("KeySlide", "Slide / crouch"), S::ActionSlide);
 		AddRow(P)->InitKey(LOCTEXT("KeyDash", "Dash"), S::ActionDash);
-		AddRow(P)->InitKey(LOCTEXT("KeyGrapple", "Grapple"), S::ActionGrapple);
 		AddRow(P)->InitKey(LOCTEXT("KeyAttack", "Attack"), S::ActionAttack);
 		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Shoto / parry"), S::ActionMelee);
 		AddRow(P)->InitKey(LOCTEXT("KeyAltFire", "Alt fire (cleaver transform, shotgun core)"), S::ActionAltFire);

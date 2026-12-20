@@ -4,6 +4,7 @@
 #include "Combat/PressureComboComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureHarpoonComponent.h"
+#include "Weapons/PressureChainHookComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Misc/PackageName.h"
@@ -15,6 +16,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Pressure.h"
 #include "PressureGameUserSettings.h"
+#include "Weapons/PressureSniper.h"
 #include "PressureAirPuff.h"
 #include "PressureSlideDust.h"
 #include "PressureBodyMesh.h"
@@ -42,6 +44,7 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 {
 	Arsenal = CreateDefaultSubobject<UPressureArsenalComponent>(TEXT("Arsenal"));
 	Harpoon = CreateDefaultSubobject<UPressureHarpoonComponent>(TEXT("Harpoon"));
+	ChainHook = CreateDefaultSubobject<UPressureChainHookComponent>(TEXT("ChainHook"));
 	Combo = CreateDefaultSubobject<UPressureComboComponent>(TEXT("Combo"));
 	FPressureLoadoutRules::DefaultLoadout(Loadout);
 	FPressureLoadoutRules::DefaultLoadout(PendingLoadout);
@@ -154,8 +157,6 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetSlideAction(), ETriggerEvent::Started, this, &APressureCharacter::SlidePressed);
 			EnhancedInputComponent->BindAction(PC->GetSlideAction(), ETriggerEvent::Completed, this, &APressureCharacter::SlideReleased);
 			EnhancedInputComponent->BindAction(PC->GetDashAction(), ETriggerEvent::Started, this, &APressureCharacter::DashPressed);
-			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Started, this, &APressureCharacter::GrapplePressed);
-			EnhancedInputComponent->BindAction(PC->GetGrappleAction(), ETriggerEvent::Completed, this, &APressureCharacter::GrappleReleased);
 			EnhancedInputComponent->BindAction(PC->GetAttackAction(), ETriggerEvent::Started, this, &APressureCharacter::AttackPressed);
 			EnhancedInputComponent->BindAction(PC->GetAttackAction(), ETriggerEvent::Completed, this, &APressureCharacter::AttackReleased);
 			EnhancedInputComponent->BindAction(PC->GetWeaponAction(0), ETriggerEvent::Started, this, &APressureCharacter::WeaponKey<0>);
@@ -169,6 +170,7 @@ void APressureCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			EnhancedInputComponent->BindAction(PC->GetWeaponPrevAction(), ETriggerEvent::Started, this, &APressureCharacter::WeaponPrev);
 			EnhancedInputComponent->BindAction(PC->GetMeleeAction(), ETriggerEvent::Started, this, &APressureCharacter::MeleePressed);
 			EnhancedInputComponent->BindAction(PC->GetAltFireAction(), ETriggerEvent::Started, this, &APressureCharacter::AltFirePressed);
+			EnhancedInputComponent->BindAction(PC->GetAltFireAction(), ETriggerEvent::Completed, this, &APressureCharacter::AltFireReleased);
 		}
 	}
 	else
@@ -198,7 +200,7 @@ void APressureCharacter::LookInput(const FInputActionValue& Value)
 	const float InvertY = (Settings && Settings->bInvertLookY) ? -1.f : 1.f;
 
 	// pass the axis values to the aim input
-	DoAim(LookAxisVector.X * Sensitivity, LookAxisVector.Y * Sensitivity * InvertY);
+	DoAim(LookAxisVector.X * Sensitivity * ScopeLookScale(), LookAxisVector.Y * Sensitivity * InvertY * ScopeLookScale());
 }
 
 void APressureCharacter::MouseLookInput(const FInputActionValue& Value)
@@ -209,7 +211,7 @@ void APressureCharacter::MouseLookInput(const FInputActionValue& Value)
 	const float Sensitivity = Settings ? Settings->MouseSensitivity : 1.f;
 	const float InvertY = (Settings && Settings->bInvertLookY) ? -1.f : 1.f;
 
-	DoAim(LookAxisVector.X * Sensitivity, LookAxisVector.Y * Sensitivity * InvertY);
+	DoAim(LookAxisVector.X * Sensitivity * ScopeLookScale(), LookAxisVector.Y * Sensitivity * InvertY * ScopeLookScale()); // slower through the scope
 }
 
 void APressureCharacter::SlidePressed()
@@ -542,6 +544,11 @@ void APressureCharacter::UpdateMovementSounds()
 	if (bDashing && !bWasDashing)         { PlaySfx(ESfx::Dash, 0.8f); }
 	if (bGrappling && !bWasGrappling)     { PlaySfx(PressureMovement->GetGrappleState().bEnemy ? ESfx::GrappleHit : ESfx::GrappleFire, 0.9f); }
 	if (!bGrappling && bWasGrappling)     { PlaySfx(ESfx::GrappleRelease, 0.6f); }
+	// The meat hook: the grapple's bite and release sounds, a little lower and heavier.
+	const bool bMeatHooked = (GetLocalRole() == ROLE_SimulatedProxy ? RepMeatHookTarget.Get() : PressureMovement->GetMeatHookTarget()) != nullptr;
+	if (bMeatHooked && !bWasMeatHooked)   { PlaySfx(ESfx::GrappleHit, 1.f, 0.8f); }
+	if (!bMeatHooked && bWasMeatHooked)   { PlaySfx(ESfx::GrappleRelease, 0.7f, 0.85f); }
+	bWasMeatHooked = bMeatHooked;
 
 	bWasSliding = bSliding;
 	bWasWallRunning = bWallRunning;
@@ -585,6 +592,7 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	// The owner already knows (it predicts its own grapple), so only send it to everyone else.
 	DOREPLIFETIME_CONDITION(APressureCharacter, bRepGrappling, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(APressureCharacter, RepGrappleAnchor, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(APressureCharacter, RepMeatHookTarget, COND_SkipOwner);
 	DOREPLIFETIME(APressureCharacter, Pressure);
 	DOREPLIFETIME(APressureCharacter, bDead);
 	DOREPLIFETIME(APressureCharacter, ItemLevels);
@@ -603,12 +611,20 @@ void APressureCharacter::UpdateGrappleRope()
 	{
 		bRepGrappling = PressureMovement->IsGrappling();
 		RepGrappleAnchor = PressureMovement->GetGrappleAnchor();
+		RepMeatHookTarget = PressureMovement->GetMeatHookTarget();
 	}
 
 	// Simulated proxies (other players on your screen) use the replicated copy; everyone else has the real state.
 	const bool bUseReplicated = GetLocalRole() == ROLE_SimulatedProxy;
-	const bool bGrappling = bUseReplicated ? bRepGrappling : PressureMovement->IsGrappling();
-	const FVector Anchor = bUseReplicated ? FVector(RepGrappleAnchor) : PressureMovement->GetGrappleAnchor();
+	const AActor* Hooked = bUseReplicated ? RepMeatHookTarget.Get() : PressureMovement->GetMeatHookTarget();
+	// The meat hook uses the same chain, to the middle of whoever it is in (the two never run at once). So does the thrown
+	// chain hook (2026-12-20), whose own component replicates where its hook is, when neither of the others is out.
+	FVector ChainEnd = FVector::ZeroVector;
+	const bool bGrappleOut = (bUseReplicated ? bRepGrappling : PressureMovement->IsGrappling()) || Hooked;
+	const bool bChainOut = !bGrappleOut && ChainHook && ChainHook->GetChainEnd(ChainEnd);
+	const bool bGrappling = bGrappleOut || bChainOut;
+	const FVector Anchor = bChainOut ? ChainEnd : Hooked ? UPressureMovementComponent::MeatHookPoint(Hooked)
+		: bUseReplicated ? FVector(RepGrappleAnchor) : PressureMovement->GetGrappleAnchor();
 	if (!bGrappling)
 	{
 		GrappleRope->SetHiddenInGame(true);
@@ -624,6 +640,11 @@ void APressureCharacter::UpdateGrappleRope()
 		const FTransform View = FirstPersonCameraComponent->GetComponentTransform();
 		Start = View.GetLocation() + View.GetRotation().GetForwardVector() * 40.f
 			- View.GetRotation().GetRightVector() * 18.f - View.GetRotation().GetUpVector() * 22.f;
+		if (Hooked || bChainOut)
+		{
+			// Both hooks leave from the chain hook in your hand, in the middle of your view.
+			Start = View.GetLocation() + View.GetRotation().GetForwardVector() * 60.f - View.GetRotation().GetUpVector() * 16.f;
+		}
 	}
 
 	const FVector Span = Anchor - Start;
@@ -760,9 +781,16 @@ void APressureCharacter::Tick(float DeltaSeconds)
 		FOVPunch = FMath::FInterpTo(FOVPunch, 0.f, DeltaSeconds, FPressureShakeRules::PunchSettle);
 		const float BaseFOV = Settings ? Settings->FieldOfView : 90.f;
 		// The heavy-shot punch adds on top and scales with the screen shake setting (and Reduce motion).
-		FirstPersonCameraComponent->SetFieldOfView(
-			FPressureSpeedFOVRules::ApplyScale(BaseFOV, CurrentFOVScale)
-			+ FOVPunch * (Settings ? Settings->GetShakeScale() : 1.f));
+		const float NormalFOV = FPressureSpeedFOVRules::ApplyScale(BaseFOV, CurrentFOVScale) + FOVPunch * (Settings ? Settings->GetShakeScale() : 1.f);
+		// The sniper's scope zooms in over its raise (2026-12-20); past LensAlpha the hands and gun hide behind the lens overlay.
+		const float Scope = Arsenal ? Arsenal->GetScopeAlpha() : 0.f;
+		FirstPersonCameraComponent->SetFieldOfView(FPressureSniperRules::FOV(NormalFOV, Scope));
+		const bool bLens = Scope >= FPressureSniperRules::LensAlpha;
+		if (bLens != bScopeHidHands && FirstPersonMesh)
+		{
+			bScopeHidHands = bLens;
+			FirstPersonMesh->SetVisibility(!bLens, true);
+		}
 	}
 }
 

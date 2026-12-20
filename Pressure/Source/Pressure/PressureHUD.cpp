@@ -186,8 +186,12 @@ void APressureHUD::DrawHUD()
 		DrawWaypoints();
 	}
 	DrawNameplates();
+	DrawDiceFaces();
 
-	DrawCrosshair(Center, Settings);
+	if (!DrawScope(Center)) // through the sniper's scope its reticle replaces the crosshair
+	{
+		DrawCrosshair(Center, Settings);
+	}
 	DrawMovementInfo(Center);
 	DrawComboMeter(Center, false);
 	DrawReadouts(Settings);

@@ -13,7 +13,9 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("ASSAULT RIFLE"),   TEXT("RIFL"), M::Hitscan,     1, 1.2f, 0.11f, 10000.f, false, false, 0, 0.f,   0.f,   0.f,     0.f, 0.33f, 0.35f },
 		{ TEXT("HAND CANNON"),     TEXT("HAND"), M::Hitscan,     1,  0.f,   2.f, 10000.f, true,  false, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("SHOTGUN"),         TEXT("SHOT"), M::Hitscan,    10,  6.f,  0.9f,  3000.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
-		{ TEXT("SUPER SHOTGUN"),   TEXT("SUPR"), M::Hitscan,    20, 10.f,   2.f,  3000.f, false, false, 0, 0.f,   0.f,   0.f,     0.f },
+		// Doom Eternal's (2026-12-20): both barrels at once in a flat oval (FPressureSuperShotgunRules), then a break-open reload, about 1.05 s a shot.
+		// Pellets and spread here describe that pattern; the right click is the meat hook (Weapons/PressureMeatHook.h).
+		{ TEXT("SUPER SHOTGUN"),   TEXT("SUPR"), M::Hitscan,    16,  6.f, 1.05f,  3000.f, false, false, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("NAILGUN"),         TEXT("NAIL"), M::Burst,       5, 1.5f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  6000.f },
 		{ TEXT("ROCKET ARM"),      TEXT("RCKT"), M::Projectile,  1,  0.f,   2.f, 10000.f, false, false, 0, 0.f,  60.f, 350.f,  3000.f },
 		{ TEXT("RAILCANNON"),      TEXT("RAIL"), M::Hitscan,     1,  0.f,   6.f, 20000.f, true,  false, 1, 0.6f,  0.f,   0.f,     0.f },
@@ -24,7 +26,9 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("COIN"),            TEXT("COIN"), M::Coin,        1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  3000.f },
 		{ TEXT("GREATSWORD"),      TEXT("SWRD"), M::Dash,        1,  0.f,   6.f,  1100.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("SHOTO"),           TEXT("SHTO"), M::Melee,       1,  0.f, 0.45f,   250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
-		{ TEXT("GRAPPLE"),         TEXT("HOOK"), M::None,        0,  0.f,   0.f,     0.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		// A weapon in its own slot since 2026-12-20: the attack button fires it (and lets go). The firing is the movement
+		// component's grapple; Interval and Range here only repeat its GrappleCooldown and GrappleRange for the LOADOUT card.
+		{ TEXT("GRAPPLE"),         TEXT("HOOK"), M::None,        0,  0.f,   6.f,  1500.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		// Quake's lightning gun: a held beam, about 19 m long (Quake's 768 units), 20 ticks a second.
 		{ TEXT("LIGHTNING GUN"),   TEXT("BOLT"), M::Beam,        1,  0.f, 0.05f,  1900.f, false, false, 0, 0.f,   0.f,   0.f,     0.f, 0.15f },
 		// 2026-12-16. Grenades arc and bounce (GrenadeFuse); a smaller blast than the rocket's, but they go round corners.
@@ -35,6 +39,15 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("REACTOR ORB"),     TEXT("ORB"),  M::Projectile,  1,  0.f,   6.f, 10000.f, false, false, 1, 0.4f, 80.f, 450.f,   900.f },
 		// Short form numbers; the long form's reach and pace come from CleaverReach / CleaverInterval.
 		{ TEXT("TRICK CLEAVER"),   TEXT("TRIK"), M::Melee,       1,  0.f,  0.4f,   250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		// 2026-12-20. A wide, short blast: each victim's damage is scaled by distance (FPressureSawedOffRules::DamageScale,
+		// 2.5x a normal hit within 2.5 m, 0.2x past 9 m), and every shot shoves you back along your aim.
+		{ TEXT("SAWED-OFF"),       TEXT("SAWD"), M::Hitscan,    12,  9.f, 0.85f,  1200.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		// 2026-12-20. Thrown, not fired: APressureBoneDie (Range is only the card's rough reach). Odd face: you swap places with it.
+		{ TEXT("BONE DIE"),        TEXT("DICE"), M::Projectile,  1,  0.f,  3.0f,  2500.f, false, true,  0, 0.f,   0.f,   0.f,  1400.f },
+		// 2026-12-20. Spread and damage come from the scope (FPressureSniperRules): straight and 2.5x raised, a 4 degree cone from the hip.
+		{ TEXT("SNIPER RIFLE"),    TEXT("SNPR"), M::Hitscan,     1,  0.f,  1.3f, 20000.f, true,  true,  0, 0.f,   0.f,   0.f,     0.f },
+		// 2026-12-20. Thrown by UPressureChainHookComponent, not the fire modes; Interval and Range mirror its recharge and reach for the card.
+		{ TEXT("CHAIN HOOK"),      TEXT("HOOK"), M::None,        0,  0.f,  6.f,   2000.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 	};
 	static_assert(UE_ARRAY_COUNT(Specs) == static_cast<int32>(EPressureWeapon::Count), "one spec per weapon");
 	return Specs[FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];

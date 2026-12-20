@@ -221,7 +221,7 @@ void APressurePlayerController::RebuildKeyBindings()
 	Context->MapKey(JumpAction, Settings->GetKey(S::ActionJump));
 	Context->MapKey(SlideAction, Settings->GetKey(S::ActionSlide));
 	Context->MapKey(DashAction, Settings->GetKey(S::ActionDash));
-	Context->MapKey(GrappleAction, Settings->GetKey(S::ActionGrapple));
+	// No key for the grapple since 2026-12-20: it is a weapon in a slot, fired with the attack button.
 	Context->MapKey(AttackAction, Settings->GetKey(S::ActionAttack));
 	Context->MapKey(MeleeAction, Settings->GetKey(S::ActionMelee));
 	Context->MapKey(AltFireAction, Settings->GetKey(S::ActionAltFire));

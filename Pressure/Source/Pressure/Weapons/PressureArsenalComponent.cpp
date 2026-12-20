@@ -36,6 +36,11 @@
 #include "Weapons/PressureArsenalSockets.h"
 #include "Weapons/PressureBlood.h"
 #include "Weapons/PressureHarpoonComponent.h"
+#include "Weapons/PressureMeatHook.h"
+#include "Weapons/PressureSawedOff.h"
+#include "Weapons/PressureBoneDieActor.h"
+#include "Weapons/PressureSniper.h"
+#include "Weapons/PressureChainHookComponent.h"
 #include "Weapons/PressureProjectile.h"
 
 namespace
@@ -60,7 +65,7 @@ namespace
 	// Placeholder block per weapon (cm: length, width, height), so you can tell them apart until the art exists.
 	const FVector BlockSizes[] = { {44, 4, 14}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
 		{20, 2, 5}, {16, 10, 10}, {32, 12, 12}, {28, 4, 22}, {8, 8, 2}, {70, 3, 10}, {40, 2, 4}, {10, 10, 10}, {30, 12, 14},
-		{36, 14, 16}, {56, 8, 12}, {50, 18, 18}, {40, 4, 18} };
+		{36, 14, 16}, {56, 8, 12}, {50, 18, 18}, {40, 4, 18}, {26, 12, 9}, {7, 7, 7}, {110, 6, 14}, {20, 8, 20} };
 	static_assert(UE_ARRAY_COUNT(BlockSizes) == static_cast<int32>(EPressureWeapon::Count), "one block per attack");
 
 	FString AssetPath(EPressureWeapon W, const TCHAR* Prefix, const TCHAR* Suffix)
@@ -292,8 +297,10 @@ void UPressureArsenalComponent::ShowWeapon()
 	}
 	// The held placeholder: the rough Blender model if it is imported, otherwise a scaled cube.
 	const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(Switch.Weapon));
+	// The sawed-off has no model yet (2026-12-20): it shows the super shotgun's, the nearest double barrel.
+	const FString ModelName = Switch.Weapon == EPressureWeapon::SawedOff ? FString(TEXT("SuperShotgun")) : Name;
 	const FString RoughPath = Switch.Weapon == EPressureWeapon::Grapple ? FString(TEXT("/Game/Pressure/Weapons/Grapple/SM_Grapple_L1"))
-		: FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/SM_%s_Rough"), *Name, *Name);
+		: FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/SM_%s_Rough"), *ModelName, *ModelName);
 	UStaticMesh* Rough = FPackageName::DoesPackageExist(RoughPath) ? LoadObject<UStaticMesh>(nullptr, *RoughPath) : nullptr;
 	UStaticMesh* Shape = Rough ? Rough : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	BlockScale = Rough ? (Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(0.605f) : FVector::OneVector) : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
@@ -395,7 +402,10 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 		static const FFireSound Sounds[] = { {TEXT("S_Shot"), 1.15f}, {TEXT("S_Shot"), 0.75f}, {TEXT("S_Blast"), 1.f}, {TEXT("S_Blast"), 0.75f}, {TEXT("S_Shot"), 1.5f}, {TEXT("S_Blast"), 0.6f},
 			{TEXT("S_Rail"), 1.f}, {TEXT("S_Throw"), 1.2f}, {TEXT("S_Whip"), 1.f}, {TEXT("S_Flame"), 1.f}, {TEXT("S_Throw"), 0.7f}, {TEXT("S_Throw"), 1.6f}, {TEXT("S_Heavy"), 1.f},
 			{nullptr, 1.f}, {nullptr, 1.f}, {nullptr, 1.f}, // Shoto (ParrySwipe), Grapple, LightningGun (Beam below)
-			{TEXT("S_Blast"), 1.35f}, {TEXT("S_Rail"), 1.6f}, {TEXT("S_Rail"), 0.55f}, {TEXT("S_Whip"), 0.7f} }; // grenade thump, stake crack, orb roar, cleaver
+			{TEXT("S_Blast"), 1.35f}, {TEXT("S_Rail"), 1.6f}, {TEXT("S_Rail"), 0.55f}, {TEXT("S_Whip"), 0.7f}, // grenade thump, stake crack, orb roar, cleaver
+			{TEXT("S_Blast"), 0.9f}, // sawed-off: a deep, flat blast
+			{TEXT("S_Throw"), 1.4f}, {TEXT("S_Shot"), 0.55f}, // bone die: a light toss; sniper: a deep crack
+			{nullptr, 1.f} }; // chain hook: its component plays the throw
 		static_assert(UE_ARRAY_COUNT(Sounds) == static_cast<int32>(EPressureWeapon::Count), "one fire sound per weapon (null = none)");
 		// The lightning gun ticks 20 times a second: a high, quiet crackle at most every BeamSoundGap, not a sound per tick.
 		static const FFireSound Beam = { TEXT("S_Flame"), 2.2f };
@@ -724,6 +734,29 @@ void UPressureArsenalComponent::FirePressed()
 		ServerCoinChoose(false, Character()->GetControlRotation().Vector());
 		return;
 	}
+	// The grapple (a weapon since 2026-12-20): the click fires the hook, or lets go if it is in. The movement component
+	// does the rest, as the Q key used to. It never goes through Shoot, so the trigger is not held for it.
+	if (Switch.Weapon == EPressureWeapon::Grapple)
+	{
+		APressureCharacter* Owner = Character();
+		if (Owner && !Owner->IsDead() && GetWorld() && Switch.CanFire(GetWorld()->GetTimeSeconds()))
+		{
+			CancelInspect();
+			Owner->GrapplePressed();
+		}
+		return;
+	}
+	// The chain hook (2026-12-20): the click throws it (UPressureChainHookComponent); it never goes through Shoot either.
+	if (Switch.Weapon == EPressureWeapon::ChainHook)
+	{
+		APressureCharacter* Owner = Character();
+		if (Owner && !Owner->IsDead() && GetWorld() && Switch.CanFire(GetWorld()->GetTimeSeconds()))
+		{
+			CancelInspect();
+			Owner->GetChainHook()->Throw();
+		}
+		return;
+	}
 	bTriggerHeld = true;
 	const APressureCharacter* Owner = Character();
 	APlayerController* PC = Cast<APlayerController>(Owner->GetController());
@@ -857,6 +890,10 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		return;
 	}
 	UpdateBeam(DeltaTime);
+	if (bScopeUp && (Switch.Weapon != EPressureWeapon::SniperRifle || Owner->IsDead()))
+	{
+		SetScope(false); // switched away or died: the scope comes down
+	}
 	// The camera normally picks up control rotation after skeletal animation. Use this frame's aim for the view attachments too.
 	UCameraComponent* ViewCamera = Owner->GetFirstPersonCameraComponent();
 	if (Owner->SeesFirstPerson() && ViewCamera->bUsePawnControlRotation)
@@ -1401,6 +1438,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		return;
 	}
+	if (Switch.Weapon == EPressureWeapon::Grapple || Switch.Weapon == EPressureWeapon::ChainHook)
+	{
+		bTriggerHeld = false; // the grapple and chain hook fire from FirePressed only
+		return;
+	}
 	if (!bTriggerHeld || !Switch.CanFire(Now))
 	{
 		return; // a click during the switch still fires when it's done
@@ -1493,6 +1535,19 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 	MulticastFired(W);
 	const FVector Origin = Owner->GetPawnViewLocation();
 	const FVector Aim = FVector(Dir).GetSafeNormal();
+	if (W == EPressureWeapon::BoneDie)
+	{
+		// Thrown, not shot: the die rolls, lands and judges the swap itself (PressureBoneDieActor).
+		FActorSpawnParameters Params;
+		Params.Owner = Owner;
+		Params.Instigator = Owner;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (APressureBoneDie* Die = GetWorld()->SpawnActor<APressureBoneDie>(Origin + Aim * 40.f, FRotator::ZeroRotator, Params))
+		{
+			Die->Throw(Owner, Aim, Seed);
+		}
+		return;
+	}
 	switch (Spec.Mode)
 	{
 	case EPressureFireMode::Hitscan:
@@ -1565,6 +1620,14 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 		It->TryTrickShot(Owner, Origin, Dir, Spec.Range);
 	}
 	Owner->GetHarpoon()->TryTrickShot(Origin, Dir, Spec.Range);
+	// Your own bone die, shot in the air, rerolls once.
+	for (TActorIterator<APressureBoneDie> It(GetWorld()); It; ++It)
+	{
+		It->TryReroll(Owner, Origin, Dir, Spec.Range);
+	}
+	// The sniper: straight from a raised scope, a wandering cone from the hip (judged here, by the server's view of the scope).
+	const float SniperHeld = GetWorld()->GetTimeSeconds() - ServerScopeUpAt;
+	const float SpreadDeg = W == EPressureWeapon::SniperRifle ? FPressureSniperRules::ServerSpreadDeg(bServerScopeUp, SniperHeld) : Spec.SpreadDeg;
 
 	// Pellets are added up per victim, so one trigger pull is one hit.
 	struct FTally { AActor* Victim; int32 Pellets; FHitResult Hit; FVector Dir; };
@@ -1573,7 +1636,10 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	TArray<FVector_NetQuantizeNormal> HoleNormals;
 	for (int32 Pellet = 0; Pellet < Spec.Pellets; ++Pellet)
 	{
-		const FVector Aim = Spec.SpreadDeg > 0.f ? Random.VRandCone(Dir, FMath::DegreesToRadians(Spec.SpreadDeg)) : Dir;
+		// The super shotgun's two barrels throw a fixed flat oval with a little jitter; other spread weapons scatter in a cone.
+		const FVector Aim = W == EPressureWeapon::SuperShotgun
+			? Random.VRandCone(FPressureSuperShotgunRules::PelletDir(Dir, Pellet), FMath::DegreesToRadians(FPressureSuperShotgunRules::JitterDeg))
+			: SpreadDeg > 0.f ? Random.VRandCone(Dir, FMath::DegreesToRadians(SpreadDeg)) : Dir;
 		FVector End = Origin + Aim * Spec.Range;
 		FHitResult Wall;
 		if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, Params))
@@ -1624,7 +1690,21 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 		Strike.Landed = FMath::Max(1, Tallies[i].Pellets);
 		Strike.Volley = FPressureRules::Volley(Tallies[i].Pellets, Spec.Pellets, Rank);
 		Strike.DamageScale = Spec.DamageScale;
+		if (W == EPressureWeapon::SniperRifle)
+		{
+			Strike.DamageScale *= FPressureSniperRules::DamageScale(bServerScopeUp, SniperHeld);
+		}
+		if (W == EPressureWeapon::SawedOff)
+		{
+			// Brutal at point blank, little past a few metres (FPressureSawedOffRules::DamageScale).
+			Strike.DamageScale *= FPressureSawedOffRules::DamageScale(FVector::Dist(Origin, Tallies[i].Hit.ImpactPoint));
+		}
 		Owner->GetCombo()->ServerStrike(Strike);
+	}
+	if (W == EPressureWeapon::SawedOff)
+	{
+		// The kick shoves you back along your aim; aim at the floor to jump with it.
+		Owner->ServerLaunch(FPressureSawedOffRules::Recoil(Owner->GetVelocity(), Dir));
 	}
 }
 
@@ -1714,10 +1794,37 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 
 // ---------------------------------------------------------------- the trick cleaver's alt fire
 
+void UPressureArsenalComponent::FireReleased()
+{
+	bTriggerHeld = false;
+	if (Switch.Weapon == EPressureWeapon::Grapple)
+	{
+		if (APressureCharacter* Owner = Character())
+		{
+			Owner->GrappleReleased(); // hold mode: letting go of the button lets go of the rope
+		}
+	}
+}
+
 void UPressureArsenalComponent::AltFirePressed()
 {
 	APressureCharacter* Owner = Character();
 	UWorld* World = GetWorld();
+	// The sniper rifle raises its scope while the button is held (PressureArsenalSniper.cpp).
+	if (Owner && World && !Owner->IsDead() && Switch.Weapon == EPressureWeapon::SniperRifle)
+	{
+		SetScope(true);
+		return;
+	}
+	// The chain hook's alt fire is the meat hook (PressureArsenalMeatHook.cpp); it was the super shotgun's until 2026-12-20.
+	if (Owner && World && !Owner->IsDead() && Switch.Weapon == EPressureWeapon::ChainHook)
+	{
+		if (Switch.CanFire(World->GetTimeSeconds()))
+		{
+			FireMeatHook();
+		}
+		return;
+	}
 	// The shotgun ejects a core (2026-12-17).
 	if (Owner && World && !Owner->IsDead() && Switch.Weapon == EPressureWeapon::Shotgun && Switch.CanFire(World->GetTimeSeconds()))
 	{
