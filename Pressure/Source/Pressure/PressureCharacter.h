@@ -84,6 +84,10 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void ServerPressureDamage(float Amount);
 
+	/** Console test command: "PressureRank 6" jumps your combo to a rank (1 C to 6 SSS), "PressureRank 0" ends it. Host only. */
+	UFUNCTION(Exec)
+	void PressureRank(int32 Rank = 4);
+
 	/** Jump Input Action */
 	UPROPERTY(EditAnywhere, Category ="Input")
 	UInputAction* JumpAction;

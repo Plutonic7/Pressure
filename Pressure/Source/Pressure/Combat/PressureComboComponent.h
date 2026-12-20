@@ -82,6 +82,8 @@ public:
 
 	// ---- server
 	int32 GetRank() const { return State.Rank; }
+	/** Server, testing only: jump straight to a rank with a running combo. 0 ends it. */
+	void DebugSetRank(int32 Rank);
 	void ServerStrike(const FPressureStrike& Strike);
 	/** Nails and coins: several projectiles, one hit. */
 	void ServerVolleyHit(int32 VolleyId, FPressureStrike Strike);
@@ -104,7 +106,6 @@ private:
 	/** Server: a movement burst (double jump, dash, mantle, wall bounce, slide-hop) fills D to C and shows its word. */
 	void OnMoveEvent(EPressureMoveKind Kind);
 	void Finisher(const FPressureStrike& Strike);
-	void WeakFinisher(int32 Rank);
 	void Vent(float Percent);
 	void RestoreCooldowns();
 	void Damage(AActor* Victim, float Amount, const FVector& Point, const FVector& Dir);
@@ -116,10 +117,10 @@ private:
 	UFUNCTION(Client, Reliable)
 	void ClientFeed(EPressureWeapon Attack, int32 Count, bool bTrick, const FString& Label);
 	UFUNCTION(Client, Reliable)
-	void ClientFinisher(const FString& Word, bool bShatter, int32 Theme, int32 Shape, int32 Effect, int32 Special);
-	/** Owner: the combo ran out before reaching the full S word. */
+	void ClientFinisher(const FString& Word, int32 Theme, int32 Shape, int32 Effect, int32 Special);
+	/** Owner: the timer ran out and the combo lost a rank. */
 	UFUNCTION(Client, Unreliable)
-	void ClientComboFailed();
+	void ClientRankDropped();
 	UFUNCTION(Client, Reliable)
 	void ClientWarn(float Seconds, const FString& Word);
 	UFUNCTION(Client, Reliable)

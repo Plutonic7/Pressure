@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "Combat/PressureRules.h"
+#include "PressureHUDCombo.h"
 #include "PressureHUDGauge.h"
 #include "PressureHUD.generated.h"
 
@@ -22,7 +23,7 @@ class UTextureRenderTarget2D;
 /**
  *  ULTRAKILL-style layout at 1080p, scaled with screen height (1280x720 to 4K):
  *
- *   top right      combo meter, tilted: rank title, bar, timer line, feed of hits
+ *   top right      combo meter: a steel letter in broken glass, its heat the charge and time left; title, feed of hits
  *   top centre     the enemy in front of you: name and pressure
  *   bottom left    seven weapon slots, pressure valve, dash charges, grapple, Shoto
  *   centre         crosshair with hit marker, lit weapons to its right, parry prompt lower left
@@ -51,8 +52,8 @@ public:
 	void AddFeed(const FString& Label, int32 Count, bool bTrick);
 	/** The one MOMENTUM feed line: updates its number in place; bEnded locks it as the final score. */
 	void SetMomentum(int32 Past, bool bEnded);
-	/** The finisher word crashes into the title spot. bShatter: the weak one, breaking up the unfinished letters. */
-	void ShowFinisher(const FString& Word, bool bShatter, const FPressureRules::FFinisherSound& Sound);
+	/** The finisher's name lands under the combo letter, in gold. */
+	void ShowFinisher(const FString& Word, const FPressureRules::FFinisherSound& Sound);
 	/** Someone's ultimate is winding up on you. */
 	void ShowWarning(const FString& Word, float Seconds);
 	/** A short line under the crosshair, e.g. why a key did nothing. */
@@ -91,10 +92,6 @@ protected:
 	void DrawReadouts(const UPressureGameUserSettings& Settings);
 	/** The combo meter. bAlwaysShow: draw it even with no combo yet (at the training dummy). */
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
-	/** The detail on and around the combo bar: gloss, glint, wisps, embers, vines, wings and frame. */
-	void DrawMeterOrnament(float X, float BarY, float W, float H, float FillW, float Live, const FLinearColor& Color, int32 Rank, bool bCalm);
-	/** Red brushstrokes behind the rank title: more of them as the rank climbs, drying out as the combo timer runs down. */
-	void DrawBrushStrokes(float TitleX, float TitleY, float W, int32 Rank, bool bCalm);
 	/** Lit weapons, parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
@@ -133,8 +130,6 @@ private:
 	void DrawDashHoming(const APressureCharacter& Me);
 	void DrawEnemyBar(const APressureCharacter& Me);
 	void DrawPickChoice(const FVector2D& Center);
-	/** The first Count letters of Word centred on a point; Scatter > 0 throws them apart. */
-	void Letters(const FString& Word, float CentreX, float CentreY, float Size, const FLinearColor& Color, int32 Count, float Scatter);
 	void UpdateCombat(float DeltaTime);
 
 	// ---- data
@@ -171,9 +166,25 @@ private:
 	void DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Shoto);
 	void GaugeSprite(float X, float Y, float W, float H, float U, float V, float UW, float VH, float Degrees, FLinearColor Ink = FLinearColor::White);
 	void GaugeLabel(const FString& Label, float X, float Y, float Size, float Width, float Degrees, FLinearColor Ink = FLinearColor::White);
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudBarStroke; // one rough brush stroke, the combo charge bar
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudWordB;     // the painted BURSTING, cut from the mockup
-	UPROPERTY(Transient) TObjectPtr<UTexture2D> HudGoldArt;   // just the gold parts of it, the only part that shines
+
+	// Combo meter art, from ArtSource/UI/combo/export.cjs. Layout and motion are in PressureHUDCombo.h.
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> ComboWords;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> ComboParts;
+	UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> ComboPanels; // the broken glass, one per rank
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ComboGlass;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ComboFace;   // the rank's letter
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> ComboBroken; // the one it replaces
+	void LoadComboArt();
+	/** Starts the breakthrough (or the fall) when the rank is not the one the meter last showed. */
+	void NoteRank(int32 Rank);
+	PressureHUDCombo::FChange ComboChange;
+	TArray<PressureHUDCombo::FChip> ComboChips;   // the old letter's pieces, cut once per change
+	TArray<PressureHUDCombo::FShard> ComboShards; // the glass hanging around the current letter
+	bool bComboShown = false;  // drawn last frame, so there is an old letter to break
+	int32 ShownPanel = -1;     // the glass ComboGlass holds
+	float ShownCharge = 0.f;   // the rank's charge as drawn: new points pour in
+	float BrokenFill = 0.f, BrokenBar = 0.f;
+
 	UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> EdgeArt; // six edge brush strokes (T_HudEdge0..5): none at D, one more per step of rank, six at S
 	float EdgeShown[6] = {};
 	float VitalsSplat = 0.f;
@@ -181,10 +192,7 @@ private:
 	/** Draws a word from the painted alphabet. Top is the top of the glyph cell, H its height. */
 	void DrawPainted(const FString& InText, float Left, float Top, float H, const FLinearColor& Color, float ShadowOffset);
 	FString ComboReward; // the gold reward line, drawn below the crosshair
-	bool bSWordShown = false;
 	int32 BrushLevel = -1; // >= 0: Text, BigText and Measure use that brush weight (the rank words); -1 = the normal font
-	float TitlePlateShown = 0.f; // 0..1: the brush behind the title grows in and out
-	float TextSlant = 0.f; // > 0: Text and BigText lean right (italic) by this much per unit of height
 	float HomingFade = 0.f;                  // the dash-homing brackets fade in and out
 	TWeakObjectPtr<AActor> HomingLast;       // who they were on, so they can fade away
 	float VitalsShakeStart = -10.f;
@@ -228,12 +236,8 @@ private:
 	bool bWasInCombo = false;
 	float FeedEndTime = 0.f;
 	int32 ShownRank = 0;
-	int32 OldRank = 0;
-	float RankUpTime = -10.f;
-	FString BuiltWord;      // the finisher word being spelled at A
 	FString FinisherText;
 	float FinisherTime = -10.f;
-	bool bFinisherShatter = false;
 	FString WarningWord;
 	float WarningEnd = 0.f;
 	TArray<TWeakObjectPtr<APressureProjectile>> CuedShots; // incoming shots already beeped for
@@ -246,7 +250,6 @@ private:
 	// Hits and pressure
 	float HitMarkerTime = -10.f;
 	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
-	float StrokeShown[8] = {}; // 0..1 per brushstroke: wipes in on rank-up, dries out when the rank or the time drops
 	bool bHitMarkerKill = false;
 	float LastPressure = -1.f;
 	float PressureTrail = -1.f;  // lags behind the gauge after a hit (the bright chunk on the bar is what was just added)

@@ -8,7 +8,7 @@ Quinn wants 240 fps. That leaves **4.2 ms** for each of the game thread, the ren
 
 **Measured, not guessed.** Every speed change starts and ends with a measurement, and stays only if the number moved. The 2026-12-19 audit expected ray tracing, virtual shadow maps and the HUD to be the problem. Switching the first two off made the game slower, the HUD cost almost nothing, and the real cost was the arena mirror.
 
-1. Run `Pressure/Scripts/measure_frame.py` (its docstring has the command line) with one case per idea. It compares the cases inside one run, twice each.
+1. Run `Pressure/Scripts/measure_frame.py` (its docstring has the command line) with one case per idea. It compares the cases inside one run, twice each, always from the same spawn point. The packaged game picks one of four at random, so run it several times.
 2. Read the result with `python Pressure/Scripts/read_csv_profile.py`.
 3. Trust a difference only when both rows of a case agree and the gap is larger than the gap between the two `base` rows. Close other programs that use the graphics card.
 4. Put the before and after numbers, the resolution and the graphics card in the commit message.
@@ -21,12 +21,12 @@ Test arena spawn point, standing still, RTX 3060 and Ryzen 5 7600X, 1920x1080. R
 
 | Packaged Development build, 2026-12-19 | Frame | Game thread | GPU | fps |
 |---|---|---|---|---|
-| Epic, 100% render resolution | 20.3 ms | 2.3 ms | 16.0 ms | 49 |
-| Epic, 67% | 19.4 ms | 2.1 ms | 14.4 ms | 52 |
-| Medium, 67% | 10.6 ms | 2.1 ms | 7.8 ms | 95 |
-| Low, 50% | 6.2 ms | 1.8 ms | 4.2 ms | 161 |
+| Epic, 100% render resolution (second pass, five runs) | 17.9 ms | 2.0 ms | 14.5 ms | 56 |
+| Epic, 67% (first pass) | 19.4 ms | 2.1 ms | 14.4 ms | 52 |
+| Medium, 67% (first pass) | 10.6 ms | 2.1 ms | 7.8 ms | 95 |
+| Low, 50% (first pass) | 6.2 ms | 1.8 ms | 4.2 ms | 161 |
 
-A browser was also using the graphics card, so a quiet machine should do a little better. The game thread already fits 240 fps; the graphics card decides the rest. No fight, second player or packaged Shipping build has been measured yet.
+A browser was also using the graphics card in the first pass, so a quiet machine should do a little better. The game thread already fits 240 fps; the graphics card decides the rest. No fight, second player or packaged Shipping build has been measured yet.
 
 ### What costs the most here
 
@@ -34,7 +34,7 @@ A browser was also using the graphics card, so a quiet machine should do a littl
 - **Render resolution**, then shadows and lights, then Lumen. A new shadow-casting light needs a reason.
 - **Per-frame code**: an actor or component ticks only while it has something to animate. Turn its tick off when it goes idle, or use a timer.
 - **Searching the world**: `TActorIterator` belongs in BeginPlay or an event. When several systems need the same actors in a frame, gather them once, as `APressureHUD::GatherFrameActors` does.
-- **Loading by path**: load in the constructor or BeginPlay and keep the pointer in a `UPROPERTY`. The first load during a fight is a visible hitch.
+- **Loading by path**: load in the constructor or BeginPlay and keep the pointer in a `UPROPERTY`. `UPressurePreloadSubsystem` keeps the sound, effect, weapon, animation and UI folders in memory; add a new folder to its list if a fight loads from it.
 - **The network**: replicate events and state that clients cannot work out. Cosmetic effects run locally from that state.
 
 ## Storage
@@ -55,7 +55,7 @@ Art lives in Git LFS, and every version of a changed file is kept for good. Savi
 - The server decides damage, pressure and hits. Clients predict only their own movement and effects.
 - Every effect respects **Reduce motion** (`UPressureGameUserSettings::bReduceMotion`).
 - HUD drawing scales through `S()`, and is checked at 16:10, 16:9 and 21:9.
-- Plugins and modules stay only while something uses them. Each one slows compiling and grows the download.
+- Plugins and modules stay only while something uses them. Each one slows compiling and grows the download: the engine's path tracer denoiser, on by default, added 133 MB to the packaged game until it was switched off.
 
 ## Done means
 

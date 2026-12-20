@@ -431,6 +431,14 @@ void APressureCharacter::PressureDamage(float Amount)
 	ServerPressureDamage(Amount);
 }
 
+void APressureCharacter::PressureRank(int32 Rank)
+{
+	if (HasAuthority() && Combo)
+	{
+		Combo->DebugSetRank(Rank);
+	}
+}
+
 void APressureCharacter::ServerPressureDamage_Implementation(float Amount)
 {
 	// Host only: a joined player must not be able to vent themselves from the console.

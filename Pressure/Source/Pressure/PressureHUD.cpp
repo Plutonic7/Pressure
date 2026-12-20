@@ -54,6 +54,7 @@ void APressureHUD::BeginPlay()
 	GaugePanel = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugePanel.T_GaugePanel"));
 	GaugePanes = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugePanes.T_GaugePanes"));
 	GaugeTitle = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeTitle.T_GaugeTitle"));
+	LoadComboArt();
 	if (UMaterial* Ink = LoadObject<UMaterial>(nullptr, TEXT("/Game/Pressure/UI/Gauge/M_GaugeGlass.M_GaugeGlass")))
 	{
 		GaugeGlass = UMaterialInstanceDynamic::Create(Ink, this);

@@ -5,7 +5,9 @@ UnrealEditor.exe Pressure.uproject -game -RenderOffscreen -ResX=1920 -ResY=1080 
   "-Cases=base|no_gi:r.Lumen.DiffuseIndirect.Allow 0|high:scalability 2" [-Percent=100]
 
 Each case is "name:console command;console command". Every case is captured twice, the second time in
-reverse order, so warm-up and other programs show up as a difference between its two rows. Console
+reverse order, so warm-up and other programs show up as a difference between its two rows. After BOOT
+and before the first case, the pawn is teleported to the first PlayerStart sorted by (y, x) and the
+control rotation is set to match it so runs are comparable despite random spawn selection. Console
 variables go back to the value they had; "scalability N" goes back to 3 (Epic). The level is not saved.
 Then: python Pressure/Scripts/read_csv_profile.py
 """
@@ -57,6 +59,19 @@ def tick(dt):
     if phase == "boot" and t >= BOOT:
         for command in setup:
             run(command)
+        # The arena picks a random PlayerStart per run; pin to the first by (y, x) so rows compare fairly.
+        starts = unreal.GameplayStatics.get_all_actors_of_class(world, unreal.PlayerStart)
+        starts = sorted(starts, key=lambda s: (s.get_actor_location().y, s.get_actor_location().x))
+        if starts:
+            start = starts[0]
+            loc = start.get_actor_location()
+            rot = start.get_actor_rotation()
+            pc.get_controlled_pawn().set_actor_location(loc, False, True)  # sweep=False, teleport=True
+            pc.set_control_rotation(rot)
+            unreal.log("MEASURE start: {} at ({:.1f}, {:.1f}, {:.1f}) rot ({:.1f}, {:.1f}, {:.1f})".format(
+                start.get_name(), loc.x, loc.y, loc.z, rot.pitch, rot.yaw, rot.roll))
+        else:
+            unreal.log_warning("MEASURE: no PlayerStart found")
         state.update(phase="next")
     elif phase == "next":
         state["i"] += 1

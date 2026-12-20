@@ -2,7 +2,6 @@
 Art for the vector-drawn vitals panel (the boxes, bars and text are drawn by the HUD code, so they stay sharp):
   T_HudPlate.png      the brush backdrop only (dark brush mass + bright red slashes), plate coords x -30..706, y 0..305 at 2 texels per unit
   T_HudIcons.png      dash / grapple / shoto icons cut from Mock_B, 3 cells of 128 x 128
-  T_HudBarStroke.png  one rough horizontal brush stroke (white), for the combo charge bar
 Fixed seeds: reproducible.
   uv run --system-certs --with pillow --with numpy --with scipy python build_vitals_art.py
 """
@@ -69,17 +68,4 @@ for (px0, py0, px1, py1) in ((58, 196, 114, 250), (254, 186, 304, 240), (443, 18
     icons.append(np.dstack([c, al * 255]))
 Image.fromarray(np.concatenate(icons, axis=1).astype(np.uint8), "RGBA").save(os.path.join(OUT, "T_HudIcons.png"))
 
-# the combo bar's brush stroke: 1024 x 96, full width, rough top/bottom, dry streaks, a ragged right end
-BW, BH = 1024, 96
-by, bx = np.mgrid[0:BH, 0:BW].astype(np.float32)
-n1 = ndimage.gaussian_filter(rng.standard_normal((BH, BW)), (0.6, 6)) * 9
-n2 = ndimage.gaussian_filter(rng.standard_normal(BW), 3) * 7
-top = 18 + n2[None, :] + np.where(bx < 60, (60 - bx) * 0.35, 0)
-bot = 78 - ndimage.gaussian_filter(rng.standard_normal(BW), 4)[None, :] * 8 - np.where(bx < 60, (60 - bx) * 0.35, 0)
-m = (by > top + n1 * 0.3) & (by < bot + n1 * 0.3)
-dry = ndimage.gaussian_filter(rng.standard_normal((BH, BW)), (0.7, 30)) < -0.9
-m &= ~(dry & ((by - top < 14) | (bot - by < 14)))
-m &= bx < BW - 6 - np.abs(ndimage.gaussian_filter(rng.standard_normal(BH), 2) * 14)[:, None]
-al = ndimage.gaussian_filter(m.astype(np.float32), 0.6)
-Image.fromarray(np.dstack([np.full((BH, BW, 3), 255, np.uint8), (al * 255).astype(np.uint8)]), "RGBA").save(os.path.join(OUT, "T_HudBarStroke.png"))
 print("ok")

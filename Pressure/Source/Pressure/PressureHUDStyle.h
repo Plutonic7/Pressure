@@ -34,19 +34,4 @@ namespace PressureHUDStyle
 	inline const FLinearColor HudEast(1.f, 0.24f, 0.2f, 1.f);
 
 	inline FLinearColor HudWithAlpha(FLinearColor C, float A) { C.A = A; return C; }
-
-	/** Style meter accent per rank (2026-12-12 brushstroke redesign): ash, crimson, violet, magenta, gold-yellow. Gold is kept for rewards. */
-	inline FLinearColor HudRankColor(int32 Rank)
-	{
-		static const FLinearColor Colors[] = {
-			FLinearColor(0.7f, 0.68f, 0.66f),   // D ash
-			FLinearColor(0.95f, 0.1f, 0.08f),   // C crimson
-			FLinearColor(0.72f, 0.35f, 1.f),    // B violet
-			FLinearColor(1.f, 0.15f, 0.75f),    // A magenta
-			FLinearColor(1.f, 0.78f, 0.1f),     // S gold-yellow (the user's mockup)
-			FLinearColor(0.95f, 0.06f, 0.05f), // SS
-			FLinearColor(0.8f, 0.0f, 0.08f),   // SSS
-			FLinearColor(1.f, 0.95f, 0.9f) };  // OVERPRESSURE
-		return Colors[FMath::Clamp(Rank, 0, static_cast<int32>(UE_ARRAY_COUNT(Colors)) - 1)];
-	}
 }

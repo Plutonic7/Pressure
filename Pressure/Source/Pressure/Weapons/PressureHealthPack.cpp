@@ -63,7 +63,16 @@ void APressureHealthPack::OnRep_Taken()
 	Bar->SetHiddenInGame(bTaken);
 	Cross->SetHiddenInGame(bTaken);
 	Label->SetTextRenderColor(bTaken ? FColor(150, 150, 150) : FColor(255, 255, 255));
-	if (!bTaken) { Label->SetText(FText::FromString(FString::Printf(TEXT("VENT %.0f%%"), VentAmount))); }
+	if (bTaken)
+	{
+		ShownSecond = FMath::Max(0, FMath::CeilToInt(Remaining));
+		Label->SetText(FText::FromString(FString::Printf(TEXT("0:%02d"), ShownSecond)));
+	}
+	else
+	{
+		ShownSecond = INDEX_NONE;
+		Label->SetText(FText::FromString(FString::Printf(TEXT("VENT %.0f%%"), VentAmount)));
+	}
 }
 
 void APressureHealthPack::Tick(float DeltaSeconds)
@@ -79,7 +88,8 @@ void APressureHealthPack::Tick(float DeltaSeconds)
 	if (!bTaken)
 	{
 		AddActorWorldRotation(FRotator(0.f, 90.f * DeltaSeconds, 0.f));
-		if (HasAuthority())
+		// Check the engine's overlap list first so empty vents skip allocating Near and gathering overlapping actors.
+		if (HasAuthority() && Trigger->GetOverlapInfos().Num() > 0)
 		{
 			TArray<AActor*> Near;
 			Trigger->GetOverlappingActors(Near, APressureCharacter::StaticClass());
@@ -98,10 +108,16 @@ void APressureHealthPack::Tick(float DeltaSeconds)
 		return;
 	}
 	Remaining -= DeltaSeconds;
-	Label->SetText(FText::FromString(FString::Printf(TEXT("0:%02d"), FMath::Max(0, FMath::CeilToInt(Remaining)))));
 	if (HasAuthority() && Remaining <= 0.f)
 	{
 		bTaken = false;
 		OnRep_Taken();
+		return;
+	}
+	const int32 Seconds = FMath::Max(0, FMath::CeilToInt(Remaining));
+	if (Seconds != ShownSecond)
+	{
+		ShownSecond = Seconds;
+		Label->SetText(FText::FromString(FString::Printf(TEXT("0:%02d"), Seconds)));
 	}
 }

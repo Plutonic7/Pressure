@@ -52,6 +52,10 @@ void APressureWeaponPickup::BeginPlay()
 void APressureWeaponPickup::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (IsHidden())
+	{
+		return;
+	}
 	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
 		FVector Eye;

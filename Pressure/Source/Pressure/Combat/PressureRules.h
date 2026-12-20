@@ -16,7 +16,12 @@ enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, DoubleJump, Dash
 
 struct FPressureRules
 {
-	static constexpr float ARankDecay = 1.05f; // A drains 5% faster (Quinn 2026-12-12)
+	/** Ranks: 0 D, 1 C, 2 B, 3 A, then S, SS and SSS (2026-12-19). S no longer ends the combo: you hold it and climb on. */
+	static constexpr int32 RankS = 4;
+	static constexpr int32 RankSS = 5;
+	static constexpr int32 RankSSS = 6;
+	static constexpr int32 MaxRank = RankSSS;
+	static constexpr float ARankDecay = 1.05f; // A and up drain 5% faster (A: Quinn 2026-12-12)
 	static constexpr float ComboTime = 4.5f; // 3.3 -> 4.5 (Quinn 2026-12-11): decays slower
 	/** Points for a hit with a lit (suggested) weapon, after the opening hit. Shoto and grapple never get it. */
 	static constexpr float LitBonus = 1.5f;
@@ -64,8 +69,6 @@ struct FPressureRules
 	// Slayer: nothing from melee hits. An S combo built mostly from melee (more than half its hits) vents this much.
 	static constexpr float MeleeSVent = 29.f;
 	static bool MostlyMelee(int32 MeleeHits, int32 AllHits) { return AllHits > 0 && MeleeHits * 2 > AllHits; }
-	static constexpr float WeakFinisherB = 25.f;
-	static constexpr float WeakFinisherA = 60.f;
 	static constexpr float UltimateWindUp = 0.8f;
 	static constexpr float UltimateSplash = 150.f;
 	static constexpr float UltimateSplashRadius = 500.f;
@@ -86,8 +89,8 @@ struct FPressureRules
 
 	static float Damage(int32 Rank)
 	{
-		static const float ByRank[] = { 1.f, 2.f, 8.f, 30.f, 30.f };
-		return ByRank[FMath::Clamp(Rank, 0, 4)];
+		static const float ByRank[] = { 1.f, 2.f, 8.f, 30.f, 30.f, 30.f, 30.f }; // SS and SSS hit like S until the rank damage bonus replaces this table
+		return ByRank[FMath::Clamp(Rank, 0, MaxRank)];
 	}
 
 	/** How much of a hit lands on someone at this pressure. Below A you can't fill anyone's gauge to the top, unless a kill trick at C or B. */
@@ -100,17 +103,25 @@ struct FPressureRules
 	{
 		// C, B and A +20% (Quinn 2026-12-11): slightly harder to charge. D stays: D to C is movement.
 		// Every rank another +15% (Quinn 2026-12-12): 45 / 60 / 72 / 90 x 1.15.
-		static const float Bars[] = { 51.75f, 69.f, 82.8f, 144.9f };
-		return Bars[FMath::Clamp(Rank, 0, 3)];
+		// S and SS: about a fifth more each (2026-12-19, a proposal to tune). Nothing to charge at SSS.
+		static const float Bars[] = { 51.75f, 69.f, 82.8f, 144.9f, 175.f, 210.f };
+		return Bars[FMath::Clamp(Rank, 0, MaxRank - 1)];
 	}
 
-	/** The rank the landed-hit guarantee promises after this many hits. */
+	/** The rank the landed-hit guarantee promises after this many hits. It stops at S: SS and SSS are earned by points alone. */
 	static int32 MarkRank(int32 OpeningTier, int32 Hits)
 	{
 		// Each threshold +2 hits (Quinn 2026-12-11), so the bigger bars still matter.
 		const int32 S = OpeningTier >= 6 ? 15 : OpeningTier == 2 ? 16 : 17;
 		const int32 A = OpeningTier >= 6 ? 10 : 11;
 		return Hits >= S ? 4 : Hits >= A ? 3 : Hits >= 6 ? 2 : 0;
+	}
+	/** The fewest hits that promise this rank (0 for D and C, which nothing promises). */
+	static int32 MarkHitsFor(int32 OpeningTier, int32 Rank)
+	{
+		int32 Hits = 0;
+		while (Rank >= 2 && MarkRank(OpeningTier, Hits) < FMath::Min(Rank, RankS)) { ++Hits; }
+		return Hits;
 	}
 
 	/** Whether a target is in sight. bTraceHit: the eye-to-target trace hit something (the target itself is ignored).
@@ -299,7 +310,7 @@ struct FPressureHitInfo
 /** One player's combo. The server owns it. */
 struct FPressureComboState
 {
-	int32 Rank = 0;           // 0 D, 1 C, 2 B, 3 A, 4 S
+	int32 Rank = 0;           // 0 D, 1 C, 2 B, 3 A, 4 S, 5 SS, 6 SSS
 	float Bar = 0.f;          // points into the current rank
 	bool bTree = false;       // from the opening hit
 	int32 Hits = 0;
@@ -316,12 +327,13 @@ struct FPressureComboState
 	EPressureWeapon Payoff = EPressureWeapon::Count;
 	EPressureWeapon Last = EPressureWeapon::Count;
 	bool bNextHeavy = false;
+	bool bFinished = false;   // this combo has had its S finisher
 	/** Every attack used in this combo, for custom per-branch finishers later. */
 	TArray<EPressureWeapon> Used;
 
 	void Reset() { *this = FPressureComboState(); }
 
-	float BarFraction() const { return Rank >= 4 ? 1.f : FMath::Clamp(Bar / FPressureRules::BarSize(Rank), 0.f, 1.f); }
+	float BarFraction() const { return Rank >= FPressureRules::MaxRank ? 1.f : FMath::Clamp(Bar / FPressureRules::BarSize(Rank), 0.f, 1.f); }
 
 	/** Points a hit would be worth right now (before it is counted). */
 	float Score(const FPressureHitInfo& Info) const
@@ -443,11 +455,11 @@ struct FPressureComboState
 		}
 		if (Rank > 0 || bTree)
 		{
-			// Higher up, movement still feeds the bar but pays less each rank: C half, B a quarter, A almost nothing (Quinn 2026-12-13).
-			if (bTree && Rank < 4 && Kind != EPressureMoveKind::Momentum)
+			// Higher up, movement still feeds the bar but pays less each rank: C half, B a quarter, A and up almost nothing (Quinn 2026-12-13).
+			if (bTree && Rank < FPressureRules::MaxRank && Kind != EPressureMoveKind::Momentum)
 			{
 				static const float Share[] = { 1.f, 0.5f, 0.25f, 0.05f };
-				Add(FPressureRules::MovePointsPerSecond * Seconds * FPressureRules::MoveRepeat(MoveUses[I] - 1) * Share[Rank], EPressureWeapon::Count);
+				Add(FPressureRules::MovePointsPerSecond * Seconds * FPressureRules::MoveRepeat(MoveUses[I] - 1) * Share[FMath::Min(Rank, 3)], EPressureWeapon::Count);
 			}
 			return;
 		}
@@ -468,15 +480,29 @@ struct FPressureComboState
 		}
 	}
 
-	enum class EEnd : uint8 { None, TimedOut, HeadStartExpired };
-	/** Runs the timers. The caller resets after acting on an end. */
+	/** True once per combo, when you are at S or above: the S finisher is yours. */
+	bool TakeFinisher()
+	{
+		if (Rank < FPressureRules::RankS || bFinished)
+		{
+			return false;
+		}
+		bFinished = true;
+		return true;
+	}
+
+	enum class EEnd : uint8 { None, Dropped, TimedOut, HeadStartExpired };
+	/** Runs the timers. Dropped: you just lost one rank and the combo goes on. The caller resets after acting on the other ends. */
 	EEnd Tick(float DeltaTime)
 	{
 		SincePenalty += DeltaTime;
 		if (bTree)
 		{
-			TimeLeft -= DeltaTime * (Rank == 3 ? FPressureRules::ARankDecay : 1.f);
-			return TimeLeft <= 0.f ? EEnd::TimedOut : EEnd::None;
+			TimeLeft -= DeltaTime * (Rank >= 3 ? FPressureRules::ARankDecay : 1.f);
+			if (TimeLeft > 0.f) { return EEnd::None; }
+			if (Rank <= 1) { return EEnd::TimedOut; }
+			Drop();
+			return EEnd::Dropped;
 		}
 		if (HeadStartLeft > 0.f)
 		{
@@ -524,14 +550,25 @@ struct FPressureComboState
 
 private:
 	float SincePenalty = 100.f;
-	uint8 AttackUses[static_cast<int32>(EPressureWeapon::Count)] = {}; // since the last rank up
+	uint8 AttackUses[static_cast<int32>(EPressureWeapon::Count)] = {}; // since the last rank change
 	uint8 MoveUses[static_cast<int32>(EPressureMoveKind::Count)] = {};
 	uint8 TrickUses[static_cast<int32>(EPressureTrick::Count)] = {};   // never reset within a combo
 	uint32 JumpedMask = 0;
 
+	/** Out of time: one rank down, halfway along the lower bar, with a fresh timer (Plan.md section 4). */
+	void Drop()
+	{
+		--Rank;
+		Bar = 0.5f * FPressureRules::BarSize(Rank);
+		TimeLeft = FPressureRules::ComboTime;
+		MarkHits = FMath::Min(MarkHits, static_cast<float>(FPressureRules::MarkHitsFor(OpeningTier, Rank))); // or the next hit would give the rank straight back
+		FMemory::Memzero(AttackUses);
+		if (Rank < 3) { Shape = EPressureWeapon::Count; } // below A the parent is lost
+	}
+
 	void RankUp(EPressureWeapon With)
 	{
-		if (Rank >= 4)
+		if (Rank >= FPressureRules::MaxRank)
 		{
 			return;
 		}
@@ -558,7 +595,7 @@ private:
 
 	void Add(float Points, EPressureWeapon With)
 	{
-		if (Rank >= 4)
+		if (Rank >= FPressureRules::MaxRank)
 		{
 			return;
 		}
@@ -577,7 +614,7 @@ private:
 			JumpedMask |= 1u << I;
 			RankUp(With);
 		}
-		if (Rank < 4)
+		if (Rank < FPressureRules::MaxRank)
 		{
 			Add(0.5f * FPressureRules::BarSize(Rank) * FPressureRules::TrickRepeat(TrickUses[I]), With);
 		}
