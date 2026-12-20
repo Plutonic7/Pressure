@@ -101,8 +101,7 @@ protected:
 	class UInputAction* MouseLookAction;
 	
 public:
-	/** Swaps the default CMC for UPressureMovementComponent. The default argument keeps
-	 *  subclasses (Shooter/Horror variants) with plain constructors compiling. */
+	/** Swaps the default CMC for UPressureMovementComponent. */
 	APressureCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 protected:

@@ -14,9 +14,6 @@ public class Pressure : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
-			"AIModule",
-			"StateTreeModule",
-			"GameplayStateTreeModule",
 			"UMG",
 			"Slate",
 			"SlateCore",
@@ -27,13 +24,7 @@ public class Pressure : ModuleRules
 
 		PublicIncludePaths.AddRange(new string[] {
 			"Pressure",
-			"Pressure/Weapons",
-			"Pressure/Variant_Horror",
-			"Pressure/Variant_Horror/UI",
-			"Pressure/Variant_Shooter",
-			"Pressure/Variant_Shooter/AI",
-			"Pressure/Variant_Shooter/UI",
-			"Pressure/Variant_Shooter/Weapons"
+			"Pressure/Weapons"
 		});
 
 		// Uncomment if you are using Slate UI

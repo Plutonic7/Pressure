@@ -64,6 +64,12 @@ See `docs/COLLABORATIVE-DESIGN-PRINCIPLE.md` for full protocol and examples.
 > **First session?** Say "make me a game" (`/prototype`), or run `/start` to begin
 > the guided onboarding flow.
 
+## Building the Game
+
+**Before changing anything under `Pressure/`, read `docs/pressure-engineering.md`**: the
+240 fps frame budget, how to measure, what may go in Git LFS, code rules and the
+definition of done.
+
 ## Coding Standards
 
 @.claude/docs/coding-standards.md

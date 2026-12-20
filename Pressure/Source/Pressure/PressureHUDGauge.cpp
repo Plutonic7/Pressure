@@ -1,6 +1,6 @@
 // PRESSURE - pressure gauge. The glass is a separate pass under the entire HUD.
-#include "PressureHUD.h"
 #include "PressureHUDGauge.h"
+#include "PressureHUD.h"
 #include "PressureGameUserSettings.h"
 #include "PressureCharacter.h"
 #include "Combat/PressurePlayerState.h"
