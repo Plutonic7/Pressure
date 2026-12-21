@@ -108,7 +108,8 @@ bool APressureHUD::BeginFrame()
 	UIScale = Canvas->ClipY / 1080.f;
 	GatherFrameActors();
 	UpdateCombat(DeltaTime);
-	// Keep the local warning over the world and under the glass, title and weapon choice.
+	bPickThisDeath = FPressureGauge::IsFull(Glass.Pressure) && (bPickThisDeath || IsPickPending());
+	// Keep the local warning over the world and under the glass, weapon choice and title.
 	if (LastPressure >= 0.f) { DrawDamageFlash(LastPressure); }
 	DrawGaugeGlass();
 	return true;
@@ -204,6 +205,7 @@ void APressureHUD::DrawHUD()
 	DrawCombatOverlay(Center);
 	DrawPrompts(Center);
 	DrawBanner();
+	DrawGaugeTitle(); // last: YOU DIED sits in front of every other HUD element
 }
 
 // ======================================================================== data
@@ -398,6 +400,7 @@ static TAutoConsoleVariable<int32> CVarHitMarker(TEXT("pressure.HitMarker"), 1, 
 
 void APressureHUD::DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings)
 {
+	if (IsTitleUp()) { return; } // its glass is see-through: the crosshair would show between the words
 	if (CVarHitMarker.GetValueOnGameThread() != 0) // console only (pressure.HitMarker 0), no longer a setting
 	{
 		DrawHitMarker(Center);

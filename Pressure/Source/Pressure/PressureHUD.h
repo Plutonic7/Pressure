@@ -91,6 +91,8 @@ protected:
 	/** Parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
+	/** YOU DIED at full pressure, unless this death has a weapon choice. Call it last in DrawHUD, so it sits in front of every other element. */
+	void DrawGaugeTitle();
 	// Folded into DrawVitals / DrawComboMeter; kept so APressureShipHUD compiles until the ship hub is removed.
 	void DrawHeatReserve() {}
 	void DrawAbilityStrip() {}
@@ -159,6 +161,12 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeTitle;
 	FVector2D GaugeOrigin() const;
 	void DrawGaugeGlass();
+	/** A weapon choice is waiting. */
+	bool IsPickPending() const;
+	/** YOU DIED is up. A death with a weapon choice never shows it. */
+	bool IsTitleUp() const;
+	/** Held until respawn: PicksPending drops to 0 half a second before that, and the title must not pop up then. */
+	bool bPickThisDeath = false;
 	void DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Shoto);
 	void GaugeSprite(float X, float Y, float W, float H, float U, float V, float UW, float VH, float Degrees, FLinearColor Ink = FLinearColor::White);
 	void GaugeLabel(const FString& Label, float X, float Y, float Size, float Width, float Degrees, FLinearColor Ink = FLinearColor::White);
