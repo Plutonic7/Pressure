@@ -127,8 +127,12 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 	At(1.f, [this, Mode]
 	{
 		// Mode 3 swaps the chain hook for the machine gun.
-		const EPressureWeapon Kit[FPressureLoadoutRules::LoadoutSize] = { EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle,
-			Mode == 3 ? EPressureWeapon::MachineGun : EPressureWeapon::ChainHook };
+		EPressureWeapon Kit[FPressureLoadoutRules::LoadoutSize];
+		FPressureLoadoutRules::DefaultLoadout(Kit);
+		Kit[0] = EPressureWeapon::SawedOff;
+		Kit[1] = EPressureWeapon::BoneDie;
+		Kit[2] = EPressureWeapon::SniperRifle;
+		Kit[3] = Mode == 3 ? EPressureWeapon::MachineGun : EPressureWeapon::ChainHook;
 		ApplyLoadout(Kit);
 		FString Slots;
 		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i) { Slots += FString(FPressureArsenalRules::Spec(Arsenal->GetSlot(i)).Name) + TEXT(", "); }

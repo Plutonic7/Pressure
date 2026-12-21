@@ -4,7 +4,6 @@
 #include "GameMapsSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
-#include "Combat/PressurePlayerState.h"
 #include "PressureMatchSubsystem.h"
 #include "Weapons/PressureTarget.h"
 #include "PressureShip.h"
@@ -151,22 +150,6 @@ void APressurePlayerController::PlayerTick(float DeltaTime)
 				const FVector Out = FRotator(0.f, 90.f * Quarter, 0.f).Vector();
 				DrawDebugString(GetWorld(), Feet + Out * Unit * 100.f + FVector(0.f, 0.f, 10.f), FString::Printf(TEXT("%d"), Unit), nullptr, FColor(90, 160, 255), 0.f, true, 1.5f);
 			}
-		}
-	}
-	APressureCharacter* Dead = Cast<APressureCharacter>(GetPawn());
-	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
-	if (!Dead || !Dead->IsDead() || !State || FPressureRules::PicksPending(State->SCombos, State->PicksTaken) <= 0)
-	{
-		return;
-	}
-	const TArray<EPressureWeapon> Options = State->PickOptions();
-	const FKey Keys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight }; // 8 intermediates since 2026-12-16
-	for (int32 i = 0; i < Options.Num() && i < UE_ARRAY_COUNT(Keys); ++i)
-	{
-		if (WasInputKeyJustPressed(Keys[i]))
-		{
-			Dead->ServerChoosePick(Options[i]);
-			return;
 		}
 	}
 }

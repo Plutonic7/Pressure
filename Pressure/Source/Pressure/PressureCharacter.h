@@ -388,13 +388,10 @@ public:
 	/** Server: the grapple is ready again (combo rewards). */
 	void ClearGrappleCooldown();
 	void ClearGrappleCooldownLocal();
-	/** The advanced weapon in slot 6 (Count = none). */
+	/** The weapon in slot 7. */
 	EPressureWeapon GetAdvanced() const;
-	/** Server: carry this advanced weapon and rebuild the six slots. */
+	/** Server: carry this weapon in slot 7 until you respawn or pick a new loadout. */
 	void SetAdvanced(EPressureWeapon W);
-	/** Owner, while dead: take an earned intermediate weapon. */
-	UFUNCTION(Server, Reliable)
-	void ServerChoosePick(EPressureWeapon W);
 	/** Server: reel this character toward another one. */
 	void ServerStartReel(APressureCharacter* Towards, float Speed);
 	void ServerStopReel();

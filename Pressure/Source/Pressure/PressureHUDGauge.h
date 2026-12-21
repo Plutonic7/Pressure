@@ -6,17 +6,15 @@
 
 namespace PressureHUDGauge
 {
-	enum class ESlot : uint8 { Empty, Locked, Filled, Selected };
+	enum class ESlot : uint8 { Empty, Filled, Selected };
 
-	/** Slots 5 and 6 are earned. Slot 7 is the pickup slot. A real weapon always wins. */
-	inline ESlot Slot(int32 Index, EPressureWeapon Weapon, EPressureWeapon Held)
+	inline ESlot Slot(EPressureWeapon Weapon, EPressureWeapon Held)
 	{
-		if (Weapon < EPressureWeapon::Count)
+		if (Weapon >= EPressureWeapon::Count)
 		{
-			return Weapon == Held ? ESlot::Selected : ESlot::Filled;
+			return ESlot::Empty;
 		}
-		return Index >= FPressureLoadoutRules::LoadoutSize && Index < FPressureArsenalRules::NumSlots - 1
-			? ESlot::Locked : ESlot::Empty;
+		return Weapon == Held ? ESlot::Selected : ESlot::Filled;
 	}
 
 	/** The safety warning takes precedence over the drain indicator, as in the prototype. */

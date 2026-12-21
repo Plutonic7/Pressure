@@ -49,11 +49,9 @@ bool FGaugeSlotsTest::RunTest(const FString&)
 {
 	using namespace PressureHUDGauge;
 	using W = EPressureWeapon;
-	TestTrue(TEXT("Vacant light slot"), Slot(2, W::Count, W::Count) == ESlot::Empty);
-	TestTrue(TEXT("Earned pair"), Slot(4, W::Count, W::Count) == ESlot::Locked && Slot(5, W::Count, W::Count) == ESlot::Locked);
-	TestTrue(TEXT("Pickup available"), Slot(6, W::Count, W::Shotgun) == ESlot::Empty);
-	TestTrue(TEXT("Earned"), Slot(5, W::Railcannon, W::Shotgun) == ESlot::Filled);
-	TestTrue(TEXT("Pickup selected"), Slot(6, W::Greatsword, W::Greatsword) == ESlot::Selected);
+	TestTrue(TEXT("Vacant slot"), Slot(W::Count, W::Count) == ESlot::Empty);
+	TestTrue(TEXT("Carried"), Slot(W::Railcannon, W::Shotgun) == ESlot::Filled);
+	TestTrue(TEXT("Held"), Slot(W::Greatsword, W::Greatsword) == ESlot::Selected);
 	return true;
 }
 

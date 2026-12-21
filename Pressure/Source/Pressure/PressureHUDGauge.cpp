@@ -3,7 +3,6 @@
 #include "PressureHUD.h"
 #include "PressureGameUserSettings.h"
 #include "PressureCharacter.h"
-#include "Combat/PressurePlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "HAL/IConsoleManager.h"
@@ -40,16 +39,9 @@ void APressureHUD::DrawGaugeGlass()
 	}
 }
 
-bool APressureHUD::IsPickPending() const
-{
-	APlayerController* PC = GetOwningPlayerController();
-	const APressurePlayerState* State = PC ? PC->GetPlayerState<APressurePlayerState>() : nullptr;
-	return State && FPressureRules::PicksPending(State->SCombos, State->PicksTaken) > 0;
-}
-
 bool APressureHUD::IsTitleUp() const
 {
-	return GaugeTitle && FPressureGauge::IsFull(Glass.Pressure) && !bPickThisDeath;
+	return GaugeTitle && FPressureGauge::IsFull(Glass.Pressure);
 }
 
 void APressureHUD::DrawGaugeTitle()

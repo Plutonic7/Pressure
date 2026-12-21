@@ -11,6 +11,17 @@ namespace
 		EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle,
 		EPressureWeapon::ChainHook, // 2026-12-20
 		EPressureWeapon::MachineGun }; // 2026-12-21
+	constexpr EPressureWeapon IntermediatePicks[] = { EPressureWeapon::SuperShotgun, EPressureWeapon::RocketArm, EPressureWeapon::HandCannon,
+		EPressureWeapon::Nailgun, EPressureWeapon::Axe, EPressureWeapon::Coin, EPressureWeapon::GrenadeLauncher, EPressureWeapon::StakeGun };
+	constexpr EPressureWeapon HeavyPicks[] = { EPressureWeapon::Greatsword, EPressureWeapon::Railcannon, EPressureWeapon::ReactorOrb };
+}
+
+TArrayView<const EPressureWeapon> FPressureLoadoutRules::Choices(int32 SlotIndex)
+{
+	if (SlotIndex < 0 || SlotIndex >= LoadoutSize) { return {}; }
+	if (SlotIndex < LightSlots) { return LightPicks; }
+	if (SlotIndex < LoadoutSize - 1) { return IntermediatePicks; }
+	return HeavyPicks;
 }
 
 bool FPressureLoadoutRules::IsLight(EPressureWeapon W)
@@ -24,14 +35,17 @@ bool FPressureLoadoutRules::IsLight(EPressureWeapon W)
 
 void FPressureLoadoutRules::DefaultLoadout(EPressureWeapon (&Out)[LoadoutSize])
 {
-	for (int32 i = 0; i < LoadoutSize; ++i) { Out[i] = LightPicks[i]; }
+	for (int32 i = 0; i < LightSlots; ++i) { Out[i] = LightPicks[i]; }
+	Out[4] = IntermediatePicks[0];
+	Out[5] = IntermediatePicks[1];
+	Out[6] = HeavyPicks[0];
 }
 
 bool FPressureLoadoutRules::IsValidLoadout(const EPressureWeapon (&In)[LoadoutSize])
 {
 	for (int32 i = 0; i < LoadoutSize; ++i)
 	{
-		if (!IsLight(In[i])) { return false; }
+		if (!Choices(i).Contains(In[i])) { return false; }
 		for (int32 j = 0; j < i; ++j)
 		{
 			if (In[j] == In[i]) { return false; }
@@ -47,26 +61,23 @@ void FPressureLoadoutRules::Sanitize(EPressureWeapon (&InOut)[LoadoutSize])
 
 void FPressureLoadoutRules::FromArray(const TArray<EPressureWeapon>& In, EPressureWeapon (&Out)[LoadoutSize])
 {
-	if (In.Num() != LoadoutSize)
-	{
-		DefaultLoadout(Out);
-		return;
-	}
-	for (int32 i = 0; i < LoadoutSize; ++i) { Out[i] = In[i]; }
+	DefaultLoadout(Out);
+	if (In.Num() != LoadoutSize && In.Num() != LightSlots) { return; }
+	for (int32 i = 0; i < In.Num(); ++i) { Out[i] = In[i]; }
 	Sanitize(Out);
 }
 
 EPressureWeapon FPressureLoadoutRules::NextChoice(const EPressureWeapon (&Loadout)[LoadoutSize], int32 SlotIndex)
 {
-	constexpr int32 NumLight = UE_ARRAY_COUNT(LightPicks);
-	const EPressureWeapon Current = Loadout[FMath::Clamp(SlotIndex, 0, LoadoutSize - 1)];
-	int32 From = 0;
-	for (int32 i = 0; i < NumLight; ++i) { if (LightPicks[i] == Current) { From = i; } }
-	for (int32 Step = 1; Step <= NumLight; ++Step)
+	const int32 Slot = FMath::Clamp(SlotIndex, 0, LoadoutSize - 1);
+	const TArrayView<const EPressureWeapon> Pool = Choices(Slot);
+	const EPressureWeapon Current = Loadout[Slot];
+	const int32 From = FMath::Max(0, Pool.Find(Current));
+	for (int32 Step = 1; Step <= Pool.Num(); ++Step)
 	{
-		const EPressureWeapon Candidate = LightPicks[(From + Step) % NumLight];
+		const EPressureWeapon Candidate = Pool[(From + Step) % Pool.Num()];
 		bool bHeldElsewhere = false;
-		for (int32 i = 0; i < LoadoutSize; ++i) { bHeldElsewhere |= i != SlotIndex && Loadout[i] == Candidate; }
+		for (int32 i = 0; i < LoadoutSize; ++i) { bHeldElsewhere |= i != Slot && Loadout[i] == Candidate; }
 		if (!bHeldElsewhere) { return Candidate; }
 	}
 	return Current;
@@ -88,7 +99,7 @@ TArrayView<const EPressureWeapon> FPressureLoadoutRules::LightWeapons()
 
 bool FPressureLoadoutRules::Assign(EPressureWeapon (&Loadout)[LoadoutSize], int32 SlotIndex, EPressureWeapon W)
 {
-	if (!IsLight(W) || SlotIndex < 0 || SlotIndex >= LoadoutSize)
+	if (!Choices(SlotIndex).Contains(W)) // also refuses a slot out of range
 	{
 		return false;
 	}

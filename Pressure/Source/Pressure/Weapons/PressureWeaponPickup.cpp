@@ -1,7 +1,6 @@
 // PRESSURE - weapon pickups.
 
 #include "Weapons/PressureWeaponPickup.h"
-#include "Combat/PressurePlayerState.h"
 #include "Combat/PressureRules.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -13,6 +12,7 @@
 #include "Net/UnrealNetwork.h"
 #include "PressureCharacter.h"
 #include "TimerManager.h"
+#include "Weapons/PressureArsenalComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -115,16 +115,16 @@ FString APressureWeaponPickup::Prompt(const APressureCharacter& Character) const
 	{
 		return FString();
 	}
-	const APressurePlayerState* State = Character.GetPlayerState<APressurePlayerState>();
-	if (State && FPressureRules::IsIntermediate(Weapon))
+	if (FPressureRules::IsIntermediate(Weapon))
 	{
-		if (State->Intermediate0 == Weapon || State->Intermediate1 == Weapon)
+		const EPressureWeapon First = Character.GetArsenal()->GetSlot(4), Second = Character.GetArsenal()->GetSlot(5);
+		if (First == Weapon || Second == Weapon)
 		{
 			return TEXT("ALREADY CARRIED");
 		}
 		const FString Take = FString::Printf(TEXT("[E]  TAKE %s"), FPressureArsenalRules::Spec(Weapon).Name);
-		return State->Intermediate1 < EPressureWeapon::Count
-			? Take + FString::Printf(TEXT("  (REPLACES %s)"), FPressureArsenalRules::Spec(State->Intermediate0).Name) : Take;
+		return First < EPressureWeapon::Count && Second < EPressureWeapon::Count
+			? Take + FString::Printf(TEXT("  (REPLACES %s)"), FPressureArsenalRules::Spec(First).Name) : Take;
 	}
 	return Character.GetAdvanced() == Weapon ? FString(TEXT("ALREADY CARRIED"))
 		: FString::Printf(TEXT("[E]  TAKE %s"), FPressureArsenalRules::Spec(Weapon).Name);
@@ -132,29 +132,26 @@ FString APressureWeaponPickup::Prompt(const APressureCharacter& Character) const
 
 void APressureWeaponPickup::Use(APressureCharacter& Character)
 {
-	APressurePlayerState* State = Character.GetPlayerState<APressurePlayerState>();
-	if (Character.HasAuthority() && State && FPressureRules::IsIntermediate(Weapon))
+	// A weapon taken from the rack or the map stays until you respawn or pick a new loadout.
+	if (Character.HasAuthority() && FPressureRules::IsIntermediate(Weapon))
 	{
-		if (State->Intermediate0 != Weapon && State->Intermediate1 != Weapon)
+		EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+		Character.GetArsenal()->GetSlots(Slots);
+		if (Slots[4] != Weapon && Slots[5] != Weapon)
 		{
-			EPressureWeapon Slots[2] = { State->Intermediate0, State->Intermediate1 };
-			FPressureRules::TakePick(Slots, Weapon);
-			State->Intermediate0 = Slots[0];
-			State->Intermediate1 = Slots[1];
-			Character.SetAdvanced(Character.GetAdvanced()); // rebuilds the six slots
+			EPressureWeapon Pair[2] = { Slots[4], Slots[5] };
+			FPressureRules::TakePick(Pair, Weapon);
+			Slots[4] = Pair[0];
+			Slots[5] = Pair[1];
+			Character.GetArsenal()->ServerSetSlots(Slots);
 		}
 		return;
 	}
-	const EPressureWeapon Old = Character.GetAdvanced();
-	if (!Character.HasAuthority() || bTaken || Weapon >= EPressureWeapon::Count || Old == Weapon)
+	if (!Character.HasAuthority() || bTaken || Weapon >= EPressureWeapon::Count || Character.GetAdvanced() == Weapon)
 	{
 		return;
 	}
 	Character.SetAdvanced(Weapon);
-	if (Old < EPressureWeapon::Count)
-	{
-		Drop(GetWorld(), GetActorLocation() + FVector(0.f, 120.f, 0.f), Old);
-	}
 	bTaken = true;
 	OnRep_State();
 	if (!bSpot)

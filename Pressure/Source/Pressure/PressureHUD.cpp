@@ -108,8 +108,7 @@ bool APressureHUD::BeginFrame()
 	UIScale = Canvas->ClipY / 1080.f;
 	GatherFrameActors();
 	UpdateCombat(DeltaTime);
-	bPickThisDeath = FPressureGauge::IsFull(Glass.Pressure) && (bPickThisDeath || IsPickPending());
-	// Keep the local warning over the world and under the glass, weapon choice and title.
+	// Keep the local warning over the world and under the glass and title.
 	if (LastPressure >= 0.f) { DrawDamageFlash(LastPressure); }
 	DrawGaugeGlass();
 	return true;

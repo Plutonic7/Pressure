@@ -127,7 +127,6 @@ private:
 	void DrawHomingBrackets(const APressureCharacter& Me);
 	void DrawDashHoming(const APressureCharacter& Me);
 	void DrawEnemyBar(const APressureCharacter& Me);
-	void DrawPickChoice(const FVector2D& Center);
 	void UpdateCombat(float DeltaTime);
 
 	// ---- data
@@ -161,12 +160,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> GaugeTitle;
 	FVector2D GaugeOrigin() const;
 	void DrawGaugeGlass();
-	/** A weapon choice is waiting. */
-	bool IsPickPending() const;
-	/** YOU DIED is up. A death with a weapon choice never shows it. */
+	/** YOU DIED is up. */
 	bool IsTitleUp() const;
-	/** Held until respawn: PicksPending drops to 0 half a second before that, and the title must not pop up then. */
-	bool bPickThisDeath = false;
 	void DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Shoto);
 	void GaugeSprite(float X, float Y, float W, float H, float U, float V, float UW, float VH, float Degrees, FLinearColor Ink = FLinearColor::White);
 	void GaugeLabel(const FString& Label, float X, float Y, float Size, float Width, float Degrees, FLinearColor Ink = FLinearColor::White);
