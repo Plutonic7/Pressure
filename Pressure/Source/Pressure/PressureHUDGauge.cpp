@@ -47,25 +47,24 @@ bool APressureHUD::IsPickPending() const
 	return State && FPressureRules::PicksPending(State->SCombos, State->PicksTaken) > 0;
 }
 
-bool APressureHUD::IsTitleCentred() const
+bool APressureHUD::IsTitleUp() const
 {
-	return GaugeTitle && FPressureGauge::IsFull(Glass.Pressure) && !IsPickPending();
+	return GaugeTitle && FPressureGauge::IsFull(Glass.Pressure) && !bPickThisDeath;
 }
 
 void APressureHUD::DrawGaugeTitle()
 {
-	if (!GaugeTitle || !FPressureGauge::IsFull(Glass.Pressure)) { return; }
+	if (!IsTitleUp()) { return; }
 	const bool bReduced = UPressureGameUserSettings::Get()->bReduceMotion;
 	const float Age = Time - GaugeStepTime;
-	const bool bPick = IsPickPending();
-	// The sheet is the 1664 x 672 (1080p) art baked at 2x. With a pick pending it shrinks above the choice.
-	// As in the prototype, a screen narrower than 16:9 shrinks the full-size title to fit (90% at 16:10).
-	const float Fit = bPick ? .37f : FMath::Min(1.f, Canvas->ClipX / S(1920.f));
+	// The sheet is the 1664 x 672 (1080p) art baked at 2x.
+	// As in the prototype, a screen narrower than 16:9 shrinks the title to fit (90% at 16:10).
+	const float Fit = FMath::Min(1.f, Canvas->ClipX / S(1920.f));
 	const float Scale = PressureHUDGauge::TitleScale(Age, bReduced) * Fit;
 	const float Width = S(1664.f) * Scale;
 	const float Height = S(672.f) * Scale;
 	const float X = (Canvas->ClipX - Width) * .5f;
-	const float Y = S(bPick ? 213.f : 540.f) - Height * .5f;
+	const float Y = S(540.f) - Height * .5f;
 	DrawTexture(GaugeTitle, X, Y, Width, Height, 0.f, 0.f, 1.f, 1.f);
 	// The impact flash lifts the same pixels toward white; additive keeps the alpha of the glass.
 	if (const float Flash = PressureHUDGauge::TitleFlash(Age, bReduced); Flash > 0.f)

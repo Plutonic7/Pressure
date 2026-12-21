@@ -108,6 +108,7 @@ bool APressureHUD::BeginFrame()
 	UIScale = Canvas->ClipY / 1080.f;
 	GatherFrameActors();
 	UpdateCombat(DeltaTime);
+	bPickThisDeath = FPressureGauge::IsFull(Glass.Pressure) && (bPickThisDeath || IsPickPending());
 	// Keep the local warning over the world and under the glass, weapon choice and title.
 	if (LastPressure >= 0.f) { DrawDamageFlash(LastPressure); }
 	DrawGaugeGlass();
@@ -395,7 +396,7 @@ static TAutoConsoleVariable<int32> CVarHitMarker(TEXT("pressure.HitMarker"), 1, 
 
 void APressureHUD::DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings)
 {
-	if (IsTitleCentred()) { return; } // its glass is see-through: the crosshair would show between the words
+	if (IsTitleUp()) { return; } // its glass is see-through: the crosshair would show between the words
 	if (CVarHitMarker.GetValueOnGameThread() != 0) // console only (pressure.HitMarker 0), no longer a setting
 	{
 		DrawHitMarker(Center);
