@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "HAL/IConsoleManager.h"
+#include "PressureMantle.h"
 #include "PressureMonkeyBar.h"
 #include "EngineUtils.h"
 #include "PressureLadder.h"
@@ -270,6 +271,12 @@ bool UPressureMovementComponent::IsWallRunning() const
 bool UPressureMovementComponent::IsMantling() const
 {
 	return IsCustomMode(EPressureMovementMode::Mantle);
+}
+
+float UPressureMovementComponent::GetMantleClimbDuration() const
+{
+	const bool bSimulated = CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy;
+	return !bSimulated && IsMantling() && Mantle.Duration > 0.f ? Mantle.Duration : MantleDuration;
 }
 
 bool UPressureMovementComponent::IsOnMonkeyBar() const
@@ -946,11 +953,23 @@ bool UPressureMovementComponent::TryMantle()
 	const float FeetZ = Location.Z - HalfHeight;
 	const FCollisionQueryParams Params = IgnoreOwnerParams();
 
-	// 1) A wall right in front of you, that you're facing.
+	// 1) A wall right in front of you, that you're facing. The centre of the capsule first; a low ledge passes
+	// under that ray, so then try halfway down and just under the lowest ledge.
+	const float Lowest = MantleMinHeight - 1.f;
 	FHitResult WallHit;
-	if (!GetWorld()->LineTraceSingleByObjectType(WallHit, Location, Location + Forward * (Radius + MantleReach), WorldGeometry, Params)
-		|| FMath::Abs(WallHit.ImpactNormal.Z) > MaxWallNormalZ
-		|| FVector::DotProduct(Forward, -WallHit.ImpactNormal.GetSafeNormal2D()) < 0.5f)
+	bool bFoundWall = false;
+	for (const float Height : { HalfHeight, (HalfHeight + Lowest) * 0.5f, Lowest })
+	{
+		const FVector From(Location.X, Location.Y, FeetZ + Height);
+		if (GetWorld()->LineTraceSingleByObjectType(WallHit, From, From + Forward * (Radius + MantleReach), WorldGeometry, Params)
+			&& FMath::Abs(WallHit.ImpactNormal.Z) <= MaxWallNormalZ
+			&& FVector::DotProduct(Forward, -WallHit.ImpactNormal.GetSafeNormal2D()) >= 0.5f)
+		{
+			bFoundWall = true;
+			break;
+		}
+	}
+	if (!bFoundWall)
 	{
 		return false;
 	}
@@ -963,6 +982,15 @@ bool UPressureMovementComponent::TryMantle()
 	const FVector TopEnd(TopXY.X, TopXY.Y, FeetZ + MantleMinHeight);
 	if (!GetWorld()->LineTraceSingleByObjectType(TopHit, TopStart, TopEnd, WorldGeometry, Params)
 		|| TopHit.bStartPenetrating || !IsWalkable(TopHit))
+	{
+		return false;
+	}
+
+	// A jump that already takes your feet over the ledge is left alone.
+	const float LedgeHeight = TopHit.ImpactPoint.Z - FeetZ;
+	const float Gap = FVector::DotProduct(WallHit.ImpactPoint - Location, WallInward) - Radius;
+	if (FPressureMantle::WillClear(LedgeHeight, Gap, FVector::DotProduct(Velocity, WallInward), Velocity.Z,
+		-Super::GetGravityZ(), FastFallGravityMultiplier))
 	{
 		return false;
 	}
@@ -981,6 +1009,10 @@ bool UPressureMovementComponent::TryMantle()
 	Mantle.Start = Location;
 	Mantle.Target = Target;
 	Mantle.Elapsed = 0.f;
+	Mantle.Duration = FPressureMantle::ClimbDuration(LedgeHeight, MantleMinHeight, MantleMaxHeight, MantleMinDuration, MantleDuration);
+	// Remember the speed you carried into the ledge before the climb takes over.
+	const float EntrySpeed = FVector::DotProduct(Velocity, (Target - Location).GetSafeNormal2D());
+	Mantle.ExitSpeed = FPressureMantle::ExitSpeed(EntrySpeed, MantleSpeedKept, MantleExitSpeed, MaxAirHorizontalSpeed);
 	Velocity = FVector::ZeroVector;
 	SetMovementMode(MOVE_Custom, static_cast<uint8>(EPressureMovementMode::Mantle));
 	return true;
@@ -999,7 +1031,7 @@ void UPressureMovementComponent::PhysMantle(float deltaTime, int32 Iterations)
 	// step-over keeps your feet clear of the ledge's edge.
 	// Start, target and elapsed time are saved in each move, so replays follow the same path.
 	Mantle.Elapsed += deltaTime;
-	const float Alpha = FMath::Clamp(Mantle.Elapsed / MantleDuration, 0.f, 1.f);
+	const float Alpha = FMath::Clamp(Mantle.Elapsed / FMath::Max(Mantle.Duration, FPressureMantle::ShortestClimb), 0.f, 1.f);
 	const float Rise = FMath::InterpEaseOut(0.f, 1.f, FMath::Clamp(Alpha / 0.55f, 0.f, 1.f), 2.f);
 	const float Over = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp((Alpha - 0.45f) / 0.55f, 0.f, 1.f), 2.f);
 	constexpr float StepOverHump = 6.f;
@@ -1020,10 +1052,10 @@ void UPressureMovementComponent::PhysMantle(float deltaTime, int32 Iterations)
 
 	if (Alpha >= 1.f)
 	{
-		// Done: walk off the ledge with a little forward speed. Sliding within the next moment
+		// Done: walk off the ledge, keeping some of the speed you came in with. Sliding within the next moment
 		// launches you (see EnterSlide).
 		const FVector Forward = (Mantle.Target - Mantle.Start).GetSafeNormal2D();
-		Velocity = Forward * MantleExitSpeed;
+		Velocity = Forward * Mantle.ExitSpeed;
 		Mantle.SlideWindowRemaining = MantleSlideWindow;
 		SetMovementMode(MOVE_Walking);
 		if (bWantsToSlide)

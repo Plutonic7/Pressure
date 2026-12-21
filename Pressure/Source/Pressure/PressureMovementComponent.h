@@ -60,6 +60,7 @@ UCLASS()
 class PRESSURE_API UPressureMovementComponent : public UCharacterMovementComponent
 {
 	GENERATED_BODY()
+	friend struct FPressureMantleTestAccess; // Tests/PressureMantleTest.cpp
 
 public:
 	FPressureMoveEvent OnMoveEvent;
@@ -160,12 +161,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle")
 	float MantleReach = 40.f;
 
+	/** Climb time for a ledge at MantleMaxHeight; lower ledges are quicker (see MantleMinDuration). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle", meta=(Units="Seconds"))
 	float MantleDuration = 0.35f;
 
-	/** Forward speed when a mantle finishes. */
+	/** Climb time for a ledge at MantleMinHeight. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle", meta=(Units="Seconds"))
+	float MantleMinDuration = 0.18f;
+
+	/** Slowest forward speed out of a mantle (walk speed). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle", meta=(Units="CentimetersPerSecond"))
-	float MantleExitSpeed = 200.f;
+	float MantleExitSpeed = 325.f;
+
+	/** How much of your speed into the ledge you still have when the mantle finishes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle", meta=(ClampMin="0"))
+	float MantleSpeedKept = 0.5f;
 
 	/** Deadlock mantle-slide: sliding within this long after a mantle... */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Mantle", meta=(Units="Seconds"))
@@ -436,9 +446,13 @@ public:
 		FVector Target = FVector::ZeroVector;
 		float Elapsed = 0.f;
 		float SlideWindowRemaining = 0.f;
+		float Duration = 0.f;  // of this climb
+		float ExitSpeed = 0.f; // worked out from your speed as you grabbed
 	};
 	const FMantleState& GetMantleState() const { return Mantle; }
 	void SetMantleState(const FMantleState& In) { Mantle = In; }
+	/** Length of the climb in progress, for the animations. MantleDuration when not climbing or on other players (mantle state isn't replicated). */
+	float GetMantleClimbDuration() const;
 
 	struct FMonkeyBarState
 	{
