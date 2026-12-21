@@ -190,12 +190,9 @@ bool FRulesTrickJumpOnce::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesPicks, "Pressure.Combo.Picks", RulesFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesPicks, "Pressure.Combo.RackSwap", RulesFlags)
 bool FRulesPicks::RunTest(const FString&)
 {
-	TestEqual(TEXT("4 S combos: nothing"), FPressureRules::PicksPending(4, 0), 0);
-	TestEqual(TEXT("the 5th: one"), FPressureRules::PicksPending(5, 0), 1);
-	TestEqual(TEXT("taken, 6: none"), FPressureRules::PicksPending(6, 1), 0);
 	EW Slots[2] = { EW::Count, EW::Count };
 	FPressureRules::TakePick(Slots, EW::Axe);
 	FPressureRules::TakePick(Slots, EW::Coin);

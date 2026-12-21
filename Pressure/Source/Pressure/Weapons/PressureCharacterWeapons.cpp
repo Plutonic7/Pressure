@@ -34,7 +34,6 @@
 namespace
 {
 	constexpr float RespawnDelay = 3.f;
-	constexpr float PickDelay = 10.f; // longer, to choose an earned weapon
 	constexpr float ReelStopTimeout = 0.5f; // if the owner never answers, the server stops pulling anyway
 	constexpr float LoadoutRequestWindow = 10.f; // seconds after spawn the server accepts a carried loadout
 }
@@ -47,7 +46,7 @@ void APressureCharacter::PossessedBy(AController* NewController)
 	{
 		ApplyItemUpgrade(EPressureItem::Grapple, 1);
 	}
-	SetAdvanced(GetAdvanced()); // slots 1-4 from the loadout; the intermediates you earned come back with you
+	Arsenal->ServerSetSlots(Loadout);
 }
 
 EPressureWeapon APressureCharacter::GetAdvanced() const
@@ -61,9 +60,9 @@ void APressureCharacter::SetAdvanced(EPressureWeapon W)
 	{
 		return;
 	}
-	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
-	const EPressureWeapon Slots[FPressureArsenalRules::NumSlots] = { Loadout[0], Loadout[1], Loadout[2], Loadout[3],
-		State ? State->Intermediate0 : EPressureWeapon::Count, State ? State->Intermediate1 : EPressureWeapon::Count, W };
+	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+	Arsenal->GetSlots(Slots);
+	Slots[FPressureArsenalRules::NumSlots - 1] = W;
 	Arsenal->ServerSetSlots(Slots);
 }
 
@@ -78,7 +77,7 @@ void APressureCharacter::ApplyLoadout(const EPressureWeapon (&NewLoadout)[FPress
 		Loadout[i] = NewLoadout[i];
 	}
 	bPendingLoadout = false;
-	SetAdvanced(GetAdvanced()); // a weapon you were holding that is gone: the arsenal switches to slot 1
+	Arsenal->ServerSetSlots(Loadout); // a weapon you were holding that is gone: the arsenal switches to slot 1
 }
 
 void APressureCharacter::ServerSetLoadout_Implementation(const TArray<EPressureWeapon>& Weapons)
@@ -312,35 +311,8 @@ void APressureCharacter::Die()
 	bDead = true;
 	OnRep_Dead();
 	Combo->ServerDied();
-	if (GetAdvanced() < EPressureWeapon::Count)
-	{
-		// Dropped where you die, on the floor, for anyone to take.
-		FHitResult Floor;
-		const FVector From = GetActorLocation();
-		const bool bFloor = GetWorld()->LineTraceSingleByChannel(Floor, From, From - FVector(0.f, 0.f, 2000.f), ECC_Visibility,
-			FCollisionQueryParams(SCENE_QUERY_STAT(PressureDrop), false, this));
-		APressureWeaponPickup::Drop(GetWorld(), bFloor ? FVector(Floor.ImpactPoint) : From, GetAdvanced());
-		SetAdvanced(EPressureWeapon::Count);
-	}
-	const APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
-	const bool bPick = State && FPressureRules::PicksPending(State->SCombos, State->PicksTaken) > 0;
-	GetWorldTimerManager().SetTimer(RespawnTimer, this, &APressureCharacter::Respawn, bPick ? PickDelay : RespawnDelay, false);
-}
-
-void APressureCharacter::ServerChoosePick_Implementation(EPressureWeapon W)
-{
-	APressurePlayerState* State = GetPlayerState<APressurePlayerState>();
-	if (!bDead || !State || !FPressureRules::IsIntermediate(W) || FPressureRules::PicksPending(State->SCombos, State->PicksTaken) <= 0
-		|| State->Intermediate0 == W || State->Intermediate1 == W)
-	{
-		return;
-	}
-	EPressureWeapon Slots[2] = { State->Intermediate0, State->Intermediate1 };
-	FPressureRules::TakePick(Slots, W);
-	State->Intermediate0 = Slots[0];
-	State->Intermediate1 = Slots[1];
-	++State->PicksTaken;
-	GetWorldTimerManager().SetTimer(RespawnTimer, this, &APressureCharacter::Respawn, 0.5f, false);
+	// Nothing drops: slot 7 is part of your loadout since 2026-12-21, and you respawn with it.
+	GetWorldTimerManager().SetTimer(RespawnTimer, this, &APressureCharacter::Respawn, RespawnDelay, false);
 }
 
 void APressureCharacter::ServerVent(float Percent)

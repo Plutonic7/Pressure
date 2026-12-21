@@ -101,7 +101,7 @@ public:
 	/** The screen-shake scale actually used: the slider, capped by Reduce motion. */
 	float GetShakeScale() const { return FMath::Clamp(ScreenShake, 0.f, 1.f) * (bReduceMotion ? 0.25f : 1.f); }
 
-	// ---- Loadout (2026-12-11): any 4 of the seven light weapons, in slot order. Empty = the default.
+	// ---- Loadout (2026-12-11): seven weapons in slot order (FPressureLoadoutRules::Choices). Empty = the default; 4 = a save from before slots 5-7.
 	// Not touched by ResetPressureSettings: it is a pick, not a setting.
 	UPROPERTY(Config) TArray<EPressureWeapon> Loadout;
 	/** The saved loadout, sanitized (a broken or missing save gives the default). */
