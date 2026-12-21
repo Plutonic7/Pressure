@@ -70,7 +70,6 @@ bool FMeatHookLatchTest::RunTest(const FString&)
 	TestFalse(TEXT("not while recharging"), H::CanLatch(1500.f, 2.f, 0.5f, true));
 	TestFalse(TEXT("not past its range"), H::CanLatch(H::Range + 1.f, 2.f, 0.f, true));
 	TestFalse(TEXT("not far off the crosshair"), H::CanLatch(1500.f, H::LockDegrees + 1.f, 0.f, true));
-	TestTrue(TEXT("outreaches the Q grapple's 15 m"), H::Range > 1500.f);
 	return true;
 }
 

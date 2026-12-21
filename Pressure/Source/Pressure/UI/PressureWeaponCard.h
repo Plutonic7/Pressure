@@ -53,7 +53,7 @@ namespace PressureWeaponCard
 		case EPressureWeapon::TrickCleaver: return NSLOCTEXT("PressureWeaponCard", "TrickCleaver",
 			"Alt fire flips between a quick short cleaver and a slow long sweep that hits 1.5x harder. The flip is itself a swing: land it for the Transform bonus.");
 		case EPressureWeapon::Grapple: return NSLOCTEXT("PressureWeaponCard", "Grapple",
-			"Fires a hook up to 15 m and pulls you to it; sideways speed turns into a swing. Click again, jump or look away to let go. Hook an enemy to bounce off them. Recharges in 6 s.");
+			"Fires a hook up to 22 m and pulls you to it; sideways speed turns into a swing. Click again, jump or look away to let go. Hook an enemy to bounce off them. Recharges in 6 s.");
 		case EPressureWeapon::SawedOff: return NSLOCTEXT("PressureWeaponCard", "SawedOff",
 			"Twelve pellets in a wide cone, one blast per click. Two and a half times a normal hit within 2.5 m, next to nothing past 9 m. Every shot shoves you back along your aim: shoot the floor to jump with it.");
 		case EPressureWeapon::BoneDie: return NSLOCTEXT("PressureWeaponCard", "BoneDie",

@@ -28,7 +28,7 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("SHOTO"),           TEXT("SHTO"), M::Melee,       1,  0.f, 0.45f,   250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		// A weapon in its own slot since 2026-12-20: the attack button fires it (and lets go). The firing is the movement
 		// component's grapple; Interval and Range here only repeat its GrappleCooldown and GrappleRange for the LOADOUT card.
-		{ TEXT("GRAPPLE"),         TEXT("HOOK"), M::None,        0,  0.f,   6.f,  1500.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("GRAPPLE"),         TEXT("HOOK"), M::None,        0,  0.f,   6.f,  2200.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		// Quake's lightning gun: a held beam, about 19 m long (Quake's 768 units), 20 ticks a second.
 		{ TEXT("LIGHTNING GUN"),   TEXT("BOLT"), M::Beam,        1,  0.f, 0.05f,  1900.f, false, false, 0, 0.f,   0.f,   0.f,     0.f, 0.15f },
 		// 2026-12-16. Grenades arc and bounce (GrenadeFuse); a smaller blast than the rocket's, but they go round corners.

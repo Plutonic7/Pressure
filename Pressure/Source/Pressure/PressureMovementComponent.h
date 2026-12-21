@@ -300,7 +300,7 @@ public:
 
 	/** How far the hook reaches (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
-	float GrappleRange = 1500.f; // 15 units (Quinn 2026-12-13)
+	float GrappleRange = 2200.f; // 22 units (Quinn: 15 on 2026-12-13, 22 on 2026-12-21)
 
 	/** Pull toward the hook (cm/s^2). Stronger than gravity, so you can swing and slingshot. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")

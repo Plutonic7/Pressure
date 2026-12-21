@@ -15,6 +15,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMovementTuningDefaults, "Pressure.Movement.Tun
 bool FMovementTuningDefaults::RunTest(const FString&)
 {
 	const UPressureMovementComponent* CMC = GetDefault<UPressureMovementComponent>();
+	TestEqual(TEXT("grapple reach (15 -> 22 m, 2026-12-21)"), CMC->GrappleRange, 2200.f, 0.01f);
 	TestEqual(TEXT("walk speed"), CMC->MaxWalkSpeed, 520.f, 0.01f);
 	TestEqual(TEXT("ground friction (3 -> 5 -> 5.5 -> 5, 2026-12-21)"), CMC->GroundFriction, 5.f, 0.0001f);
 	TestEqual(TEXT("ground braking deceleration (832 x 1.6 speed scale, 2026-12-19)"), CMC->BrakingDecelerationWalking, 1331.2f, 0.01f);
