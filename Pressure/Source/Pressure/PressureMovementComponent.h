@@ -218,13 +218,15 @@ public:
 	float WallJumpReach = 35.f;
 
 	/** Speed away from the wall in a wall bounce (any jump on a wall). 225 -> 450 (2026-12-10) -> 650 (2026-12-11): a bounce, not a climb.
-	 *  650 -> 500 (2026-12-11, Quinn): bounce a bit softer. */
+	 *  650 -> 500 (2026-12-11, Quinn): bounce a bit softer.
+	 *  500 -> 400 (2026-12-21, Quinn): a softer wall bounce. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpOffSpeed = 500.f;
+	float WallJumpOffSpeed = 400.f;
 
-	/** Vertical speed of a wall bounce (vertical: not speed-scaled). 560 -> 450 (2026-12-11). */
+	/** Vertical speed of a wall bounce (vertical: not speed-scaled). 560 -> 450 (2026-12-11).
+	 *  450 -> 400 (2026-12-21, Quinn): a softer wall bounce. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpUpSpeed = 450.f;
+	float WallJumpUpSpeed = 400.f;
 
 	// ---------------------------------------------------------------- jump assists (2026-12-11)
 
