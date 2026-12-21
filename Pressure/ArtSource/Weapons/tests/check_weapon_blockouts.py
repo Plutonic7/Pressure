@@ -11,7 +11,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 # Every EPressureWeapon (Source/Pressure/Weapons/PressureArsenal.h) except the Grapple, which has its own build.
 WEAPONS = ["AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
            "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "LightningGun", "GrenadeLauncher", "StakeGun", "ReactorOrb", "TrickCleaver",
-           "SniperRifle"]
+           "SniperRifle", "SawedOff", "BoneDie", "ChainHook", "ChainHookHead"]
 PARTS = {"ChainWhip": ["KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold"],
          "Shoto": ["ShotoSheath"], "GrenadeLauncher": ["GrenadeShell"], "StakeGun": ["Stake"],
          "ReactorOrb": ["ReactorCore"], "TrickCleaver": ["TrickCleaverLong"]}

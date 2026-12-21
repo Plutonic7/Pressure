@@ -39,15 +39,20 @@ void UPressureChainHookComponent::BeginPlay()
 	{
 		return;
 	}
-	// A placeholder hook head until it has a model: a heavy dark-orange block on the end of the grapple's chain.
+	// The hook head on the end of the chain: Astra's blockout (2026-12-21), its ring at the chain's end and its point along the
+	// throw. Without it, a heavy dark-orange block.
 	Hook = NewObject<UStaticMeshComponent>(Owner);
-	Hook->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	UStaticMesh* Head = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Pressure/Arsenal/ChainHookHead/SM_ChainHookHead_Rough"));
+	Hook->SetStaticMesh(Head ? Head : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
 	Hook->SetCollisionProfileName(TEXT("NoCollision"));
 	Hook->SetAbsolute(true, true, true);
-	Hook->SetWorldScale3D(FVector(0.22f, 0.08f, 0.22f));
+	Hook->SetWorldScale3D(Head ? FVector::OneVector : FVector(0.22f, 0.08f, 0.22f));
 	Hook->SetHiddenInGame(true);
 	Hook->RegisterComponent();
-	APressureTracer::Paint(Hook, FLinearColor(0.9f, 0.35f, 0.08f));
+	if (!Head)
+	{
+		APressureTracer::Paint(Hook, FLinearColor(0.9f, 0.35f, 0.08f));
+	}
 }
 
 void UPressureChainHookComponent::EndPlay(const EEndPlayReason::Type Reason)

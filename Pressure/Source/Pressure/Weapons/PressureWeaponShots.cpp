@@ -148,9 +148,11 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 
 	// 1. Sawed-Off: shoot the floor; the kick should lift you about 900 cm/s.
 	At(Clock += 0.5f, [this] { Arsenal->RequestSlot(0); });
-	At(Clock += 1.2f, [this, PC, Click]
+	At(Clock += 1.f, [this, PC] { PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); });
+	At(Clock += 0.1f, [Shot] { Shot(TEXT("sawedoff_held")); }); // the model at a level aim
+	At(Clock += 0.1f, [this, PC] { PC->SetControlRotation(FRotator(-85.f, GetControlRotation().Yaw, 0.f)); });
+	At(Clock += 0.3f, [this, Click]
 	{
-		PC->SetControlRotation(FRotator(-85.f, GetControlRotation().Yaw, 0.f));
 		UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS sawedoff before: holding %s, velocity Z %.0f"), FPressureArsenalRules::Spec(Arsenal->GetCurrent()).Name, GetVelocity().Z);
 		Click();
 	});

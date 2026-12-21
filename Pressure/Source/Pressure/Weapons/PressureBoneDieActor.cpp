@@ -38,9 +38,11 @@ APressureBoneDie::APressureBoneDie()
 	RootComponent = Sphere;
 
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	// Astra's blockout (2026-12-21), built at its true size with the pips laid out as FaceNormal expects; the engine cube if it is missing.
+	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Model(TEXT("/Game/Pressure/Arsenal/BoneDie/SM_BoneDie_Rough"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	Mesh->SetStaticMesh(Cube.Object);
-	Mesh->SetRelativeScale3D(FVector(R::Size / 100.f)); // the engine cube is 1 m
+	Mesh->SetStaticMesh(Model.Get() ? Model.Get() : Cube.Object.Get());
+	Mesh->SetRelativeScale3D(FVector(Model.Get() ? 1.f : R::Size / 100.f)); // the engine cube is 1 m
 	Mesh->SetCollisionProfileName(TEXT("NoCollision"));
 	Mesh->SetupAttachment(Sphere);
 
@@ -178,7 +180,7 @@ void APressureBoneDie::MulticastResult_Implementation(bool bSwapped)
 	else
 	{
 		PlayDieSound(TEXT("S_Throw"), 0.5f); // a dull clack
-		Mesh->SetRelativeScale3D(FVector(FPressureBoneDieRules::Size / 100.f) * FVector(1.2f, 1.2f, 0.4f)); // cracked flat
+		Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D() * FVector(1.2f, 1.2f, 0.4f)); // cracked flat
 	}
 }
 

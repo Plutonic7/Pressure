@@ -333,6 +333,87 @@ def super_shotgun(w):
     w.box((0.3, 0, 0.0), (0.12, 0.06, 0.04), slot="trim")
 
 
+def sawed_off(w):
+    # Break-open receiver and the cut-down stock, with the grip at zero.
+    w.poly([(-0.04, 0.044), (-0.024, 0.085), (0.135, 0.085), (0.135, 0.026),
+            (0.115, 0.006), (0.011, 0.006)], 0.092)
+    w.poly([(-0.035, 0.065), (0.045, 0.038), (0.016, -0.014), (-0.031, -0.084),
+            (-0.095, -0.056), (-0.052, 0.01)], 0.054)
+    w.box((-0.063, 0, -0.07), (0.072, 0.057, 0.012), (0, 24, 0), "trim")
+    w.disc((0.108, 0, 0.029), 0.102, 0.019, slot="trim")  # hinge pin
+    w.disc((0.108, 0, 0.029), 0.105, 0.009)
+    w.poly([(0.006, 0.01), (0.012, -0.05), (0.09, -0.05), (0.11, 0.01),
+            (0.1, 0.01), (0.084, -0.04), (0.02, -0.04), (0.016, 0.01)], 0.018)
+    for x in (0.042, 0.069):
+        w.box((x, 0, -0.005), (0.009, 0.013, 0.033), (0, 18, 0), "trim")
+
+    for y in (-0.032, 0.032):
+        w.cyl((0.24, y, 0.056), 0.22, 0.031)
+        w.cyl((0.193, y, 0.056), 0.025, 0.034, slot="trim")
+        w.link((0.35, y, 0.056), 0.026, 1.0, (0, 90, 0))  # cut muzzle lip
+    w.box((0.24, 0, 0.071), (0.218, 0.014, 0.025))  # rib between the barrels
+    w.box((0.333, 0, 0.087), (0.012, 0.009, 0.012), slot="trim")
+
+
+def bone_die(w):
+    w.box((0, 0, 0), (0.14, 0.14, 0.14), slot="trim")
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    bevel = w.parts[0].modifiers.new("Rounded edges", "BEVEL")
+    bevel.width = 0.012
+    bevel.segments = 3
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+
+    # Raised dark pips. The game scores the upward local axis after the roll, in Unreal's axes (PressureBoneDie.h:
+    # 1 +Z, 6 -Z, 2 +X, 5 -X, 3 +Y, 4 -Y). The import mirrors Blender's Y, so here the 3 goes on -Y and the 4 on +Y.
+    diagonal = [(-1, -1), (1, 1)]
+    corners = diagonal + [(-1, 1), (1, -1)]
+    centre = [(0, 0)]
+    faces = [(2, 1, centre), (2, -1, corners + [(-1, 0), (1, 0)]),
+             (0, 1, diagonal), (0, -1, corners + centre),
+             (1, -1, diagonal + centre), (1, 1, corners)]
+    for axis, sign, pips in faces:
+        disc = (w.cyl, w.disc, w.cylz)[axis]
+        for i, j in pips:
+            loc = [i * 0.037, j * 0.037]
+            loc.insert(axis, sign * 0.07)
+            disc(loc, 0.004, 0.013)
+
+
+def chain_hook_head(w):
+    # Eye at the chain end. A thick shank sweeps forward into a barbed return.
+    w.poly([(0.027, -0.018), (0.166, -0.023), (0.203, -0.019), (0.234, -0.005),
+            (0.258, 0.019), (0.273, 0.052), (0.276, 0.086), (0.266, 0.118),
+            (0.244, 0.144), (0.214, 0.16), (0.178, 0.164), (0.142, 0.155),
+            (0.093, 0.119), (0.174, 0.093), (0.158, 0.121), (0.188, 0.126),
+            (0.211, 0.118), (0.228, 0.1), (0.234, 0.077), (0.228, 0.052),
+            (0.211, 0.033), (0.184, 0.024), (0.027, 0.018)], 0.036)
+    bevel = w.parts[-1].modifiers.new("Forged edges", "BEVEL")
+    bevel.width = 0.005
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    w.link((0, 0, 0), 0.029, 1.0, (90, 0, 0))
+    w.cyl((0.046, 0, 0), 0.028, 0.03, slot="trim")
+    w.cyl((0.07, 0, 0), 0.008, 0.026, slot="trim")
+
+
+def chain_hook(w):
+    w.cylz((0, 0, 0), 0.16, 0.022)
+    for z in (-0.074, 0.074):
+        w.cylz((0, 0, z), 0.02, 0.029, slot="trim")
+    w.link((0.036, 0, 0.074), 0.019, 1.0, (90, 0, 0))
+    w.link((0.049, 0, 0.045), 0.016, 1.5, (0, 62, 0))
+    w.link((0.073, 0, 0.026), 0.016, 1.5, (90, 0, 0), "trim")
+    w.link((0.099, 0, 0.046), 0.016, 1.5, (0, -40, 0))
+
+    # Hang the same head vertically from the last link.
+    start = len(w.parts)
+    chain_hook_head(w)
+    hang = Euler((0, math.pi / 2, 0))
+    for part in w.parts[start:]:
+        part.rotation_euler.rotate(hang)
+        part.location.rotate(hang)
+        part.location += Vector((0.133, 0, 0.074))
+
+
 def nailgun(w):
     w.box((0.1, 0, 0.05), (0.26, 0.07, 0.11))
     w.cyl((0.28, 0, 0.06), 0.1, 0.02)
@@ -572,6 +653,7 @@ WEAPONS = {
     "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "KusaBall": kusa_ball, "KusaLink": kusa_link, "KusaLinkGold": kusa_link_gold, "FlameArm": flame_arm,
     "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath,
     "SniperRifle": sniper_rifle,
+    "SawedOff": sawed_off, "BoneDie": bone_die, "ChainHook": chain_hook, "ChainHookHead": chain_hook_head,
     "LightningGun": lightning_gun,
     "GrenadeLauncher": grenade_launcher, "GrenadeShell": grenade_shell, "StakeGun": stake_gun, "Stake": stake,
     "ReactorOrb": reactor_orb, "ReactorCore": reactor_core, "TrickCleaver": trick_cleaver, "TrickCleaverLong": trick_cleaver_long,

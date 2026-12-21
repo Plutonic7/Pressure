@@ -103,6 +103,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::LightningGun:
 		case EPressureWeapon::GrenadeLauncher:
 		case EPressureWeapon::ReactorOrb:      return 0.65f;
+		case EPressureWeapon::BoneDie:         return 0.5f; // the model is a true 14 cm die; in the fist it reads at the old 7 cm
 		case EPressureWeapon::HandCannon:
 		case EPressureWeapon::Nailgun:
 		case EPressureWeapon::Shotgun:

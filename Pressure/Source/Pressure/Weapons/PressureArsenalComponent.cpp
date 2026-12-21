@@ -297,10 +297,8 @@ void UPressureArsenalComponent::ShowWeapon()
 	}
 	// The held placeholder: the rough Blender model if it is imported, otherwise a scaled cube.
 	const FString Name = StaticEnum<EPressureWeapon>()->GetNameStringByValue(static_cast<int64>(Switch.Weapon));
-	// The sawed-off has no model yet (2026-12-20): it shows the super shotgun's, the nearest double barrel.
-	const FString ModelName = Switch.Weapon == EPressureWeapon::SawedOff ? FString(TEXT("SuperShotgun")) : Name;
 	const FString RoughPath = Switch.Weapon == EPressureWeapon::Grapple ? FString(TEXT("/Game/Pressure/Weapons/Grapple/SM_Grapple_L1"))
-		: FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/SM_%s_Rough"), *ModelName, *ModelName);
+		: FString::Printf(TEXT("/Game/Pressure/Arsenal/%s/SM_%s_Rough"), *Name, *Name);
 	UStaticMesh* Rough = FPackageName::DoesPackageExist(RoughPath) ? LoadObject<UStaticMesh>(nullptr, *RoughPath) : nullptr;
 	UStaticMesh* Shape = Rough ? Rough : LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	BlockScale = Rough ? (Switch.Weapon == EPressureWeapon::ChainWhip ? FVector(0.605f) : FVector::OneVector) : BlockSizes[static_cast<int32>(Switch.Weapon)] / 100.f;
