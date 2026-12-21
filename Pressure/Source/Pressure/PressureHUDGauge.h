@@ -77,6 +77,19 @@ namespace PressureHUDGauge
 		return bReduced ? 1.f : FMath::Clamp(Age / 0.12f, 0.f, 1.f);
 	}
 
+	/** The death title is the cracked-glass YOU DIED from the HUD prototype (round5/gauge.js death()).
+	 * It lands at 106.5% and settles to full size with a cubic ease-out over 200 ms. */
+	inline float TitleScale(float Age, bool bReduced)
+	{
+		return bReduced ? 1.f : 1.f + .065f * FMath::Pow(1.f - FMath::Clamp(Age / .2f, 0.f, 1.f), 3.f);
+	}
+
+	/** White flash over the title's glass at impact: 68%, fading linearly over 120 ms. */
+	inline float TitleFlash(float Age, bool bReduced)
+	{
+		return bReduced || Age < 0.f || Age >= .12f ? 0.f : .68f * (1.f - Age / .12f);
+	}
+
 	/** Cycles per second. Integrate the rate to preserve phase across pressure changes. */
 	inline float BeatRate(float Pressure)
 	{

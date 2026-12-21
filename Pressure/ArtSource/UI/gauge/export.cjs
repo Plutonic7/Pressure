@@ -12,7 +12,7 @@ const png=file=>'data:image/png;base64,'+fs.readFileSync(file).toString('base64'
   await page.waitForSelector('body[data-ready]');
   await save('Edge',()=>dangerMask([255,255,255]).toDataURL().split(',')[1]);
   if(process.argv.includes('--edge'))return;
-  await page.goto(pathToFileURL(path.join(mock,'rupture.html')).href+'#fight');
+  await page.goto(pathToFileURL(path.resolve(mock,'../round6/rupture.html')).href+'#fight');
   await page.waitForSelector('body[data-ready]');
   const files=['AssaultRifle','Shotgun','Knives','LightningGun','ChainWhip','FlameArm','TrickCleaver'];
   const icons=files.map(key=>png(path.join(project,'Content/Pressure/UI/LoadoutIcons',key+'.png')));
@@ -71,7 +71,8 @@ const png=file=>'data:image/png;base64,'+fs.readFileSync(file).toString('base64'
   await save('Panes',()=>sheet(960,960,()=>{
     for(let i=0;i<7;i++)c.drawImage(valveTint(i+1),i%3*320,Math.floor(i/3)*320)
   }));
-  await save('Title',()=>sheet(1344,336,()=>at(672,168,titleArt)));
+  // deathArt() fills 1664 x 672 at 1080p; bake at 2x. bake_gauge.py does the same without Node.
+  await save('Title',()=>{deathRes=2;panes=true;try{return sheet(3328,1344,()=>at(1664,672,deathArt,0,2))}finally{deathRes=1}});
   await save('Panel',()=>sheet(1024,1024,()=>{
     at(128,128,()=>{
       c.shadowBlur=12;c.shadowColor='#040819';c.drawImage(images.valve,-121,-121,242,242);c.shadowBlur=0;

@@ -66,6 +66,7 @@ void APressureShipHUD::DrawHUD()
 			Text(bHost ? TEXT("[E]  START MATCH") : TEXT("WAITING FOR THE HOST TO START"), Center.X, Center.Y + S(128.f), S(20.f), HudWhite, 1);
 		}
 	}
+	DrawGaugeTitle(); // last: YOU DIED sits in front of every other HUD element
 }
 
 void APressureShipHUD::DrawStationMarkers()

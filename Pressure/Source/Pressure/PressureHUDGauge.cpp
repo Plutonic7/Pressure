@@ -1,4 +1,4 @@
-// PRESSURE - pressure gauge. The glass is a separate pass under the entire HUD.
+// PRESSURE - pressure gauge. The glass is a separate pass under the entire HUD; YOU DIED is drawn over all of it.
 #include "PressureHUDGauge.h"
 #include "PressureHUD.h"
 #include "PressureGameUserSettings.h"
@@ -38,16 +38,40 @@ void APressureHUD::DrawGaugeGlass()
 		GaugeGlass->SetScalarParameterValue(TEXT("Flash"), bReduced || bBroken ? 0.f : FMath::Max(0.f, 1.f - Age / .12f));
 		DrawMaterial(GaugeGlass, O.X - S(160.f), O.Y - S(760.f), S(896.f), S(928.f), 0.f, 0.f, 1.f, 1.f);
 	}
-	if (!bBroken || !GaugeTitle) { return; }
+}
 
-	const APressurePlayerState* State = GetOwningPlayerController() ? GetOwningPlayerController()->GetPlayerState<APressurePlayerState>() : nullptr;
-	const bool bPick = State && FPressureRules::PicksPending(State->SCombos, State->PicksTaken) > 0;
-	const float T = PressureHUDGauge::TitleProgress(Age, bReduced);
-	const float Width = Canvas->ClipX * .53f * (1.f + .026f * FMath::Square(1.f - T));
-	const float Height = Width * .25f;
-	const float Alpha = PressureHUDGauge::DeathOpacity(Glass.Pressure, Age, bReduced);
-	DrawTexture(GaugeTitle, (Canvas->ClipX - Width) * .5f, S(bPick ? 213.f : 540.f) - Height * .5f,
-		Width, Height, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, Alpha));
+bool APressureHUD::IsPickPending() const
+{
+	APlayerController* PC = GetOwningPlayerController();
+	const APressurePlayerState* State = PC ? PC->GetPlayerState<APressurePlayerState>() : nullptr;
+	return State && FPressureRules::PicksPending(State->SCombos, State->PicksTaken) > 0;
+}
+
+bool APressureHUD::IsTitleCentred() const
+{
+	return GaugeTitle && FPressureGauge::IsFull(Glass.Pressure) && !IsPickPending();
+}
+
+void APressureHUD::DrawGaugeTitle()
+{
+	if (!GaugeTitle || !FPressureGauge::IsFull(Glass.Pressure)) { return; }
+	const bool bReduced = UPressureGameUserSettings::Get()->bReduceMotion;
+	const float Age = Time - GaugeStepTime;
+	const bool bPick = IsPickPending();
+	// The sheet is the 1664 x 672 (1080p) art baked at 2x. With a pick pending it shrinks above the choice.
+	// As in the prototype, a screen narrower than 16:9 shrinks the full-size title to fit (90% at 16:10).
+	const float Fit = bPick ? .37f : FMath::Min(1.f, Canvas->ClipX / S(1920.f));
+	const float Scale = PressureHUDGauge::TitleScale(Age, bReduced) * Fit;
+	const float Width = S(1664.f) * Scale;
+	const float Height = S(672.f) * Scale;
+	const float X = (Canvas->ClipX - Width) * .5f;
+	const float Y = S(bPick ? 213.f : 540.f) - Height * .5f;
+	DrawTexture(GaugeTitle, X, Y, Width, Height, 0.f, 0.f, 1.f, 1.f);
+	// The impact flash lifts the same pixels toward white; additive keeps the alpha of the glass.
+	if (const float Flash = PressureHUDGauge::TitleFlash(Age, bReduced); Flash > 0.f)
+	{
+		DrawTexture(GaugeTitle, X, Y, Width, Height, 0.f, 0.f, 1.f, 1.f, FLinearColor(Flash, Flash, Flash, 1.f), BLEND_Additive);
+	}
 }
 
 // Panel coordinates are centred in the 1080p design space, UVs in atlas pixels.

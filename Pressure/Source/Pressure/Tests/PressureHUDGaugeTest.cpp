@@ -68,6 +68,21 @@ bool FGaugeTitleProgressTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGaugeTitleImpactTest, "Pressure.HUD.Gauge.TitleImpact", GaugeHUDFlags)
+bool FGaugeTitleImpactTest::RunTest(const FString&)
+{
+	using namespace PressureHUDGauge;
+	TestEqual(TEXT("Lands large"), TitleScale(0.f, false), 1.065f);
+	TestEqual(TEXT("Settled at 200 ms"), TitleScale(.2f, false), 1.f);
+	TestTrue(TEXT("Settles monotonically"), TitleScale(.05f, false) > TitleScale(.1f, false));
+	TestEqual(TEXT("Reduced motion is final size"), TitleScale(0.f, true), 1.f);
+	TestEqual(TEXT("Flash peak"), TitleFlash(0.f, false), .68f);
+	TestEqual(TEXT("Flash halfway"), TitleFlash(.06f, false), .34f);
+	TestEqual(TEXT("Flash over"), TitleFlash(.12f, false), 0.f);
+	TestEqual(TEXT("No flash with reduced motion"), TitleFlash(0.f, true), 0.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGaugeDrainTest, "Pressure.HUD.Gauge.Drain", GaugeHUDFlags)
 bool FGaugeDrainTest::RunTest(const FString&)
 {
