@@ -16,9 +16,9 @@ bool FMovementTuningDefaults::RunTest(const FString&)
 {
 	const UPressureMovementComponent* CMC = GetDefault<UPressureMovementComponent>();
 	TestEqual(TEXT("walk speed"), CMC->MaxWalkSpeed, 520.f, 0.01f);
-	TestEqual(TEXT("ground friction (3 -> 5 -> 5.5, 2026-12-19)"), CMC->GroundFriction, 5.5f, 0.0001f);
+	TestEqual(TEXT("ground friction (3 -> 5 -> 5.5 -> 5, 2026-12-21)"), CMC->GroundFriction, 5.f, 0.0001f);
 	TestEqual(TEXT("ground braking deceleration (832 x 1.6 speed scale, 2026-12-19)"), CMC->BrakingDecelerationWalking, 1331.2f, 0.01f);
-	TestEqual(TEXT("acceleration from the movement keys (1536 x 1.6, 2026-12-19)"), CMC->MaxAcceleration, 2457.6f, 0.01f);
+	TestEqual(TEXT("acceleration from the movement keys (1800 x 1.6, 2026-12-21)"), CMC->MaxAcceleration, 2880.f, 0.01f);
 	TestEqual(TEXT("wall runs keep the old acceleration (1024 x 1.6)"), CMC->WallRunAcceleration, 1638.4f, 0.01f);
 	TestEqual(TEXT("gravity scale (0.85 -> 1.15, 2026-12-11)"), CMC->GravityScale, 1.15f, 0.0001f);
 	TestEqual(TEXT("jump speed keeps ~160 cm jumps under the heavier gravity"), CMC->JumpZVelocity, 600.f, 0.01f);
