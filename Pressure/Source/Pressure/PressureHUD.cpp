@@ -186,8 +186,12 @@ void APressureHUD::DrawHUD()
 		DrawWaypoints();
 	}
 	DrawNameplates();
+	DrawDiceFaces();
 
-	DrawCrosshair(Center, Settings);
+	if (!DrawScope(Center)) // through the sniper's scope its reticle replaces the crosshair
+	{
+		DrawCrosshair(Center, Settings);
+	}
 	DrawMovementInfo(Center);
 	DrawComboMeter(Center, false);
 	DrawReadouts(Settings);
@@ -489,10 +493,6 @@ void APressureHUD::DrawNameplates()
 		const FVector P = Project(Head, false);
 		const FString Name = It->GetPlayerState() ? It->GetPlayerState()->GetPlayerName().Left(14).ToUpper() : TEXT("HOSTILE");
 		Text(Name, P.X, P.Y - S(30.f), S(13.f), PressureCombat::IsEnemy(Pawn, It) ? HudHostile : HudCyan, 1);
-		if (It->GetCombo()->IsBoostCarried())
-		{
-			Text(TEXT("BOOST"), P.X, P.Y - S(46.f), S(13.f), FLinearColor(0.3f, 1.f, 0.4f), 1);
-		}
 		const float Frac = FMath::Clamp(It->GetPressure() / FPressureGauge::Full, 0.f, 1.f);
 		DrawRect(HudWithAlpha(FLinearColor::Black, 0.7f), P.X - S(31.f), P.Y - S(13.f), S(62.f), S(6.f));
 		DrawRect(HudRed, P.X - S(30.f), P.Y - S(12.f), S(60.f) * Frac, S(4.f));

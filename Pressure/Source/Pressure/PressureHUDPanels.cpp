@@ -15,6 +15,11 @@
 #include "Rendering/SlateRenderer.h"
 #include "UI/PressureFont.h"
 #include "Weapons/PressureStation.h"
+#include "Combat/PressureComboComponent.h"
+#include "Weapons/PressureArsenalComponent.h"
+#include "Weapons/PressureMeatHook.h"
+#include "Weapons/PressureChainHookComponent.h"
+#include "Weapons/PressureTarget.h"
 
 using namespace PressureHUDStyle;
 
@@ -146,9 +151,10 @@ void APressureHUD::DrawMovementInfo(const FVector2D& Center)
 	{
 		return;
 	}
-	// Square corner brackets around the crosshair when the grapple is ready and has an anchor in range.
+	// Square corner brackets around the crosshair when the grapple is out, ready and has an anchor in range.
 	FHitResult GrappleHit;
-	if (Move->GetGrappleCooldownRemaining() <= 0.f && !Move->IsGrappling() && Move->FindGrappleTarget(GrappleHit))
+	const bool bGrappleOut = Character->GetArsenal() && Character->GetArsenal()->GetCurrent() == EPressureWeapon::Grapple;
+	if (bGrappleOut && Move->GetGrappleCooldownRemaining() <= 0.f && !Move->IsGrappling() && Move->FindGrappleTarget(GrappleHit))
 	{
 		const float R = S(18.f);
 		const float L = S(7.f);
@@ -160,6 +166,72 @@ void APressureHUD::DrawMovementInfo(const FVector2D& Center)
 			DrawRect(HudCyan, Corner.X < 0 ? P.X : P.X - T, Corner.Y < 0 ? P.Y : P.Y - L, T, L);
 		}
 	}
+	DrawMeatHookInfo(*Character, *Move, Center);
+}
+
+void APressureHUD::DrawMeatHookInfo(const APressureCharacter& Me, const UPressureMovementComponent& Move, const FVector2D& Center)
+{
+	using H = FPressureMeatHookRules;
+	const UPressureArsenalComponent* Arsenal = Me.GetArsenal();
+	if (!Arsenal || Me.IsDead() || Arsenal->GetCurrent() != EPressureWeapon::ChainHook)
+	{
+		return;
+	}
+	const float T = FMath::Max(2.f, FMath::RoundToFloat(S(2.f)));
+	// The chain hook's own throw recharging: a white bar under the meat hook's.
+	if (const UPressureChainHookComponent* Chain = Me.GetChainHook(); Chain && Chain->GetReadyAlpha() < 1.f)
+	{
+		const float W = S(40.f);
+		DrawRect(HudWithAlpha(HudWhite, 0.2f), Center.X - W * 0.5f, Center.Y + S(36.f), W, T);
+		DrawRect(HudWhite, Center.X - W * 0.5f, Center.Y + S(36.f), W * Chain->GetReadyAlpha(), T);
+	}
+	// Recharging: a short bar under the crosshair fills back up.
+	if (!Move.IsMeatHooked() && Move.GetMeatHookCooldownRemaining() > 0.f)
+	{
+		const float W = S(40.f);
+		const float Fill = 1.f - FMath::Clamp(Move.GetMeatHookCooldownRemaining() / H::Cooldown, 0.f, 1.f);
+		DrawRect(HudWithAlpha(HudWhite, 0.25f), Center.X - W * 0.5f, Center.Y + S(30.f), W, T);
+		DrawRect(HudHeatOrange, Center.X - W * 0.5f, Center.Y + S(30.f), W * Fill, T);
+		return;
+	}
+	// Ready (or hooked): a lock marker on whoever right click would latch onto, from this frame's actor lists.
+	FVector Eye;
+	FRotator Look;
+	GetOwningPlayerController()->GetPlayerViewPoint(Eye, Look);
+	const AActor* Lock = Move.GetMeatHookTarget();
+	if (!Lock)
+	{
+		float BestDot = FMath::Cos(FMath::DegreesToRadians(H::LockDegrees));
+		auto Consider = [&](const AActor* Who)
+		{
+			const FVector To = UPressureMovementComponent::MeatHookPoint(Who) - Eye;
+			const float Dot = FVector::DotProduct(To.GetSafeNormal(), Look.Vector());
+			if (Who != &Me && Dot > BestDot && To.Size() <= H::Range && PressureCombat::IsAlive(Who) && PressureCombat::IsEnemy(&Me, Who) && SightCached(Who, Eye))
+			{
+				Lock = Who;
+				BestDot = Dot;
+			}
+		};
+		for (const APressureCharacter* Who : FrameCharacters) { Consider(Who); }
+		for (const APressureTarget* Who : FrameTargets) { Consider(Who); }
+	}
+	if (!Lock)
+	{
+		return;
+	}
+	// Four inward ticks round their middle, red once the hook is in.
+	if (FVector::DotProduct(UPressureMovementComponent::MeatHookPoint(Lock) - Eye, Look.Vector()) <= 0.f)
+	{
+		return; // behind the camera (you swung past them)
+	}
+	const FVector P = Project(UPressureMovementComponent::MeatHookPoint(Lock), false);
+	const FLinearColor Ink = Move.IsMeatHooked() ? HudRed : HudHeatOrange;
+	const float Gap = S(Move.IsMeatHooked() ? 18.f : 24.f);
+	const float L = S(12.f);
+	DrawRect(Ink, P.X - T * 0.5f, P.Y - Gap - L, T, L);
+	DrawRect(Ink, P.X - T * 0.5f, P.Y + Gap, T, L);
+	DrawRect(Ink, P.X - Gap - L, P.Y - T * 0.5f, L, T);
+	DrawRect(Ink, P.X + Gap, P.Y - T * 0.5f, L, T);
 }
 
 void APressureHUD::ShowNotice(const FString& InText)

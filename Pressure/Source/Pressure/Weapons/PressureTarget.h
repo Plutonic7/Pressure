@@ -28,6 +28,9 @@ public:
 
 	/** 0 to 100; at 100 it explodes. */
 	float GetPressure() const { return Pressure; }
+	/** Hits taken so far, and the damage of the last one. */
+	int32 GetHits() const { return Hits; }
+	float GetLastDamage() const { return LastDamage; }
 	bool IsDown() const { return FPressureGauge::IsFull(Pressure); }
 	/** Server: someone close by exploded. */
 	void ServerCaughtInBurst();

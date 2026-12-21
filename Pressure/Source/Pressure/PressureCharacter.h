@@ -14,6 +14,7 @@
 class UPressureArsenalComponent;
 class UPressureComboComponent;
 class UPressureHarpoonComponent;
+class UPressureChainHookComponent;
 
 class UInputComponent;
 class USkeletalMeshComponent;
@@ -126,9 +127,11 @@ protected:
 	/** Dash key */
 	void DashPressed();
 
-	/** Grapple key: fire the hook, or let go */
+public:
+	/** The grapple weapon's attack button (UPressureArsenalComponent::FirePressed): fire the hook, or let go. It left the Q key on 2026-12-20. */
 	void GrapplePressed();
 	void GrappleReleased();
+protected:
 
 	/** The grapple rope everyone sees (a thin stretched cylinder; no asset needed). */
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Grapple")
@@ -149,6 +152,8 @@ protected:
 	/** Other players' machines don't run your movement, so the server sends them the hook state. */
 	UPROPERTY(Replicated) bool bRepGrappling = false;
 	UPROPERTY(Replicated) FVector_NetQuantize RepGrappleAnchor;
+	/** ...and who your meat hook (the chain hook's alt fire) is in (null = none). The same chain is drawn to them. */
+	UPROPERTY(Replicated) TObjectPtr<AActor> RepMeatHookTarget;
 
 	/** Toggle-slide state when the "toggle slide" setting is on */
 	bool bSlideToggledOn = false;
@@ -270,9 +275,22 @@ private:
 	float LegsMantleAnimEndTime = 0.f;
 	bool bLegsSetUp = false;
 	bool bThirdPerson = false; // debug camera
+	bool bAbilityCamera = false; // temporary third-person camera for an ability (e.g. greatsword whirlwind)
+	float AbilityCameraStart = 0.f;
+	float AbilityCameraEnd = 0.f;
 	bool bOrbiting = false;
 	FRotator OrbitOffset = FRotator::ZeroRotator; // camera spin on top of the aim, debug third person
 	float ThirdPersonDistance = 260.f; // debug third person: how far the camera sits from your character (+ / - to zoom)
+	static constexpr float AbilityCameraDistance = 300.f;
+	static constexpr float AbilityCameraPivotHeight = 60.f;
+	static constexpr float AbilityCameraBlendTime = 0.15f;
+
+	/** Switches meshes, camera flags, weapon and Shoto parts between first-person and third-person rendering. */
+	void SetThirdPersonView(bool bOn);
+	/** Ends the ability camera cleanly (switches back to first person unless debug third person is on). */
+	void EndAbilityCamera();
+	/** Camera location behind Pivot along Look, pulled forward of walls. */
+	FVector ThirdPersonEyeLocation(const FVector& Pivot, const FRotator& Look, float Distance) const;
 	float ShotoDrawEnd = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedShotoDrawAnim;
 
@@ -306,6 +324,7 @@ private:
 	bool bWasMantling = false;
 	bool bWasDashing = false;
 	bool bWasGrappling = false;
+	bool bWasMeatHooked = false;
 	bool bRopeStyled = false;
 
 	float CurrentViewDrop = 0.f;
@@ -339,8 +358,11 @@ public:
 	virtual FRotator GetBaseAimRotation() const override;
 	static constexpr float ThirdPersonMinDistance = 50.f;
 	static constexpr float ThirdPersonMaxDistance = 400.f;
-	/** True while your own eyes are the camera: the first-person arms, weapon and effects draw only then (not in the F3 camera, where the full body shows). */
-	bool SeesFirstPerson() const { return IsLocallyControlled() && !bThirdPerson; }
+	/** True while your own eyes are the camera: the first-person arms, weapon and effects draw only then (not in third person, where the full body shows). */
+	bool SeesFirstPerson() const { return IsLocallyControlled() && !bThirdPerson && !bAbilityCamera; }
+	/** Owner only: show yourself from behind for Seconds (an ability's camera, e.g. the greatsword's whirlwind), then return
+	 *  to first person. Does nothing if the debug third person (F3) is already on. A second call extends it. */
+	void StartAbilityCamera(float Seconds);
 	/** Your own heavy shot: the FOV punches out this many degrees, then settles (local only). */
 	void AddFOVPunch(float Degrees) { FOVPunch = FMath::Max(FOVPunch, Degrees); }
 
@@ -355,6 +377,7 @@ public:
 	bool IsDead() const { return bDead; }
 	UPressureArsenalComponent* GetArsenal() const { return Arsenal; }
 	UPressureHarpoonComponent* GetHarpoon() const { return Harpoon; }
+	UPressureChainHookComponent* GetChainHook() const { return ChainHook; }
 	UPressureComboComponent* GetCombo() const { return Combo; }
 	/** Server: lowers your gauge by this many points. */
 	void ServerVent(float Percent);
@@ -423,6 +446,11 @@ public:
 	void MeleePressed();
 	/** Right click: the held weapon's alternate use (the trick cleaver changes form). */
 	void AltFirePressed();
+	void AltFireReleased();
+	/** Look speed while the sniper's scope is up, as a share of the usual (1 otherwise): FPressureSniperRules::LookScale. */
+	float ScopeLookScale() const;
+	/** The scope's lens view has hidden the first-person hands and gun (restored as it comes down). */
+	bool bScopeHidHands = false;
 
 
 	virtual void PossessedBy(AController* NewController) override;
@@ -453,6 +481,12 @@ protected:
 	/** Console test command "PressureShotoShots": presses V and takes screenshots through the draw, the cut and the sheathe (Saved/Screenshots). */
 	UFUNCTION(Exec)
 	void PressureShotoShots();
+	/** Console test command "PressureWeaponShots": plays the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook on the dummies,
+	 *  logging WEAPONSHOTS lines and saving screenshots to Saved/WeaponShots, then quits. "PressureWeaponShots 1": the scope only;
+	 *  "PressureWeaponShots 2": the greatsword's string (slash, slash, stab) and whirlwind;
+	 *  "PressureWeaponShots 3": the machine gun. */
+	UFUNCTION(Exec)
+	void PressureWeaponShots(int32 Mode = 0);
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */
 	UFUNCTION(Exec)
 	void PressureUpgrade(int32 Item = 0);
@@ -527,6 +561,9 @@ private:
 	void AttackReleased();
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
 	TObjectPtr<UPressureHarpoonComponent> Harpoon;
+	/** The chain hook weapon's thrown hook (2026-12-20). */
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
+	TObjectPtr<UPressureChainHookComponent> ChainHook;
 	// The owner starts its reel first and answers, so the server starts at the same point in its move stream.
 	UFUNCTION(Client, Reliable)
 	void ClientStartReel(APressureCharacter* Towards, float Speed);

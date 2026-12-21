@@ -4,9 +4,13 @@
 
 namespace
 {
-	// The pick order of the LOADOUT tab. The first four are the default loadout.
+	// The pick order of the LOADOUT tab. The first four are the default loadout. The grapple joined on 2026-12-20: it is a
+	// weapon you hold and fire with the attack button now, no longer the Q key.
 	constexpr EPressureWeapon LightPicks[] = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
-		EPressureWeapon::ChainWhip, EPressureWeapon::FlameArm, EPressureWeapon::LightningGun, EPressureWeapon::TrickCleaver };
+		EPressureWeapon::ChainWhip, EPressureWeapon::FlameArm, EPressureWeapon::LightningGun, EPressureWeapon::TrickCleaver, EPressureWeapon::Grapple,
+		EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle,
+		EPressureWeapon::ChainHook, // 2026-12-20
+		EPressureWeapon::MachineGun }; // 2026-12-21
 }
 
 bool FPressureLoadoutRules::IsLight(EPressureWeapon W)

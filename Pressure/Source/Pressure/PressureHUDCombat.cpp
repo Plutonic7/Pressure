@@ -1,5 +1,5 @@
 // PRESSURE - the combat HUD: combat events, weapon slots and the pressure gauge, enemy bar, parry prompt, homing brackets,
-// finisher warning and the earned-weapon choice. Every word goes through Text/BigText (PressureTech).
+// the earned-weapon choice. Every word goes through Text/BigText (PressureTech).
 
 #include "PressureHUD.h"
 #include "PressureHUDCombo.h"
@@ -61,6 +61,15 @@ namespace
 		static const FName Names[] = { UPressureGameUserSettings::ActionWeapon1, UPressureGameUserSettings::ActionWeapon2, UPressureGameUserSettings::ActionWeapon3,
 			UPressureGameUserSettings::ActionWeapon4, UPressureGameUserSettings::ActionWeapon5, UPressureGameUserSettings::ActionWeapon6, UPressureGameUserSettings::ActionWeapon7 };
 		return i >= 0 && i < UE_ARRAY_COUNT(Names) ? KeyName(Names[i]) : FString::FromInt(i + 1);
+	}
+	/** The key that brings out the grapple (a weapon since 2026-12-20), or empty if it is not in the loadout. */
+	FString GrappleSlotKey(const UPressureArsenalComponent& Arsenal)
+	{
+		for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i)
+		{
+			if (Arsenal.GetSlot(i) == EPressureWeapon::Grapple) { return SlotKey(i); }
+		}
+		return FString();
 	}
 	FVector MiddleOf(const AActor* Who)
 	{
@@ -182,33 +191,6 @@ void APressureHUD::SetMomentum(int32 Past, bool bEnded)
 	if (bEnded) { Line.Time = Time; } // pops once more as it locks
 }
 
-void APressureHUD::ShowFinisher(const FString& Word, const FPressureRules::FFinisherSound& Sound)
-{
-	FinisherText = Word;
-	FinisherTime = Time;
-	Feed.Reset(); // the words that built it make way for its name; the combo goes on
-	FeedOut.Reset();
-	// The finisher sound is layered from the choices that made the word (theme + shape + effect), or one of the special words'.
-	const TArray<FString> Names = FPressureRules::FinisherSoundNames(Sound);
-	for (const FString& Name : Names)
-	{
-		if (USoundBase* Layer = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/")) + Name)))
-		{
-			UGameplayStatics::PlaySound2D(this, Layer);
-		}
-	}
-}
-
-void APressureHUD::ShowWarning(const FString& Word, float Seconds)
-{
-	WarningWord = Word;
-	WarningEnd = Time + Seconds;
-	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/S_GrappleFire")))
-	{
-		UGameplayStatics::PlaySound2D(this, Sound, 1.f, 0.45f); // shortcut: reused sound, give ultimates their own
-	}
-}
-
 void APressureHUD::UpdateCombat(float DeltaTime)
 {
 	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
@@ -221,7 +203,7 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	if (Combo.Rank > ShownRank)
 	{
-		static const TCHAR* RankSounds[] = { TEXT(""), TEXT("S_RankUp_C"), TEXT("S_RankUp_B"), TEXT("S_RankUp_A"), TEXT(""), TEXT("S_RankUp_S"), TEXT("S_RankUp_S") }; // S: the finisher sound covers it
+		static const TCHAR* RankSounds[] = { TEXT(""), TEXT("S_RankUp_C"), TEXT("S_RankUp_B"), TEXT("S_RankUp_A"), TEXT("S_RankUp_S"), TEXT("S_RankUp_S"), TEXT("S_RankUp_S") };
 		const float Duck = Character->GetArsenal() && Character->GetArsenal()->SecondsSincePerfectCue() < 0.35f ? 0.5f : 1.f; // under a perfect parry
 		const TCHAR* RankSound = RankSounds[FMath::Clamp<int32>(Combo.Rank, 0, FPressureRules::MaxRank)];
 		if (*RankSound)
@@ -233,7 +215,7 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	ShownRank = Combo.Rank;
 	ComboChange.Age += DeltaTime;
 	NoteRank(Combo.Rank);
-	const bool bActive = Combo.Rank > 0 || Combo.bTree;
+	const bool bActive = Combo.Rank > 0;
 	if (bWasInCombo && !bActive && !bFeedEnded)
 	{
 		bFeedEnded = true;
@@ -332,79 +314,12 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		return;
 	}
 	const UPressureArsenalComponent* Arsenal = Character->GetArsenal();
-	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	using S_ = UPressureGameUserSettings;
 
 	DrawBladeTrail(Center);
 	DrawHomingBrackets(*Character);
 	DrawDashHoming(*Character);
 	DrawEnemyBar(*Character);
-
-	// What the combo suggests next (x1.5 points), right of the crosshair: one line per weapon group, only for weapons you
-	// carry that are usable now, with the word that group leads to (the A word at B, the S word at A). 60% smaller (Quinn 2026-12-13).
-	if (Combo.bTree)
-	{
-		using R_ = FPressureRules;
-		const float Size = S(11.5f);
-		float Y = Center.Y - S(12.f);
-		struct FGroup { TArray<FString> Keys; EPressureWeapon Rep = EPressureWeapon::Count; };
-		FGroup Groups[4];
-		auto Add = [&](const FString& Key, EPressureWeapon W)
-		{
-			if (W < EPressureWeapon::Count && (Combo.Lit & R_::Bit(W)))
-			{
-				FGroup& G = Groups[R_::SGroup(W)];
-				G.Keys.Add(Key);
-				if (G.Rep == EPressureWeapon::Count) { G.Rep = W; }
-			}
-		};
-		for (int32 i = 0; i < FPressureArsenalRules::NumSlots; ++i) { Add(SlotKey(i), Arsenal->GetSlot(i)); }
-		auto WordFor = [&](int32 Group, EPressureWeapon Rep) -> FString
-		{
-			if (Combo.Rank == 2) { const TCHAR* P = R_::ParentWord(Combo.Element, Rep); return P ? FString(P) : FString(); }
-			if (Combo.Rank == 3) { const TCHAR* T = R_::TreeWord(Combo.Element, Combo.Shape, Rep); return T ? FString(T) : FString(); }
-			return FString();
-		};
-		auto Line = [&](const FString& Keys, const TCHAR* Name, int32 Group, EPressureWeapon Rep, const FLinearColor& Ink)
-		{
-			const FString Word = WordFor(Group, Rep);
-			Text(Word.IsEmpty() ? FString::Printf(TEXT("[%s] %s"), *Keys, Name) : FString::Printf(TEXT("[%s] %s (%s)"), *Keys, Name, *Word), Center.X + S(90.f), Y, Size, Ink);
-			Y += S(15.f);
-		};
-		const TCHAR* Names[] = { TEXT("BASIC"), TEXT("INTERMEDIATE"), TEXT("ADVANCED") };
-		for (int32 g = 0; g < 3; ++g)
-		{
-			if (Groups[g].Keys.Num() > 0) { Line(FString::Join(Groups[g].Keys, TEXT(",")), Names[g], g, Groups[g].Rep, TierColor(g == 0 ? 1 : g == 1 ? 2 : 6)); }
-		}
-		const bool bShoto = Arsenal->GetShotoArmed() > 0.f; // only while it can be used: after a parry, smack or coin (Quinn 2026-12-13)
-		const UPressureMovementComponent* GrMove = Character->GetPressureMovement();
-		const bool bGrappleReady = GrMove && GrMove->GetGrappleCooldownRemaining() <= 0.f && !GrMove->IsGrappling();
-		const bool bGrapple = bGrappleReady && (Combo.Lit & R_::Bit(EPressureWeapon::Grapple)) != 0; // gone while it recharges
-		if (bShoto)
-		{
-			Line(KeyName(S_::ActionMelee), TEXT("SHOTO"), 3, EPressureWeapon::Shoto, FLinearColor(1.f, 0.82f, 0.1f));
-		}
-		if (bGrapple)
-		{
-			Line(KeyName(S_::ActionGrapple), TEXT("GRAPPLE"), 3, EPressureWeapon::Grapple, HudPurple);
-		}
-		// After a grapple the way on is a dash, if one is ready.
-		if (GrMove && !bGrappleReady && GrMove->GetDashCharges() >= 1.f)
-		{
-			Text(FString::Printf(TEXT("[%s] Dash"), *KeyName(S_::ActionDash)), Center.X + S(90.f), Y, Size, HudGold);
-		}
-	}
-
-	// At C from movement alone, only a weapon hit carries the combo on.
-	static float HitPromptSince = -1.f; // the prompt goes after 5 s
-	if (!(Combo.Rank == 1 && !Combo.bTree)) { HitPromptSince = -1.f; }
-	else if (HitPromptSince < 0.f) { HitPromptSince = Time; }
-	if (Combo.Rank == 1 && !Combo.bTree && Time - HitPromptSince < 5.f)
-	{
-		TGuardValue<int32> Painted(BrushLevel, 2); // the painted lettering
-		const float Pulse = Calm() ? 1.f : 0.65f + 0.35f * FMath::Sin(Time * 2.f * PI * 2.f);
-		Text(TEXT("HIT AN ENEMY TO CONTINUE THE COMBO"), Center.X, Center.Y + S(95.f), S(20.f), HudWithAlpha(HudWhite, Pulse), 1, true);
-	}
 
 	// A wall run is possible: steer along the wall. Shows on the wall's side, the bar fills as you close in.
 	bool bWallRight = false;
@@ -445,15 +360,6 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		Diamond(At, S(22.f), HudGold, HudWhite);
 		DrawRect(HudGold, At.X - S(30.f), At.Y + S(30.f), S(60.f) * FMath::Min(Coin, 1.f), S(4.f));
 		Text(FString::Printf(TEXT("[FIRE] SHOOT   [%s] SPLIT"), *KeyName(S_::ActionMelee)), At.X, At.Y + S(40.f), S(15.f), HudWhite, 1);
-	}
-
-	// An ultimate is coming for you.
-	if (Time < WarningEnd)
-	{
-		const float Pulse = Calm() ? 1.f : 0.7f + 0.3f * FMath::Sin(Time * 2.f * PI * 3.f);
-		Frame(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, HudWithAlpha(HudRed, Pulse), S(14.f));
-		Text(WarningWord + TEXT("  INCOMING"), Center.X, Center.Y - S(190.f), S(52.f), HudWithAlpha(HudRed, Pulse), 1, true);
-		Text(FString::Printf(TEXT("[%s]  DASH TO ESCAPE"), *KeyName(S_::ActionDash)), Center.X, Center.Y - S(122.f), S(24.f), HudWhite, 1, true);
 	}
 }
 
@@ -703,7 +609,9 @@ void APressureHUD::DrawVitals()
 
 	const FString DashLabel = FString::Printf(TEXT("%s  DASH  %d/%d"), *KeyName(Settings::ActionDash), FMath::FloorToInt(Dash), MaxDash);
 	GaugeLabel(DashLabel, 172, 39, 22, 183, -2.f);
-	GaugeLabel(KeyName(Settings::ActionGrapple) + TEXT("  GRAPPLE"), 335, 30, 21, 112, -2.f);
+	const FString GrappleKey = GrappleSlotKey(*Arsenal);
+	GaugeLabel(GrappleKey.IsEmpty() ? FString(TEXT("GRAPPLE")) : GrappleKey + TEXT("  GRAPPLE"), 335, 30, 21, 112, -2.f,
+		HudWithAlpha(HudWhite, GrappleKey.IsEmpty() ? .45f : 1.f)); // dim when the grapple is not in the loadout
 	GaugeLabel(KeyName(Settings::ActionMelee) + TEXT("  SHOTO 1/1"), 452, 26, 21, 105, -2.f,
 		HudWithAlpha(HudWhite, Armed > 0.f ? 1.f : .68f));
 
@@ -718,12 +626,11 @@ void APressureHUD::DrawVitals()
 		const EPressureWeapon Weapon = Arsenal->GetSlot(I);
 		const ESlot State = PressureHUDGauge::Slot(I, Weapon, Arsenal->GetCurrent());
 		const bool bHeld = State == ESlot::Selected;
-		const bool bLit = Weapon < EPressureWeapon::Count && Combo.bTree && (Combo.Lit & FPressureRules::Bit(Weapon)) != 0;
 		const float Half = bHeld ? 82.f : 32.f;
 		const float X = Left + Half, Y = -195.f - 1.45f * I;
 		Left += 2.f * Half + 8.f;
 		constexpr float Tilt = -1.146f;
-		GaugeSprite(X, Y, 216, 80, bHeld ? 728 : 512, bLit ? 336 : 256, 216, 80, Tilt);
+		GaugeSprite(X, Y, 216, 80, bHeld ? 728 : 512, 256, 216, 80, Tilt);
 		const FString Key = SlotKey(I);
 		if (State == ESlot::Locked || State == ESlot::Empty)
 		{
@@ -767,6 +674,14 @@ void APressureHUD::DrawVitals()
 		if ((FPressureRules::IsIntermediate(Weapon) || Weapon == EPressureWeapon::Greatsword) && Cooldown > 0.f)
 		{
 			DrawRect(HudRed, CX - S(Half - 4), CY + S(16), S(2 * Half - 8) * (1.f - Cooldown), S(2));
+		}
+		// The greatsword's whirlwind (alt fire) has its own cooldown: a second line under the first.
+		if (Weapon == EPressureWeapon::Greatsword)
+		{
+			if (const float Whirl = Arsenal->GetWhirlwindCooldown(); Whirl > 0.f)
+			{
+				DrawRect(HudCyan, CX - S(Half - 4), CY + S(19), S(2 * Half - 8) * (1.f - Whirl), S(2));
+			}
 		}
 	}
 }

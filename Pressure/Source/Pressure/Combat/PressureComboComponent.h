@@ -1,5 +1,5 @@
-// PRESSURE - a character's combo. The server owns the rank, deals all damage through ServerStrike and fires
-// finishers; the owner gets a copy to draw and to grey out locked weapons.
+// PRESSURE - a character's combo. The server owns the rank and deals all damage through ServerStrike; the owner
+// gets a copy to draw.
 
 #pragma once
 
@@ -9,7 +9,6 @@
 #include "PressureComboComponent.generated.h"
 
 class APressureCharacter;
-class UStaticMeshComponent;
 
 /** Who can be hurt: other-team players and training targets. */
 namespace PressureCombat
@@ -34,7 +33,6 @@ struct FPressureStrike
 	AActor* Victim = nullptr;
 	EPressureWeapon Attack = EPressureWeapon::AssaultRifle;
 	int32 SourceRank = -1; // the rank when the shot was made; -1 = now
-	int32 LitAtFire = -1;  // 1/0 = was the weapon lit when the shot was made; -1 = judge at landing
 	FVector Point = FVector::ZeroVector;
 	FVector Dir = FVector::ForwardVector;
 	bool bCountHit = true;   // a sequence step (false: extra victims, second coin)
@@ -55,12 +53,7 @@ struct FPressureComboNet
 
 	UPROPERTY() uint8 Rank = 0;
 	UPROPERTY() float Bar = 0.f;
-	UPROPERTY() bool bTree = false;
 	UPROPERTY() float TimeLeft = 0.f;
-	UPROPERTY() float HeadStart = 0.f;
-	UPROPERTY() uint32 Lit = ~0u;
-	UPROPERTY() EPressureWeapon Element = EPressureWeapon::Count;
-	UPROPERTY() EPressureWeapon Shape = EPressureWeapon::Count;
 };
 
 UCLASS()
@@ -72,11 +65,8 @@ public:
 	UPressureComboComponent();
 
 	const FPressureComboNet& Get() const { return Net; }
-	bool IsBoostCarried() const { return bBoost; }
 	/** May this attack be used now? Always, since the lock was removed (2026-12-11). */
 	bool CanUse(EPressureWeapon W) const;
-	/** Server: was W lit just now (with the short grace after the lights change). Snapshotted by projectiles at fire time. */
-	bool IsLitNow(EPressureWeapon W) const { return WasLit(W); }
 	/** Server: something other than your legs or the grapple launched you. */
 	void NoteLaunched() { bWeaponLaunched = true; LaunchedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f; }
 
@@ -105,9 +95,6 @@ private:
 	void ServerTick(float DeltaTime);
 	/** Server: a movement burst (double jump, dash, mantle, wall bounce, slide-hop) fills D to C and shows its word. */
 	void OnMoveEvent(EPressureMoveKind Kind);
-	void Finisher(const FPressureStrike& Strike);
-	void Vent(float Percent);
-	void RestoreCooldowns();
 	void Damage(AActor* Victim, float Amount, const FVector& Point, const FVector& Dir);
 	void Publish();
 
@@ -116,31 +103,18 @@ private:
 	void ClientMomentum(int32 Past, bool bEnded);
 	UFUNCTION(Client, Reliable)
 	void ClientFeed(EPressureWeapon Attack, int32 Count, bool bTrick, const FString& Label);
-	UFUNCTION(Client, Reliable)
-	void ClientFinisher(const FString& Word, int32 Theme, int32 Shape, int32 Effect, int32 Special);
 	/** Owner: the timer ran out and the combo lost a rank. */
 	UFUNCTION(Client, Unreliable)
 	void ClientRankDropped();
 	UFUNCTION(Client, Reliable)
-	void ClientWarn(float Seconds, const FString& Word);
-	UFUNCTION(Client, Reliable)
-	void ClientRestored();
-	UFUNCTION(Client, Reliable)
 	void ClientGrappleRestored();
 	UFUNCTION(Client, Reliable)
 	void ClientDashRestored();
-	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastCyclone(AActor* Target);
 
 	UPROPERTY(Replicated) FPressureComboNet Net;
-	UPROPERTY(Replicated) bool bBoost = false;
 
 	FPressureComboState State;
 	TWeakObjectPtr<AActor> LastVictim;
-	/** Server: was this attack lit when it was used? Allows a moment of grace for lag. */
-	bool WasLit(EPressureWeapon W) const;
-	uint32 PrevLit = ~0u;
-	float LitChanged = -10.f;
 	bool bWasMoving[static_cast<int32>(EPressureMoveKind::Count)] = {};
 	bool bWasDashing = false;
 	bool bWasMantling = false;
@@ -153,12 +127,4 @@ private:
 	struct FVolleyRecord { int32 Fired = 1; int32 Landed = 0; float Extra = 0.f; };
 	TMap<int32, FVolleyRecord> Volleys;
 	int32 NextVolley = 0;
-
-	struct FPending { TWeakObjectPtr<AActor> Target; float Time = 0.f; bool bEscaped = false; bool bWasDashing = false; };
-	TArray<FPending> Ultimates;
-
-	// cosmetic: the CYCLONE axe orbiting its target
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Orbit;
-	TWeakObjectPtr<AActor> OrbitTarget;
-	float OrbitLeft = 0.f;
 };

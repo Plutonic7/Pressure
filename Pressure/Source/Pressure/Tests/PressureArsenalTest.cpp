@@ -20,9 +20,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSpecs, "Pressure.Arsenal.Specs", Arsena
 bool FArsenalSpecs::RunTest(const FString&)
 {
 	using R = FPressureArsenalRules;
-	TestEqual(TEXT("20 attacks"), static_cast<int32>(EPressureWeapon::Count), 20);
+	TestEqual(TEXT("25 attacks (the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook joined on 2026-12-20, the Machine Gun on 2026-12-21)"), static_cast<int32>(EPressureWeapon::Count), 25);
 	using W = EPressureWeapon;
-	for (const W Basic : { W::AssaultRifle, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm, W::LightningGun, W::TrickCleaver })
+	for (const W Basic : { W::AssaultRifle, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm, W::LightningGun, W::TrickCleaver, W::SawedOff })
 	{
 		TestTrue(TEXT("slots 1-3 have a fire rate, not a cooldown (under 2 s)"), R::Spec(Basic).Interval > 0.f && R::Spec(Basic).Interval < 2.f);
 		// The assault rifle and lightning gun are the automatic exceptions (2026-12-16): they fire while held.
@@ -43,18 +43,32 @@ bool FArsenalSpecs::RunTest(const FString&)
 	TestTrue(TEXT("a short beam, like Quake's"), R::Spec(W::LightningGun).Range < 2500.f);
 	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i)
 	{
-		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::LightningGun))
+		// The held guns deal less per shot: the rifle, the lightning gun and the machine gun.
+		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::LightningGun) && i != static_cast<int32>(W::MachineGun))
 		{
 			TestEqual(TEXT("other weapons deal a full hit"), R::Spec(static_cast<W>(i)).DamageScale, 1.f);
 		}
-		if (i != static_cast<int32>(W::AssaultRifle))
+		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::MachineGun))
 		{
 			TestEqual(TEXT("and charge a full hit's combo"), R::Spec(static_cast<W>(i)).ComboScale, 1.f);
 		}
 	}
+	// The machine gun (2026-12-21): held, faster and looser than the rifle, a little more damage a second, no more combo a second.
+	const FPressureWeaponSpec& MG = R::Spec(W::MachineGun);
+	const FPressureWeaponSpec& Rifle = R::Spec(W::AssaultRifle);
+	TestTrue(TEXT("the machine gun is a held hitscan gun"), MG.Mode == EPressureFireMode::Hitscan && !MG.bPerPress);
+	TestTrue(TEXT("it fires faster than the rifle"), MG.Interval < Rifle.Interval);
+	TestTrue(TEXT("and looser"), MG.SpreadDeg > Rifle.SpreadDeg);
+	const float MGDamagePerSecond = MG.DamageScale / MG.Interval, RifleDamagePerSecond = Rifle.DamageScale / Rifle.Interval;
+	TestTrue(TEXT("a little more damage a second than the rifle, not much"), MGDamagePerSecond > RifleDamagePerSecond && MGDamagePerSecond < RifleDamagePerSecond * 1.25f);
+	TestTrue(TEXT("and about the rifle's combo a second"), FMath::IsNearlyEqual(MG.ComboScale / MG.Interval, Rifle.ComboScale / Rifle.Interval, 0.75f));
 	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin, W::GrenadeLauncher, W::StakeGun })
 	{
-		TestEqual(TEXT("slots 4-5 cool down for 2 s"), R::Spec(Mid).Interval, 2.f);
+		// The super shotgun fires at Doom Eternal's pace instead, about 1.05 s a shot (Quinn 2026-12-20; Pressure.SuperShotgun.Pace).
+		if (Mid != W::SuperShotgun)
+		{
+			TestEqual(TEXT("slots 4-5 cool down for 2 s"), R::Spec(Mid).Interval, 2.f);
+		}
 		TestEqual(TEXT("with no charges on top"), R::Spec(Mid).MaxCharges, 0);
 	}
 	TestEqual(TEXT("rail charges"), R::Spec(EPressureWeapon::Railcannon).MaxCharges, 1);
@@ -249,9 +263,6 @@ bool FArsenalSlayer::RunTest(const FString&)
 	TestEqual(TEXT("greatsword is two-handed"), R::Hand(EPressureWeapon::Greatsword), 0);
 	TestEqual(TEXT("knives are left-handed"), R::Hand(EPressureWeapon::Knives), -1);
 	TestEqual(TEXT("the rest are right-handed"), R::Hand(EPressureWeapon::Shotgun), 1);
-	TestTrue(TEXT("mostly melee vents"), FPressureRules::MostlyMelee(5, 8));
-	TestFalse(TEXT("half is not mostly"), FPressureRules::MostlyMelee(4, 8));
-	TestFalse(TEXT("no hits, no vent"), FPressureRules::MostlyMelee(0, 0));
 	TestEqual(TEXT("whip string: right then left"), R::NextWhipStep(0, 0.3f), 1);
 	TestEqual(TEXT("then the backhand"), R::NextWhipStep(1, 0.3f), 2);
 	TestEqual(TEXT("then it starts over"), R::NextWhipStep(2, 0.3f), 0);

@@ -145,6 +145,78 @@ def assault_rifle(w):
     w.cyl((0.108, 0, 0.15), 0.013, 0.034, slot="trim")
 
 
+def machine_gun(w):
+    # The receiver outline keeps the joined mesh's origin at the pistol grip.
+    w.poly([(-0.074, 0.035), (-0.074, 0.101), (-0.05, 0.12), (0.254, 0.12),
+            (0.254, 0.024), (0.228, 0.004), (-0.024, 0.004)], 0.108)
+    w.box((-0.012, 0, -0.043), (0.056, 0.048, 0.144), (0, 16, 0))
+    w.box((-0.031, 0, -0.11), (0.064, 0.054, 0.018), (0, 16, 0))
+    w.poly([(0.008, -0.035), (0.077, -0.035), (0.09, 0.01), (0.104, 0.01),
+            (0.086, -0.048), (0.008, -0.048)], 0.022)
+    w.box((0.046, 0, -0.008), (0.012, 0.016, 0.034), (0, -18, 0), "trim")
+    w.poly([(-0.28, 0.1), (-0.068, 0.1), (-0.068, 0.042), (-0.134, 0.027),
+            (-0.238, -0.055), (-0.28, -0.055)], 0.068)
+    w.box((-0.282, 0, 0.022), (0.024, 0.08, 0.17))  # butt pad
+    w.box((-0.186, 0, 0.1), (0.146, 0.075, 0.022))
+    w.box((-0.094, 0, 0.07), (0.018, 0.076, 0.068), slot="trim")
+
+    # Feed cover, front hinge and open carry handle.
+    w.box((0.083, 0, 0.122), (0.28, 0.118, 0.018))
+    w.box((0.087, 0, 0.138), (0.254, 0.096, 0.02))
+    w.disc((0.224, 0, 0.12), 0.124, 0.019)
+    w.disc((0.224, 0, 0.12), 0.13, 0.01, slot="trim")
+    for x, lean in ((0.015, 18), (0.175, -18)):
+        w.box((x, 0, 0.172), (0.021, 0.032, 0.078), (0, lean, 0))
+    w.cyl((0.095, 0, 0.204), 0.16, 0.016)
+    w.cyl((0.095, 0, 0.204), 0.108, 0.018, slot="trim")
+    w.box((0.079, -0.055, 0.079), (0.144, 0.012, 0.027))
+    w.disc((0.026, -0.069, 0.079), 0.032, 0.012, slot="trim")
+
+    # Offset ammo box with a flanged lid, foot and pressed ribs.
+    w.box((0.178, 0.058, -0.075), (0.144, 0.178, 0.15))
+    for z in (0.0, -0.15):
+        w.box((0.178, 0.058, z), (0.154, 0.188, 0.018))
+    for x in (0.13, 0.226):
+        w.box((x, 0.058, -0.075), (0.014, 0.186, 0.14))
+    w.box((0.178, 0.058, -0.119), (0.146, 0.181, 0.017), slot="trim")
+    # Linked rounds curl out of the box into the left (+Y) feed port.
+    w.box((0.16, 0.06, 0.088), (0.106, 0.022, 0.04))
+    for y, z in ((0.14, 0.014), (0.14, 0.036), (0.135, 0.058), (0.122, 0.076),
+                 (0.102, 0.086), (0.08, 0.09), (0.058, 0.09)):
+        w.cyl((0.154, y, z), 0.067, 0.009, slot="trim")
+        w.cone((0.198, y, z), 0.024, 0.009, slot="trim")
+        w.cyl((0.156, y, z), 0.016, 0.012)
+
+    # Shroud ribs and hoops leave rows of slots over the orange barrel sleeve.
+    bore = 0.074
+    w.cyl((0.45, 0, bore), 0.42, 0.019)
+    w.cyl((0.412, 0, bore), 0.31, 0.038, slot="trim")
+    for i in range(8):
+        angle = 22.5 + 45 * i
+        y = 0.043 * math.cos(math.radians(angle))
+        z = bore + 0.043 * math.sin(math.radians(angle))
+        w.box((0.412, y, z), (0.31, 0.012, 0.021), (angle, 0, 0))
+    for i in range(7):
+        w.cyl((0.262 + 0.05 * i, 0, bore), 0.018, 0.051)
+    w.cyl((0.576, 0, bore), 0.03, 0.054)
+    w.cyl((0.652, 0, bore), 0.018, 0.032, slot="trim")
+    w.cyl((0.666, 0, bore), 0.016, 0.034)
+    for angle in range(0, 360, 60):
+        y = 0.028 * math.cos(math.radians(angle))
+        z = bore + 0.028 * math.sin(math.radians(angle))
+        w.box((0.686, y, z), (0.032, 0.01, 0.018), (angle, 0, 0))
+    w.link((0.702, 0, bore), 0.029, 1.0, (0, 90, 0))  # flash hider lip
+
+    # Bipod legs fold back along the underside of the shroud.
+    w.box((0.574, 0, 0.01), (0.032, 0.044, 0.056))
+    w.disc((0.574, 0, -0.008), 0.098, 0.021)
+    w.disc((0.574, 0, -0.008), 0.104, 0.011, slot="trim")
+    for y in (-0.034, 0.034):
+        w.cyl((0.446, y, -0.008), 0.26, 0.011)
+        w.cyl((0.369, y, -0.008), 0.098, 0.014)
+        w.box((0.314, y, -0.008), (0.021, 0.038, 0.046), (0, 12, 0))
+
+
 def lightning_gun(w):
     w.box((-0.01, 0, -0.038), (0.058, 0.05, 0.14), (0, 16, 0))
     w.poly([(-0.096, 0.052), (-0.045, 0.143), (0.16, 0.143),
@@ -333,6 +405,87 @@ def super_shotgun(w):
     w.box((0.3, 0, 0.0), (0.12, 0.06, 0.04), slot="trim")
 
 
+def sawed_off(w):
+    # Break-open receiver and the cut-down stock, with the grip at zero.
+    w.poly([(-0.04, 0.044), (-0.024, 0.085), (0.135, 0.085), (0.135, 0.026),
+            (0.115, 0.006), (0.011, 0.006)], 0.092)
+    w.poly([(-0.035, 0.065), (0.045, 0.038), (0.016, -0.014), (-0.031, -0.084),
+            (-0.095, -0.056), (-0.052, 0.01)], 0.054)
+    w.box((-0.063, 0, -0.07), (0.072, 0.057, 0.012), (0, 24, 0), "trim")
+    w.disc((0.108, 0, 0.029), 0.102, 0.019, slot="trim")  # hinge pin
+    w.disc((0.108, 0, 0.029), 0.105, 0.009)
+    w.poly([(0.006, 0.01), (0.012, -0.05), (0.09, -0.05), (0.11, 0.01),
+            (0.1, 0.01), (0.084, -0.04), (0.02, -0.04), (0.016, 0.01)], 0.018)
+    for x in (0.042, 0.069):
+        w.box((x, 0, -0.005), (0.009, 0.013, 0.033), (0, 18, 0), "trim")
+
+    for y in (-0.032, 0.032):
+        w.cyl((0.24, y, 0.056), 0.22, 0.031)
+        w.cyl((0.193, y, 0.056), 0.025, 0.034, slot="trim")
+        w.link((0.35, y, 0.056), 0.026, 1.0, (0, 90, 0))  # cut muzzle lip
+    w.box((0.24, 0, 0.071), (0.218, 0.014, 0.025))  # rib between the barrels
+    w.box((0.333, 0, 0.087), (0.012, 0.009, 0.012), slot="trim")
+
+
+def bone_die(w):
+    w.box((0, 0, 0), (0.14, 0.14, 0.14), slot="trim")
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    bevel = w.parts[0].modifiers.new("Rounded edges", "BEVEL")
+    bevel.width = 0.012
+    bevel.segments = 3
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+
+    # Raised dark pips. The game scores the upward local axis after the roll, in Unreal's axes (PressureBoneDie.h:
+    # 1 +Z, 6 -Z, 2 +X, 5 -X, 3 +Y, 4 -Y). The import mirrors Blender's Y, so here the 3 goes on -Y and the 4 on +Y.
+    diagonal = [(-1, -1), (1, 1)]
+    corners = diagonal + [(-1, 1), (1, -1)]
+    centre = [(0, 0)]
+    faces = [(2, 1, centre), (2, -1, corners + [(-1, 0), (1, 0)]),
+             (0, 1, diagonal), (0, -1, corners + centre),
+             (1, -1, diagonal + centre), (1, 1, corners)]
+    for axis, sign, pips in faces:
+        disc = (w.cyl, w.disc, w.cylz)[axis]
+        for i, j in pips:
+            loc = [i * 0.037, j * 0.037]
+            loc.insert(axis, sign * 0.07)
+            disc(loc, 0.004, 0.013)
+
+
+def chain_hook_head(w):
+    # Eye at the chain end. A thick shank sweeps forward into a barbed return.
+    w.poly([(0.027, -0.018), (0.166, -0.023), (0.203, -0.019), (0.234, -0.005),
+            (0.258, 0.019), (0.273, 0.052), (0.276, 0.086), (0.266, 0.118),
+            (0.244, 0.144), (0.214, 0.16), (0.178, 0.164), (0.142, 0.155),
+            (0.093, 0.119), (0.174, 0.093), (0.158, 0.121), (0.188, 0.126),
+            (0.211, 0.118), (0.228, 0.1), (0.234, 0.077), (0.228, 0.052),
+            (0.211, 0.033), (0.184, 0.024), (0.027, 0.018)], 0.036)
+    bevel = w.parts[-1].modifiers.new("Forged edges", "BEVEL")
+    bevel.width = 0.005
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    w.link((0, 0, 0), 0.029, 1.0, (90, 0, 0))
+    w.cyl((0.046, 0, 0), 0.028, 0.03, slot="trim")
+    w.cyl((0.07, 0, 0), 0.008, 0.026, slot="trim")
+
+
+def chain_hook(w):
+    w.cylz((0, 0, 0), 0.16, 0.022)
+    for z in (-0.074, 0.074):
+        w.cylz((0, 0, z), 0.02, 0.029, slot="trim")
+    w.link((0.036, 0, 0.074), 0.019, 1.0, (90, 0, 0))
+    w.link((0.049, 0, 0.045), 0.016, 1.5, (0, 62, 0))
+    w.link((0.073, 0, 0.026), 0.016, 1.5, (90, 0, 0), "trim")
+    w.link((0.099, 0, 0.046), 0.016, 1.5, (0, -40, 0))
+
+    # Hang the same head vertically from the last link.
+    start = len(w.parts)
+    chain_hook_head(w)
+    hang = Euler((0, math.pi / 2, 0))
+    for part in w.parts[start:]:
+        part.rotation_euler.rotate(hang)
+        part.location.rotate(hang)
+        part.location += Vector((0.133, 0, 0.074))
+
+
 def nailgun(w):
     w.box((0.1, 0, 0.05), (0.26, 0.07, 0.11))
     w.cyl((0.28, 0, 0.06), 0.1, 0.02)
@@ -355,6 +508,42 @@ def railcannon(w):
     w.box((0.06, 0, 0.05), (0.22, 0.08, 0.12))
     w.box((-0.06, 0, -0.03), (0.05, 0.05, 0.12), (0, 15, 0))
     w.ball((0.0, 0, 0.14), 0.03, "trim")
+
+
+def sniper_rifle(w):
+    # The receiver outline keeps the joined mesh's origin at the grip.
+    w.poly([(-0.05, 0.015), (-0.05, 0.05), (-0.034, 0.066), (0.224, 0.066),
+            (0.224, 0.012), (0.18, -0.008), (0.09, -0.008), (0.075, 0), (-0.02, 0)], 0.058)
+    w.disc((0.005, -0.049, 0.027), 0.064, 0.008, (32, 0, 0))  # right-hand bolt
+    w.ball((0.005, -0.077, 0.01), 0.016, "trim")
+    w.box((-0.014, 0, -0.05), (0.046, 0.038, 0.126), (0, 16, 0))
+    w.box((0.05, 0, -0.038), (0.086, 0.018, 0.01))  # trigger guard
+    w.box((0.087, 0, -0.02), (0.01, 0.018, 0.042))
+    w.box((0.041, 0, -0.011), (0.01, 0.012, 0.029), (0, -18, 0), "trim")
+    w.box((0.14, 0, -0.042), (0.076, 0.043, 0.08))  # box magazine
+    w.box((0.14, 0, -0.084), (0.082, 0.048, 0.012), slot="trim")
+
+    w.poly([(-0.285, 0.052), (-0.04, 0.052), (-0.04, 0.02), (-0.15, 0.009),
+            (-0.246, -0.062), (-0.285, -0.062)], 0.046)
+    w.box((-0.29, 0, -0.005), (0.02, 0.054, 0.134))  # butt pad
+    w.box((-0.191, 0, 0.06), (0.146, 0.052, 0.022), slot="trim")  # cheek rest
+    w.poly([(0.21, 0.054), (0.453, 0.054), (0.425, 0.008), (0.21, 0.008)], 0.05)
+    for x in (0.352, 0.38, 0.408):
+        w.box((x, 0, 0.031), (0.012, 0.053, 0.034), (0, 28, 0), "trim")
+    w.cyl((0.61, 0, 0.04), 0.38, 0.012)
+    w.cyl((0.816, 0, 0.04), 0.068, 0.022, slot="trim")  # muzzle brake
+    w.cyl((0.8, 0, 0.04), 0.01, 0.023)
+
+    scope_z = 0.11
+    w.cyl((0.14, 0, scope_z), 0.24, 0.02)
+    w.cyl((0.01, 0, scope_z), 0.06, 0.025)  # eyepiece
+    w.cyl((0.268, 0, scope_z), 0.064, 0.032)  # objective
+    w.cyl((0.286, 0, scope_z), 0.009, 0.033, slot="trim")
+    for x in (0.068, 0.202):
+        w.box((x, 0, 0.078), (0.03, 0.034, 0.032))
+        w.cyl((x, 0, scope_z), 0.022, 0.024)
+    w.cylz((0.135, 0, 0.136), 0.024, 0.015, slot="trim")
+    w.disc((0.135, 0.026, scope_z), 0.024, 0.015, slot="trim")
 
 
 def knives(w):
@@ -486,11 +675,64 @@ def coin(w):
 
 
 def greatsword(w):
-    w.box((0.62, 0, 0), (1.0, 0.014, 0.1))  # the blade
-    w.cone((1.12, 0, 0), 0.1, 0.05)  # the point (read as a taper)
-    w.box((0.09, 0, 0), (0.025, 0.2, 0.03), slot="trim")  # the crossguard
-    w.cyl((0.0, 0, 0), 0.15, 0.018)  # the grip
-    w.ball((-0.09, 0, 0), 0.03, "trim")  # the pommel
+    # Zweihander. The blade is built in grip space so join() keeps the main hand at zero.
+    # YZ section from edge to edge, with a recessed fuller on both flats.
+    flat = [(0.006, -0.018), (0.006, -0.008), (0.003, 0), (0.006, 0.008), (0.006, 0.018)]
+    section = [(0, -0.030)] + flat + [(0, 0.030)] + [(-y, z) for y, z in reversed(flat)]
+    n = len(section)
+    verts = [(x, y * scale, z * scale) for x, scale in ((0.26, 1.0), (1.065, 0.72)) for y, z in section]
+    verts.append((1.20, 0, 0))
+    faces = [tuple(reversed(range(n)))]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append((i, j, n + j, n + i))
+        faces.append((n + i, n + j, 2 * n))
+    mesh = bpy.data.meshes.new("blade")
+    mesh.from_pydata(verts, [], faces)
+    blade = bpy.data.objects.new("blade", mesh)
+    bpy.context.collection.objects.link(blade)
+    mesh.materials.append(material("body"))
+    w.parts.append(blade)
+
+    # Long grip with a swell between the hands and a pear-shaped counterweight.
+    w.cyl((-0.12, 0, 0), 0.37, 0.016)
+    w.cyl((-0.12, 0, 0), 0.116, 0.019)
+    for i in range(9):
+        w.cyl((-0.28 + i * 0.04, 0, 0), 0.029, 0.022 if 2 < i < 6 else 0.019, slot="trim")
+        for v in w.parts[-1].data.vertices:  # Slant the seams while keeping the wrap snug.
+            v.co.z -= 0.15 * v.co.x
+    w.cyl((-0.295, 0, 0), 0.017, 0.024)
+    w.ball((-0.33, 0, 0), 0.039, "trim")
+    for v in w.parts[-1].data.vertices:
+        v.co.y *= 1 - 0.35 * v.co.x
+        v.co.z *= 1 - 0.35 * v.co.x
+    w.cyl((-0.367, 0, 0), 0.009, 0.015)
+
+    # Turn the guard outline into the XY plane. Its tips sweep forward around the blade.
+    arm = [(0.059, 0), (0.068, 0.155), (0.071, 0.19), (0.097, 0.21),
+           (0.122, 0.207), (0.098, 0.177), (0.093, 0.152), (0.101, 0)]
+    w.poly(arm + [(x, -y) for x, y in reversed(arm[1:-1])], 0.026, "trim")
+    w.parts[-1].rotation_euler.x = math.pi / 2
+    bevel = w.parts[-1].modifiers.new("Guard edges", "BEVEL")
+    bevel.width = 0.004
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    w.cyl((0.08, 0, 0), 0.052, 0.034)
+    w.cyl((0.08, 0, 0), 0.034, 0.037, slot="trim")
+    for side in (-1, 1):
+        w.link((0.08, 0, side * 0.024), 0.049, 0.77, (0, 90, 0))
+
+    # Wrapped ricasso, with the two parrying hooks swept back in the blade plane.
+    w.cyl((0.185, 0, 0), 0.178, 0.015)
+    for i in range(4):
+        w.cyl((0.127 + i * 0.038, 0, 0), 0.033, 0.018, slot="trim")
+    w.cyl((0.267, 0, 0), 0.03, 0.023)
+    hook = [(0.254, 0.012), (0.253, 0.042), (0.222, 0.088),
+            (0.26, 0.069), (0.292, 0.032), (0.301, 0.019)]
+    for side in (-1, 1):
+        w.poly([(x, side * z) for x, z in hook], 0.018, "trim")
+        bevel = w.parts[-1].modifiers.new("Hook edges", "BEVEL")
+        bevel.width = 0.002
+        bpy.ops.object.modifier_apply(modifier=bevel.name)
 
 
 def shoto(w):
@@ -532,9 +774,12 @@ def shoto_sheath(w):
 
 
 WEAPONS = {
+    "MachineGun": machine_gun,
     "AssaultRifle": assault_rifle, "HandCannon": hand_cannon, "Shotgun": shotgun, "SuperShotgun": super_shotgun, "Nailgun": nailgun,
     "RocketArm": rocket_arm, "Railcannon": railcannon, "Knives": knives, "ChainWhip": chain_whip, "KusaHandle": kusa_handle, "KusaSickle": kusa_sickle, "KusaBall": kusa_ball, "KusaLink": kusa_link, "KusaLinkGold": kusa_link_gold, "FlameArm": flame_arm,
     "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath,
+    "SniperRifle": sniper_rifle,
+    "SawedOff": sawed_off, "BoneDie": bone_die, "ChainHook": chain_hook, "ChainHookHead": chain_hook_head,
     "LightningGun": lightning_gun,
     "GrenadeLauncher": grenade_launcher, "GrenadeShell": grenade_shell, "StakeGun": stake_gun, "Stake": stake,
     "ReactorOrb": reactor_orb, "ReactorCore": reactor_core, "TrickCleaver": trick_cleaver, "TrickCleaverLong": trick_cleaver_long,

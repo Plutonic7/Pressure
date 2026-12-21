@@ -40,8 +40,6 @@ public:
 	bool IsAttachedTo(const APressureCharacter* Who) const;
 	/** Server: your own gunshot passing through your flying blade sends it where you aim (a trick). */
 	void TryTrickShot(const FVector& Origin, const FVector& Dir, float Range);
-	/** Server: a finished combo gives the sword back at once. */
-	void ServerRestore();
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;

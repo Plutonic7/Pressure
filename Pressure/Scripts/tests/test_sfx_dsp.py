@@ -42,30 +42,13 @@ def test_ui_and_combo_sounds(ns):
     assert dur("S_UiHover") <= 0.04 and dur("S_UiClick") <= 0.07, "menu sounds must be short"
     assert peak("S_PerfectParry") > 2 * peak("S_UiClick"), "perfect parry is the loudest cue"
     assert peak("S_Parry") < peak("S_PerfectParry"), "a normal parry is quieter than a perfect one"
-    for name in ("S_RankUp_C", "S_RankUp_B", "S_RankUp_A", "S_RankUp_S", "S_Finisher"):
+    for name in ("S_RankUp_C", "S_RankUp_B", "S_RankUp_A", "S_RankUp_S"):
         assert peak(name) <= 0.41, name + " must stay in the background"
         assert dur(name) <= 0.62, name + " must be short"
     assert peak("S_RankUp_C") < peak("S_RankUp_B") < peak("S_RankUp_S"), "ranks step up in level"
     # Warm vs bright: a rank-up is mostly low frequency, the perfect parry mostly high.
     zero_cross = lambda xs: sum(1 for a, b in zip(xs, xs[1:]) if (a < 0) != (b < 0)) / (len(xs) / ns["RATE"])
     assert zero_cross(s["S_RankUp_A"]) < 0.5 * zero_cross(s["S_PerfectParry"]), "rank-up must sound lower than the parry"
-
-
-def test_finisher_sounds(ns):
-    s = ns["make_finisher_sounds"]()
-    names = ["S_FinTheme_%d" % i for i in range(20)] + ["S_FinShape_%d" % i for i in range(4)] + \
-            ["S_FinEffect_%d" % i for i in range(4)] + ["S_FinSpecial_%d" % i for i in range(5)]
-    assert sorted(s) == sorted(names), "expected exactly the 33 finisher sounds, got {}".format(sorted(set(s) ^ set(names)))
-    for name in names:
-        peak = max(abs(x) for x in s[name])
-        assert 0.05 < peak <= 0.36, "{} peak {:.2f} must be audible but quiet".format(name, peak)
-        assert len(s[name]) / ns["RATE"] <= 0.75, "{} is too long".format(name)
-    keys = [tuple(round(x, 4) for x in s[n][::53]) for n in names]
-    assert len(set(keys)) == len(names), "two finisher sounds are identical"
-    # Layers must not shadow the parry chime: the themes are low or mid; the parry is high and bright.
-    zero_cross = lambda xs: sum(1 for a, b in zip(xs, xs[1:]) if (a < 0) != (b < 0)) / (len(xs) / ns["RATE"])
-    parry = ns["make_ui_and_combo_sounds"]()["S_PerfectParry"]
-    assert zero_cross(s["S_FinTheme_0"]) < 0.5 * zero_cross(parry), "the bleed theme must sound lower than the parry"
 
 
 def test_combat_feedback_sounds(ns):
@@ -87,7 +70,7 @@ def test_combat_feedback_sounds(ns):
 def main():
     ns = load()
     failures = 0
-    for name, fn in [("test_click_is_short_transient", test_click_is_short_transient), ("test_ui_and_combo_sounds", test_ui_and_combo_sounds), ("test_finisher_sounds", test_finisher_sounds), ("test_combat_feedback_sounds", test_combat_feedback_sounds)]:
+    for name, fn in [("test_click_is_short_transient", test_click_is_short_transient), ("test_ui_and_combo_sounds", test_ui_and_combo_sounds), ("test_combat_feedback_sounds", test_combat_feedback_sounds)]:
         try:
             fn(ns)
             print("PASS", name)

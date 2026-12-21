@@ -47,6 +47,8 @@ public:
 	float GetSuperJumpLeft() const;
 	/** Owner: jump pressed. True if it was the super jump (and so the ordinary jump should not happen). */
 	bool TrySuperJump();
+	/** Owner: 1 just used, 0 ready: the greatsword's whirlwind (alt fire). For the HUD. */
+	float GetWhirlwindCooldown() const;
 	/** Owner: the shot V would parry now, with the seconds until it lands. */
 	APressureProjectile* FindParryable(float& OutSeconds) const;
 	/** Owner: your returning axe, if V would smack it now. */
@@ -55,7 +57,8 @@ public:
 	void RequestSlot(int32 Index);
 	void RequestCycle(int32 Dir);
 	void FirePressed();
-	void FireReleased() { bTriggerHeld = false; }
+	/** Also lets go of the grapple in hold mode (Toggle grapple off). */
+	void FireReleased();
 	/** Server: bullets (or nails) that struck the level leave holes in it on every machine. */
 	void ShowBulletHoles(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals) { MulticastBulletHoles(Points, Normals); }
 	/** Server: one of this character's blasts (rocket, grenade, reactor orb) went off. Every machine sees a flash and nearby views shake. */
@@ -66,6 +69,10 @@ public:
 	void InspectPressed();
 	/** Right click: the held weapon's alternate use. The trick cleaver changes form, and the change is itself a swing. */
 	void AltFirePressed();
+	/** Right click let go: the sniper's scope comes down. */
+	void AltFireReleased();
+	/** How far the sniper's scope is raised on this screen, 0 (at the hip, or not holding the sniper) to 1 (FPressureSniperRules). */
+	float GetScopeAlpha() const;
 	/** The trick cleaver's current form (every machine). */
 	bool IsCleaverLong() const { return bCleaverLong; }
 	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
@@ -82,8 +89,6 @@ public:
 	uint32 ReadyMask() const;
 	/** Charges, blood and kill refills for damage this character did. */
 	void ServerDealt(AActor* Victim, float Damage, const FVector& Point, const FVector& Dir);
-	void ServerRestore();
-	void OwnerRestore();
 
 	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -104,6 +109,14 @@ public:
 	/** The shotgun's alt fire: eject a core (FPressureArsenalRules::Core*). */
 	UFUNCTION(Server, Reliable)
 	void ServerCoreEject(FVector_NetQuantizeNormal Dir);
+	/** The chain hook's alt fire: the meat hook latched onto Target on the owner's screen (PressureArsenalMeatHook.cpp). */
+	UFUNCTION(Server, Reliable)
+	void ServerMeatHook(AActor* Target);
+	/** The server would not allow that hook: the owner lets go at once. */
+	UFUNCTION(Client, Reliable)
+	void ClientMeatHookRefused(AActor* Target);
+	/** Owner: the enemy the meat hook would latch onto now, or null (also drives the HUD's lock marker). */
+	AActor* FindMeatHookTarget() const;
 	/** The debug third-person camera (F3) shows you the weapon other players see in your hand. */
 	void SetOwnerSeesBody(bool bSee);
 
@@ -150,6 +163,16 @@ private:
 	bool bCleaverLong = false;          // every machine: the server's flip tells everyone
 	float NextCleaverFlip = 0.f;        // owner
 	float ServerNextCleaverFlip = 0.f;  // server
+	/** Owner: fire the meat hook at the enemy nearest the crosshair, predicting the pull at once. */
+	void FireMeatHook();
+	/** Owner: raise or lower the sniper's scope, telling the server (which judges the scoped shot). */
+	void SetScope(bool bUp);
+	UFUNCTION(Server, Reliable)
+	void ServerSetScope(bool bUp);
+	bool bScopeUp = false;              // owner: the sniper's scope is held up
+	float ScopeUpAt = 0.f;              // owner: when it went up
+	bool bServerScopeUp = false;        // server
+	float ServerScopeUpAt = 0.f;        // server
 	float NextCore = 0.f;               // owner: the shotgun's core eject
 	float ServerNextCore = 0.f;         // server
 	/** A brief light at the muzzle of a shot (FPressureShakeRules::MuzzleFlash); every machine but a dedicated server. */
@@ -163,8 +186,39 @@ private:
 	bool bFeelStarted = false;
 	bool bWasFalling = false;
 	float FallSpeed = 0.f;
-	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
+	/** The greatsword's stab, the third attack of its string (PressureArsenalGreatsword.cpp, rules in PressureGreatsword.h): a
+	 *  fast dash along the aim. It stops in the first enemy on the way; a miss carries you the full range. */
 	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
+	/** Server: carries you Distance along Velocity, re-sent every 0.05 s so friction cannot eat it (bFlat: keep your own Z;
+	 *  bStop: stand still at the end). */
+	void HoldDash(const FVector& Velocity, float Distance, bool bFlat, bool bStop);
+	bool bCarryFlat = false;
+	bool bCarryStop = false;
+	FVector CarryFrom = FVector::ZeroVector;
+	float CarryDistance = 0.f;
+	/** Owner: the greatsword's alt fire, the whirlwind (PressureArsenalWhirlwind.cpp). */
+	void FireWhirlwind();
+	UFUNCTION(Server, Reliable)
+	void ServerWhirlwind(FVector_NetQuantizeNormal Dir);
+	/** Every machine: the whirlwind's slash, a ring of radius WhirlwindRadius around Center. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastWhirlwindRing(FVector_NetQuantize Center);
+	/** Every machine: play a greatsword move's first-person motion (the whirlwind's; the string's play through MulticastFired). */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastGreatswordMove(uint8 Move);
+	int32 SwordStep = 0;                          // owner: the string's step just thrown (FPressureGreatswordRules::NextStep)
+	float SwordStepTime = -10.f;
+	int32 ServerSwordStep = 0;                    // server
+	float ServerSwordTime = -10.f;
+	int32 SwordMoveStep = 0;                      // every machine: the string step its swing motion shows
+	float LastSwordFire = -10.f;
+	float NextWhirlwind = 0.f;                    // owner
+	float ServerNextWhirlwind = 0.f;              // server
+	FTimerHandle WhirlwindTimer;                  // server: the rush's ticks
+	FVector WhirlwindFrom = FVector::ZeroVector;  // server: where the rush started
+	FVector WhirlwindDirection = FVector::ForwardVector;
+	float WhirlwindStart = 0.f;
+	TArray<TWeakObjectPtr<AActor>> WhirlwindCut;  // server: each victim is cut once per whirlwind
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
 	void ServerNail();
 	void ShowWeapon();

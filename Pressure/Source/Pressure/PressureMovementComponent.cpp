@@ -51,6 +51,7 @@ namespace
 		float SavedSlideBoostCooldown = 0.f;
 		float SavedSlideElapsed = 0.f;
 		UPressureMovementComponent::FGrappleState SavedGrapple;
+		UPressureMovementComponent::FMeatHookState SavedHook;
 		UPressureMovementComponent::FMantleState SavedMantle;
 		UPressureMovementComponent::FMonkeyBarState SavedBar;
 		bool bSavedMantling = false;
@@ -70,6 +71,7 @@ namespace
 			SavedSlideBoostCooldown = 0.f;
 			SavedSlideElapsed = 0.f;
 			SavedGrapple = UPressureMovementComponent::FGrappleState();
+			SavedHook = UPressureMovementComponent::FMeatHookState();
 			SavedMantle = UPressureMovementComponent::FMantleState();
 			SavedBar = UPressureMovementComponent::FMonkeyBarState();
 			bSavedMantling = false;
@@ -95,6 +97,7 @@ namespace
 			if (bSavedWantsToDash || Other->bSavedWantsToDash
 				|| bSavedWantsToGrapple || Other->bSavedWantsToGrapple
 				|| SavedGrapple.bAttached || Other->SavedGrapple.bAttached
+				|| SavedHook.Target.IsValid() || Other->SavedHook.Target.IsValid()
 				|| bSavedMantling || Other->bSavedMantling
 				|| bSavedOnBar || Other->bSavedOnBar
 				|| bSavedReeling || Other->bSavedReeling
@@ -122,6 +125,7 @@ namespace
 				SavedSlideElapsed = Move->GetSlideElapsed();
 				bSavedWantsToGrapple = Move->WantsToGrapple();
 				SavedGrapple = Move->GetGrappleState();
+				SavedHook = Move->GetMeatHookState();
 				SavedMantle = Move->GetMantleState();
 				SavedBar = Move->GetMonkeyBarState();
 				bSavedMantling = Move->IsMantling();
@@ -143,6 +147,7 @@ namespace
 				Move->SetSlideElapsed(SavedSlideElapsed);
 				Move->SetWantsToGrapple(bSavedWantsToGrapple);
 				Move->SetGrappleState(SavedGrapple);
+				Move->SetMeatHookState(SavedHook);
 				Move->SetMantleState(SavedMantle);
 				Move->SetMonkeyBarState(SavedBar);
 			}
@@ -474,12 +479,13 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 		CharacterOwner->bPressedJump = false;
 	}
 	UpdateGrapple(DeltaSeconds);
+	UpdateMeatHook(DeltaSeconds);
 	UpdateReel();
 	UpdateDashChase(DeltaSeconds);
 
 	// In the air: a bar at your head comes first, then a ledge in front (mantle), then a wall beside
 	// you (wall run).
-	if (IsFalling() && !IsGrappling() && !IsReeling())
+	if (IsFalling() && !IsGrappling() && !IsReeling() && !IsMeatHooked())
 	{
 		if (!TryMonkeyBar(DeltaSeconds) && !TryMantle())
 		{
@@ -710,6 +716,10 @@ float UPressureMovementComponent::GetGravityZ() const
 {
 	// Fast fall: heavier on the way down, only in plain falling (not wall runs, grapple swings or bars).
 	const float Base = Super::GetGravityZ();
+	if (IsMeatHooked())
+	{
+		return 0.f; // the meat hook hauls you in a straight line; gravity is back the moment it lets go
+	}
 	if (MovementMode == MOVE_Falling && !IsGrappling())
 	{
 		return Base * FallingGravityScale(Velocity.Z, FastFallGravityMultiplier);
@@ -1318,7 +1328,7 @@ void UPressureMovementComponent::PerformDash()
 
 	// Mid combo, a dash goes at the enemy you are looking at. A few degrees of slack (DashAssistDegrees) so you need not be dead on.
 	const bool bHoming = HomingActive();
-	if (const APressureCharacter* Me = Cast<APressureCharacter>(CharacterOwner); Me && Me->GetCombo() && (bHoming || Me->GetCombo()->Get().bTree))
+	if (const APressureCharacter* Me = Cast<APressureCharacter>(CharacterOwner); Me && Me->GetCombo() && (bHoming || Me->GetCombo()->Get().Rank >= 1))
 	{
 		const AController* Controller = Me->GetController();
 		const FVector Eye = UpdatedComponent->GetComponentLocation() + FVector(0.f, 0.f, Me->BaseEyeHeight);
@@ -1591,6 +1601,7 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 				Grapple.Anchor = Hit.ImpactPoint;
 				Grapple.TimeRemaining = GrappleMaxDuration;
 				ReleaseMonkeyBar(); // the hook pulls you off a bar
+				EndMeatHook(EMeatHookEnd::Switched); // one rope at a time: the grapple wins
 			}
 		}
 	}

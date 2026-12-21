@@ -23,7 +23,10 @@ DEST_ROOT = "/Game/Pressure/Arsenal"
 NAMES = ("AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
          "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "ShotoSheath", "KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold",
          "LightningGun", "GrenadeLauncher", "StakeGun", "ReactorOrb", "TrickCleaver",
-         "GrenadeShell", "Stake", "ReactorCore", "TrickCleaverLong")
+         "GrenadeShell", "Stake", "ReactorCore", "TrickCleaverLong",
+         "SniperRifle",  # 2026-12-20: Astra's blockout; no Ashen Forge version yet, so import it with PRESSURE_ART_STYLE=Blockout
+         "SawedOff", "BoneDie", "ChainHook", "ChainHookHead",  # 2026-12-21: Astra's blockouts, the same way (ChainHookHead: the thrown hook)
+         "MachineGun")  # 2026-12-21: Astra's blockout
 
 PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
           "ShotoSheath": "Shoto", "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",

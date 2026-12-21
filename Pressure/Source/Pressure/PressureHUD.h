@@ -26,7 +26,7 @@ class UTextureRenderTarget2D;
  *   top right      combo meter: a steel letter in broken glass, its heat the charge and time left; title, feed of hits
  *   top centre     the enemy in front of you: name and pressure
  *   bottom left    seven weapon slots, pressure valve, dash charges, grapple, Shoto
- *   centre         crosshair with hit marker, lit weapons to its right, parry prompt lower left
+ *   centre         crosshair with hit marker, parry prompt lower left
  *   top left       speedometer and FPS, small, both toggled in Settings > Gameplay (testing aids)
  *   screen edges   red flash when you take damage, pulsing when your pressure is critical
  *
@@ -52,10 +52,6 @@ public:
 	void AddFeed(const FString& Label, int32 Count, bool bTrick);
 	/** The one MOMENTUM feed line: updates its number in place; bEnded locks it as the final score. */
 	void SetMomentum(int32 Past, bool bEnded);
-	/** The finisher's name lands under the combo letter, in gold. */
-	void ShowFinisher(const FString& Word, const FPressureRules::FFinisherSound& Sound);
-	/** Someone's ultimate is winding up on you. */
-	void ShowWarning(const FString& Word, float Seconds);
 	/** A short line under the crosshair, e.g. why a key did nothing. */
 	void ShowNotice(const FString& InText);
 	/** The storage locker's contents (opens and closes with E at the locker). */
@@ -92,7 +88,7 @@ protected:
 	void DrawReadouts(const UPressureGameUserSettings& Settings);
 	/** The combo meter. bAlwaysShow: draw it even with no combo yet (at the training dummy). */
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
-	/** Lit weapons, parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
+	/** Parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
 	// Folded into DrawVitals / DrawComboMeter; kept so APressureShipHUD compiles until the ship hub is removed.
@@ -212,6 +208,12 @@ private:
 	/** Sight results for this frame: every draw pass uses the same eye point. */
 	TMap<const AActor*, bool> SightCache;
 	void GatherFrameActors();
+	/** With the chain hook in hand: the meat hook's lock marker on the enemy right click would hook, or its recharge bar, and the throw's recharge. */
+	void DrawMeatHookInfo(const APressureCharacter& Me, const class UPressureMovementComponent& Move, const FVector2D& Center);
+	/** The sniper's scope lens over the whole view once it is raised (PressureHUDScope.cpp). True if drawn: then no crosshair. */
+	bool DrawScope(const FVector2D& Center);
+	/** The face showing on each thrown bone die, above it (PressureHUDScope.cpp). */
+	void DrawDiceFaces();
 	bool SightCached(const AActor* Who, const FVector& Eye);
 
 	// Banner
@@ -236,10 +238,6 @@ private:
 	bool bWasInCombo = false;
 	float FeedEndTime = 0.f;
 	int32 ShownRank = 0;
-	FString FinisherText;
-	float FinisherTime = -10.f;
-	FString WarningWord;
-	float WarningEnd = 0.f;
 	TArray<TWeakObjectPtr<APressureProjectile>> CuedShots; // incoming shots already beeped for
 	float NextCueTime = 0.f;
 	TWeakObjectPtr<const AActor> EnemyShown;

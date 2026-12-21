@@ -22,14 +22,14 @@ bool FMovementTuningDefaults::RunTest(const FString&)
 	TestEqual(TEXT("wall runs keep the old acceleration (1024 x 1.6)"), CMC->WallRunAcceleration, 1638.4f, 0.01f);
 	TestEqual(TEXT("gravity scale (0.85 -> 1.15, 2026-12-11)"), CMC->GravityScale, 1.15f, 0.0001f);
 	TestEqual(TEXT("jump speed keeps ~160 cm jumps under the heavier gravity"), CMC->JumpZVelocity, 600.f, 0.01f);
-	TestEqual(TEXT("wall bounce up"), CMC->WallJumpUpSpeed, 450.f, 0.01f);
+	TestEqual(TEXT("wall bounce up (450 -> 400, 2026-12-21)"), CMC->WallJumpUpSpeed, 400.f, 0.01f);
 	TestEqual(TEXT("wall-run gravity rising (1.0 x 0.85/1.15)"), CMC->WallRunGravityScaleRising, 0.74f, 0.0001f);
 	TestEqual(TEXT("wall-run gravity holding (0.15 x 0.85/1.15)"), CMC->WallRunGravityScaleHolding, 0.11f, 0.0001f);
 	TestEqual(TEXT("wall-run gravity idle (0.6 x 0.85/1.15)"), CMC->WallRunGravityScaleIdle, 0.44f, 0.0001f);
 	TestEqual(TEXT("fast fall"), CMC->FastFallGravityMultiplier, 1.25f, 0.0001f);
 	TestEqual(TEXT("coyote time"), CMC->CoyoteTime, 0.1f, 0.0001f);
 	TestEqual(TEXT("jump buffer"), CMC->JumpBufferTime, 0.1f, 0.0001f);
-	TestEqual(TEXT("wall bounce push-off (650 -> 500, x 1.6 speed scale)"), CMC->WallJumpOffSpeed, 800.f, 0.01f);
+	TestEqual(TEXT("wall bounce push-off (650 -> 500 -> 400 on 2026-12-21, x 1.6 speed scale)"), CMC->WallJumpOffSpeed, 640.f, 0.01f);
 	TestEqual(TEXT("slide glide time"), CMC->SlideGlideTime, 3.f, 0.0001f);
 	TestEqual(TEXT("slide friction"), CMC->SlideFriction, 0.06f, 0.0001f);
 	TestEqual(TEXT("slide decay ramp"), CMC->SlideDecayRampTime, 1.f, 0.0001f);
