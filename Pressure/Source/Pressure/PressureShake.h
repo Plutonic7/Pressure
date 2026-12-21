@@ -54,8 +54,6 @@ struct FPressureShakeRules
 	static float HeldCap(EPressureWeapon W) { return W == EPressureWeapon::LightningGun ? 0.2f : W == EPressureWeapon::AssaultRifle ? 0.3f : 1.f; }
 	/** A melee hit landing (or striking a wall). */
 	static constexpr float ContactTrauma = 0.12f;
-	/** Your combo reaching S. */
-	static constexpr float FinisherTrauma = 0.35f;
 	/** A blast Distance from you: full at the centre, nothing past three times its radius. */
 	static float ExplosionTrauma(float Distance, float Radius)
 	{

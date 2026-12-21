@@ -282,16 +282,6 @@ void UPressureHarpoonComponent::TryTrickShot(const FVector& Origin, const FVecto
 	OnRep_Net();
 }
 
-void UPressureHarpoonComponent::ServerRestore()
-{
-	if (Phase() == EHarpoonPhase::Cooldown)
-	{
-		FHarpoonEvent Event;
-		Event.bCooldownDone = true;
-		Advance(Event);
-	}
-}
-
 void UPressureHarpoonComponent::ServerAttached()
 {
 	APressureCharacter* Owner = Character();

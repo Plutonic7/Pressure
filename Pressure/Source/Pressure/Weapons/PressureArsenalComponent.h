@@ -87,8 +87,6 @@ public:
 	uint32 ReadyMask() const;
 	/** Charges, blood and kill refills for damage this character did. */
 	void ServerDealt(AActor* Victim, float Damage, const FVector& Point, const FVector& Dir);
-	void ServerRestore();
-	void OwnerRestore();
 
 	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;

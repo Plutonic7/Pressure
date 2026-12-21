@@ -19,8 +19,6 @@ using namespace PressureHUDCombo;
 namespace
 {
 	constexpr float ComboFeedLinger = 3.f; // the feed lingers this long after a combo ends
-	constexpr float FinisherHold = 2.f;
-	const FLinearColor ComboGold(1.f, .5f, .07f);
 
 	/** Textured quads collected into one draw call. */
 	struct FSprites
@@ -154,10 +152,8 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		return;
 	}
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
-	const bool bBoost = Character->GetCombo()->IsBoostCarried();
-	const bool bFinisher = !FinisherText.IsEmpty() && Time - FinisherTime < FinisherHold;
 	const bool bActive = Combo.Rank > 0 || Combo.Bar > 0.f;
-	if (!bAlwaysShow && !bFinisher && !bBoost && !bActive && Feed.Num() == 0)
+	if (!bAlwaysShow && !bActive && Feed.Num() == 0)
 	{
 		bComboShown = false;
 		return;
@@ -173,7 +169,7 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 	ShownCharge = bCalm ? Combo.Bar : FMath::FInterpTo(ShownCharge, Combo.Bar, Dt, 14.f);
 
 	// A finished combo stays up with its feed, then the whole meter fades.
-	const float Fade = bActive || bFinisher || bBoost || bAlwaysShow || !bFeedEnded ? 1.f : FMath::Clamp((ComboFeedLinger - (Time - FeedEndTime)) / .6f, 0.f, 1.f);
+	const float Fade = bActive || bAlwaysShow || !bFeedEnded ? 1.f : FMath::Clamp((ComboFeedLinger - (Time - FeedEndTime)) / .6f, 0.f, 1.f);
 	const FVector2D Origin(Canvas->ClipX - S(FromRight), S(FromTop));
 	const float Unit = S(MeterScale);
 	auto At = [&](const FVector2f& P) { return Origin + FVector2D(P) * Unit; };
@@ -269,19 +265,8 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 			U, V, CellW * 2.f / 1024.f, 200.f / 1024.f, White, BLEND_Translucent);
 	}
 
-	// ---- under it: the finisher's name, then what you have landed, newest on top
-	float RowY = 186.f;
-	if (bFinisher || Rank == 3)
-	{
-		// At A the finisher spells itself out as the bar fills; at S it lands, in gold.
-		const FString Word = bFinisher ? FinisherText : FString(FPressureRules::ElementWord(Combo.Element));
-		const int32 Count = bFinisher || bCalm ? Word.Len() : 1 + FMath::FloorToInt(Combo.Bar * Word.Len());
-		const float Age = Time - FinisherTime;
-		const float Pop = bFinisher && !bCalm ? 1.f + .45f * FMath::Square(FMath::Clamp(1.f - Age / .25f, 0.f, 1.f)) : 1.f;
-		const float Alpha = bFinisher ? FMath::Clamp((FinisherHold - Age) / .4f, 0.f, 1.f) : 1.f;
-		AddText(Front, Word, At(FVector2f(0.f, RowY)), 27.f * Pop * Unit, 302.f * Unit, HudWithAlpha(ComboGold, Fade * Alpha), Count);
-		RowY += 34.f;
-	}
+	// ---- under it: what you have landed, newest on top
+	const float RowY = 186.f;
 	auto Row = [&](const FFeedLine& Line, float Position, float Extra, float OutAlpha)
 	{
 		const float Down = FMath::Clamp(Position / (FeedRows - 1), 0.f, 1.f);
@@ -379,7 +364,4 @@ void APressureHUD::DrawComboMeter(const FVector2D& Center, bool bAlwaysShow)
 		}
 	}
 	bComboShown = true;
-
-	const TCHAR* Reward = bBoost ? TEXT("BOOST CARRIED: +150 ON NEXT S") : TEXT("");
-	Text(Reward, Canvas->ClipX * .5f, Canvas->ClipY * .5f + S(70.f), S(16.f), FLinearColor(1.f, .82f, .1f), 1);
 }

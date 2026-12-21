@@ -711,18 +711,6 @@ uint32 UPressureArsenalComponent::ReadyMask() const
 	return Mask;
 }
 
-void UPressureArsenalComponent::ServerRestore()
-{
-	Charges.RefillAll();
-	FMemory::Memzero(ServerNextShot);
-	SendCharges();
-}
-
-void UPressureArsenalComponent::OwnerRestore()
-{
-	FMemory::Memzero(NextShot);
-}
-
 // ---------------------------------------------------------------- owner: trigger and V
 
 void UPressureArsenalComponent::FirePressed()

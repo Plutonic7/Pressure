@@ -1,4 +1,4 @@
-// PRESSURE - the server's combo: movement, hits, timers, finishers.
+// PRESSURE - the server's combo: movement, hits and timers.
 
 #include "Combat/PressureComboComponent.h"
 #include "Combat/PressurePlayerState.h"
@@ -195,7 +195,6 @@ void UPressureComboComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(UPressureComboComponent, Net, COND_OwnerOnly);
-	DOREPLIFETIME(UPressureComboComponent, bBoost); // enemies can see you carry it
 }
 
 bool UPressureComboComponent::CanUse(EPressureWeapon W) const
@@ -207,17 +206,6 @@ bool UPressureComboComponent::CanUse(EPressureWeapon W) const
 void UPressureComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (OrbitLeft > 0.f && Orbit)
-	{
-		OrbitLeft -= DeltaTime;
-		Orbit->SetVisibility(OrbitLeft > 0.f && OrbitTarget.IsValid());
-		if (OrbitTarget.IsValid())
-		{
-			const float Angle = OrbitLeft * 22.f;
-			Orbit->SetWorldLocationAndRotation(OrbitTarget->GetActorLocation() + FVector(FMath::Cos(Angle) * 130.f, FMath::Sin(Angle) * 130.f,
-				Cast<APressureTarget>(OrbitTarget.Get()) ? 100.f : 0.f), FRotator(Angle * 200.f, FMath::RadiansToDegrees(Angle), 0.f));
-		}
-	}
 	if (GetOwner()->HasAuthority())
 	{
 		ServerTick(DeltaTime);
@@ -322,49 +310,6 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 		ClientNote(TEXT("COMBO ENDED"));
 	}
 
-	// ---- ultimates winding up
-	for (int32 i = Ultimates.Num() - 1; i >= 0; --i)
-	{
-		FPending& Pending = Ultimates[i];
-		AActor* Target = Pending.Target.Get();
-		if (!Target || !PressureCombat::IsAlive(Target))
-		{
-			Ultimates.RemoveAt(i);
-			continue;
-		}
-		if (const APressureCharacter* Fighter = Cast<APressureCharacter>(Target))
-		{
-			const bool bDashing = Fighter->GetPressureMovement()->IsDashing();
-			Pending.bEscaped |= bDashing && !Pending.bWasDashing; // a dash started in the wind-up
-			Pending.bWasDashing = bDashing;
-		}
-		Pending.Time -= DeltaTime;
-		if (Pending.Time > 0.f)
-		{
-			continue;
-		}
-		const FVector At = Target->GetActorLocation();
-		if (Pending.bEscaped)
-		{
-			ClientNote(TEXT("THEY DASHED CLEAR"));
-		}
-		else
-		{
-			Damage(Target, 100000.f, At, FVector::UpVector);
-			// The blast around it hurts, but never finishes anyone off.
-			auto Splash = [&](AActor* Other)
-			{
-				if (Other != Target && PressureCombat::IsAlive(Other) && PressureCombat::IsEnemy(Me, Other)
-					&& FVector::Dist(At, Other->GetActorLocation()) <= FPressureRules::UltimateSplashRadius)
-				{
-					Damage(Other, FPressureRules::Landed(PressureCombat::Pressure(Other), FPressureRules::UltimateSplash, 0, false), Other->GetActorLocation(), FVector::UpVector);
-				}
-			};
-			for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Splash(*It); }
-			for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Splash(*It); }
-		}
-		Ultimates.RemoveAt(i);
-	}
 
 	Publish();
 }
@@ -381,8 +326,6 @@ void UPressureComboComponent::Publish()
 	Net.Rank = static_cast<uint8>(State.Rank);
 	Net.Bar = State.BarFraction();
 	Net.TimeLeft = FMath::Max(0.f, State.TimeLeft);
-	Net.Element = State.Element;
-	Net.Shape = State.Shape;
 }
 
 void UPressureComboComponent::Damage(AActor* Victim, float Amount, const FVector& Point, const FVector& Dir)
@@ -431,7 +374,6 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 	{
 		FPressureHitInfo Info;
 		Info.Attack = Strike.Attack;
-		{ const EPressureFireMode M = FPressureArsenalRules::Spec(Strike.Attack).Mode; Info.bMelee = M == EPressureFireMode::Melee || M == EPressureFireMode::Dash; } // whip, shoto, greatsword
 		const UPressureMovementComponent* Move = Me->GetPressureMovement();
 		Info.bMoving = Move->IsWallRunning() || Move->IsSliding() || Move->IsGrappling();
 		const ACharacter* Body = Cast<ACharacter>(Victim);
@@ -452,10 +394,6 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 				: FString(FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
 			ClientFeed(Strike.Attack, Strike.Landed, Strike.Bonus != EPressureTrick::Count || Strike.Trick != EPressureTrick::Count, Label);
 		}
-	}
-	if (State.TakeFinisher())
-	{
-		Finisher(Strike);
 	}
 	Publish();
 }
@@ -498,10 +436,6 @@ void UPressureComboComponent::ServerVolleyHit(int32 VolleyId, FPressureStrike St
 	{
 		State.Extra(Volley->Extra, Strike.Attack);
 		ClientFeed(Strike.Attack, 1, false, FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
-		if (State.TakeFinisher())
-		{
-			Finisher(Strike);
-		}
 	}
 }
 
@@ -509,64 +443,7 @@ void UPressureComboComponent::ServerParried()
 {
 	State.Parry();
 	ClientFeed(EPressureWeapon::Shoto, 1, true, TEXT("PARRY"));
-	if (State.TakeFinisher())
-	{
-		FPressureStrike Strike;
-		Strike.Victim = LastVictim.Get();
-		Strike.Trick = EPressureTrick::Parry;
-		Finisher(Strike);
-	}
 	Publish();
-}
-
-void UPressureComboComponent::Finisher(const FPressureStrike& Strike)
-{
-	APressureCharacter* Me = Character();
-	// A parry that reaches S always gives the ultimate.
-	const bool bParryS = Strike.Trick == EPressureTrick::Parry || Strike.Trick == EPressureTrick::PerfectParry;
-	const EPressureWeapon Payoff = bParryS ? EPressureWeapon::Count : State.Payoff;
-	const FString Word = FPressureRules::FinisherWord(State.Element, Strike.bSmacked);
-	const FPressureRules::FFinisherSound Sound = FPressureRules::FinisherSoundFor(State.Element, State.Shape, Payoff, Strike.bSmacked);
-	const bool bHadBoost = bBoost;
-	const bool bMeleeS = FPressureRules::MostlyMelee(State.MeleeHits, State.AllHits);
-	bBoost = false;
-
-	if (Payoff == EPressureWeapon::Shoto && !Strike.bSmacked)
-	{
-		Vent(FPressureRules::BigVent);
-	}
-	else if (Payoff == EPressureWeapon::Grapple && !Strike.bSmacked)
-	{
-		bBoost = true;
-	}
-	else if (Strike.Victim && PressureCombat::IsAlive(Strike.Victim))
-	{
-		Ultimates.Add({ Strike.Victim, FPressureRules::UltimateWindUp, false, false });
-		if (APressureCharacter* Target = Cast<APressureCharacter>(Strike.Victim))
-		{
-			Target->GetCombo()->ClientWarn(FPressureRules::UltimateWindUp, Word);
-		}
-		if (Strike.bSmacked)
-		{
-			MulticastCyclone(Strike.Victim);
-		}
-	}
-	if (bMeleeS)
-	{
-		Vent(FPressureRules::MeleeSVent);
-		ClientNote(FString::Printf(TEXT("MELEE S  ·  -%.0f%% PRESSURE"), FPressureRules::MeleeSVent));
-	}
-	if (bHadBoost)
-	{
-		Vent(FPressureRules::BigVent); // proposal: the saved boost pays out as an extra vent
-		ClientNote(FString::Printf(TEXT("BOOST  ·  -%.0f%% PRESSURE"), FPressureRules::BigVent));
-	}
-	if (APressurePlayerState* Mine = Me->GetPlayerState<APressurePlayerState>())
-	{
-		++Mine->SCombos;
-	}
-	RestoreCooldowns(); // the combo goes on from S (2026-12-19)
-	ClientFinisher(Word, Sound.Theme, Sound.Shape, Sound.Effect, Sound.Special);
 }
 
 void UPressureComboComponent::DebugSetRank(int32 Rank)
@@ -575,11 +452,8 @@ void UPressureComboComponent::DebugSetRank(int32 Rank)
 	State.Rank = FMath::Clamp(Rank, 0, FPressureRules::MaxRank);
 	if (State.Rank > 0)
 	{
-		State.bFinished = true; // no free finisher
 		State.TimeLeft = FPressureRules::ComboTime;
 		State.Bar = 0.6f * FPressureRules::BarSize(State.Rank);
-		State.Element = EPressureWeapon::Shotgun;
-		State.Shape = EPressureWeapon::HandCannon;
 		// A full feed, so the whole meter can be seen and measured.
 		ClientFeed(EPressureWeapon::Shoto, 1, true, TEXT("PARRY"));
 		for (const EPressureWeapon Weapon : { EPressureWeapon::AssaultRifle, EPressureWeapon::Shoto, EPressureWeapon::HandCannon, EPressureWeapon::Shotgun })
@@ -588,20 +462,6 @@ void UPressureComboComponent::DebugSetRank(int32 Rank)
 		}
 	}
 	Publish();
-}
-
-void UPressureComboComponent::Vent(float Percent)
-{
-	Character()->ServerVent(Percent);
-}
-
-void UPressureComboComponent::RestoreCooldowns()
-{
-	APressureCharacter* Me = Character();
-	Me->GetArsenal()->ServerRestore();
-	Me->GetHarpoon()->ServerRestore();
-	Me->ClearGrappleCooldown();
-	ClientRestored();
 }
 
 void UPressureComboComponent::ServerTookHit()
@@ -617,8 +477,6 @@ void UPressureComboComponent::ServerTookHit()
 void UPressureComboComponent::ServerDied()
 {
 	State.Reset();
-	bBoost = false;
-	Ultimates.Reset();
 	LastVictim.Reset();
 }
 
@@ -648,33 +506,11 @@ void UPressureComboComponent::ClientFeed_Implementation(EPressureWeapon Attack, 
 	}
 }
 
-void UPressureComboComponent::ClientFinisher_Implementation(const FString& Word, int32 Theme, int32 Shape, int32 Effect, int32 Special)
-{
-	if (APressureHUD* HUD = HudOf(Character()))
-	{
-		FPressureRules::FFinisherSound Sound;
-		Sound.Theme = Theme;
-		Sound.Shape = Shape;
-		Sound.Effect = Effect;
-		Sound.Special = Special;
-		HUD->ShowFinisher(Word, Sound);
-	}
-	APressureCameraManager::ShakePawn(Character(), FPressureShakeRules::FinisherTrauma);
-}
-
 void UPressureComboComponent::ClientRankDropped_Implementation()
 {
 	if (APressureHUD* HUD = HudOf(Character()))
 	{
 		HUD->PlayCombatSound(TEXT("Combat/S_ComboFail"));
-	}
-}
-
-void UPressureComboComponent::ClientWarn_Implementation(float Seconds, const FString& Word)
-{
-	if (APressureHUD* HUD = HudOf(Character()))
-	{
-		HUD->ShowWarning(Word, Seconds);
 	}
 }
 
@@ -693,40 +529,6 @@ void UPressureComboComponent::ClientGrappleRestored_Implementation()
 		Me->ClearGrappleCooldownLocal();
 		if (APressureHUD* HUD = HudOf(Me)) { HUD->ShowNotice(TEXT("GRAPPLE RESTORED")); }
 	}
-}
-
-void UPressureComboComponent::ClientRestored_Implementation()
-{
-	APressureCharacter* Me = Character();
-	if (!Me)
-	{
-		return;
-	}
-	Me->GetArsenal()->OwnerRestore();
-	Me->ClearGrappleCooldownLocal();
-	if (APressureHUD* HUD = HudOf(Me))
-	{
-		HUD->ShowNotice(TEXT("COOLDOWNS RESTORED"));
-	}
-}
-
-void UPressureComboComponent::MulticastCyclone_Implementation(AActor* Target)
-{
-	if (GetNetMode() == NM_DedicatedServer || !Target)
-	{
-		return;
-	}
-	if (!Orbit)
-	{
-		Orbit = NewObject<UStaticMeshComponent>(GetOwner());
-		Orbit->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-		Orbit->SetCollisionProfileName(TEXT("NoCollision"));
-		Orbit->SetAbsolute(true, true, true);
-		Orbit->RegisterComponent();
-		Orbit->SetWorldScale3D(FVector(0.7f, 0.08f, 0.35f));
-	}
-	OrbitTarget = Target;
-	OrbitLeft = FPressureRules::UltimateWindUp;
 }
 
 void UPressureComboComponent::BeginPlay()

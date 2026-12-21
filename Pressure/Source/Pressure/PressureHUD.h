@@ -52,10 +52,6 @@ public:
 	void AddFeed(const FString& Label, int32 Count, bool bTrick);
 	/** The one MOMENTUM feed line: updates its number in place; bEnded locks it as the final score. */
 	void SetMomentum(int32 Past, bool bEnded);
-	/** The finisher's name lands under the combo letter, in gold. */
-	void ShowFinisher(const FString& Word, const FPressureRules::FFinisherSound& Sound);
-	/** Someone's ultimate is winding up on you. */
-	void ShowWarning(const FString& Word, float Seconds);
 	/** A short line under the crosshair, e.g. why a key did nothing. */
 	void ShowNotice(const FString& InText);
 	/** The storage locker's contents (opens and closes with E at the locker). */
@@ -242,10 +238,6 @@ private:
 	bool bWasInCombo = false;
 	float FeedEndTime = 0.f;
 	int32 ShownRank = 0;
-	FString FinisherText;
-	float FinisherTime = -10.f;
-	FString WarningWord;
-	float WarningEnd = 0.f;
 	TArray<TWeakObjectPtr<APressureProjectile>> CuedShots; // incoming shots already beeped for
 	float NextCueTime = 0.f;
 	TWeakObjectPtr<const AActor> EnemyShown;

@@ -1,5 +1,5 @@
 // PRESSURE - the combat HUD: combat events, weapon slots and the pressure gauge, enemy bar, parry prompt, homing brackets,
-// finisher warning and the earned-weapon choice. Every word goes through Text/BigText (PressureTech).
+// the earned-weapon choice. Every word goes through Text/BigText (PressureTech).
 
 #include "PressureHUD.h"
 #include "PressureHUDCombo.h"
@@ -191,33 +191,6 @@ void APressureHUD::SetMomentum(int32 Past, bool bEnded)
 	if (bEnded) { Line.Time = Time; } // pops once more as it locks
 }
 
-void APressureHUD::ShowFinisher(const FString& Word, const FPressureRules::FFinisherSound& Sound)
-{
-	FinisherText = Word;
-	FinisherTime = Time;
-	Feed.Reset(); // the words that built it make way for its name; the combo goes on
-	FeedOut.Reset();
-	// The finisher sound is layered from the choices that made the word (theme + shape + effect), or one of the special words'.
-	const TArray<FString> Names = FPressureRules::FinisherSoundNames(Sound);
-	for (const FString& Name : Names)
-	{
-		if (USoundBase* Layer = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/")) + Name)))
-		{
-			UGameplayStatics::PlaySound2D(this, Layer);
-		}
-	}
-}
-
-void APressureHUD::ShowWarning(const FString& Word, float Seconds)
-{
-	WarningWord = Word;
-	WarningEnd = Time + Seconds;
-	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/S_GrappleFire")))
-	{
-		UGameplayStatics::PlaySound2D(this, Sound, 1.f, 0.45f); // shortcut: reused sound, give ultimates their own
-	}
-}
-
 void APressureHUD::UpdateCombat(float DeltaTime)
 {
 	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
@@ -230,7 +203,7 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	const FPressureComboNet& Combo = Character->GetCombo()->Get();
 	if (Combo.Rank > ShownRank)
 	{
-		static const TCHAR* RankSounds[] = { TEXT(""), TEXT("S_RankUp_C"), TEXT("S_RankUp_B"), TEXT("S_RankUp_A"), TEXT(""), TEXT("S_RankUp_S"), TEXT("S_RankUp_S") }; // S: the finisher sound covers it
+		static const TCHAR* RankSounds[] = { TEXT(""), TEXT("S_RankUp_C"), TEXT("S_RankUp_B"), TEXT("S_RankUp_A"), TEXT("S_RankUp_S"), TEXT("S_RankUp_S"), TEXT("S_RankUp_S") };
 		const float Duck = Character->GetArsenal() && Character->GetArsenal()->SecondsSincePerfectCue() < 0.35f ? 0.5f : 1.f; // under a perfect parry
 		const TCHAR* RankSound = RankSounds[FMath::Clamp<int32>(Combo.Rank, 0, FPressureRules::MaxRank)];
 		if (*RankSound)
@@ -387,15 +360,6 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		Diamond(At, S(22.f), HudGold, HudWhite);
 		DrawRect(HudGold, At.X - S(30.f), At.Y + S(30.f), S(60.f) * FMath::Min(Coin, 1.f), S(4.f));
 		Text(FString::Printf(TEXT("[FIRE] SHOOT   [%s] SPLIT"), *KeyName(S_::ActionMelee)), At.X, At.Y + S(40.f), S(15.f), HudWhite, 1);
-	}
-
-	// An ultimate is coming for you.
-	if (Time < WarningEnd)
-	{
-		const float Pulse = Calm() ? 1.f : 0.7f + 0.3f * FMath::Sin(Time * 2.f * PI * 3.f);
-		Frame(0.f, 0.f, Canvas->ClipX, Canvas->ClipY, HudWithAlpha(HudRed, Pulse), S(14.f));
-		Text(WarningWord + TEXT("  INCOMING"), Center.X, Center.Y - S(190.f), S(52.f), HudWithAlpha(HudRed, Pulse), 1, true);
-		Text(FString::Printf(TEXT("[%s]  DASH TO ESCAPE"), *KeyName(S_::ActionDash)), Center.X, Center.Y - S(122.f), S(24.f), HudWhite, 1, true);
 	}
 }
 

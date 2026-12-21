@@ -57,15 +57,6 @@ struct FPressureRules
 		return FMath::Pow(2.f, Semitones[FMath::Clamp(Chain, 0, MaxParryChain)] / 12.f);
 	}
 	static constexpr int32 PicksEvery = 5; // S combos per intermediate pick
-	// Sizes the design leaves open (proposals, tune in playtests).
-	// Rewards that lower your own gauge, in percent: the old heals of 150 and 100 health, converted.
-	static constexpr float BigVent = 43.f;
-	// Slayer: nothing from melee hits. An S combo built mostly from melee (more than half its hits) vents this much.
-	static constexpr float MeleeSVent = 29.f;
-	static bool MostlyMelee(int32 MeleeHits, int32 AllHits) { return AllHits > 0 && MeleeHits * 2 > AllHits; }
-	static constexpr float UltimateWindUp = 0.8f;
-	static constexpr float UltimateSplash = 150.f;
-	static constexpr float UltimateSplashRadius = 500.f;
 
 	static uint32 Bit(EPressureWeapon W) { return 1u << static_cast<int32>(W); }
 
@@ -172,89 +163,6 @@ struct FPressureRules
 		else if (Slots[1] == EPressureWeapon::Count) { Slots[1] = Pick; }
 		else { Slots[0] = Slots[1]; Slots[1] = Pick; }
 	}
-
-	// ---- finisher words (placeholders: the design says they are not written yet, except the advanced and special ones)
-	static const TCHAR* ElementWord(EPressureWeapon W)
-	{
-		static const TCHAR* Words[] = { TEXT("INFERNO"), TEXT("SHATTER"), TEXT("TEMPEST"), TEXT("THUNDER"), TEXT("STASIS"), TEXT("CINDER"),
-			TEXT("VERDICT"), TEXT("VENOM"), TEXT("SHACKLE"), TEXT("PYRE"), TEXT("MAELSTROM"), TEXT("JACKPOT"), TEXT("REQUIEM"), TEXT("MERCY"), TEXT("SNARE"),
-			TEXT("OVERLOAD"), // OVERLOAD (lightning gun): a draft
-			TEXT("SHRAPNEL"), TEXT("IMPALE"), TEXT("CRITICAL MASS"), TEXT("METAMORPH"), // 2026-12-16 drafts
-			TEXT("BUCKSHOT"), TEXT("SNAKE EYES"), TEXT("DEADEYE"), TEXT("WHOLE HOG") }; // the sawed-off, bone die and sniper (2026-12-20), drafts
-		static_assert(UE_ARRAY_COUNT(Words) == static_cast<int32>(EPressureWeapon::Count), "one word per attack");
-		return W < EPressureWeapon::Count ? Words[static_cast<int32>(W)] : TEXT("RUPTURE");
-	}
-
-	/** 0 Basic, 1 Intermediate, 2 Advanced, 3 Shoto / Grapple: how a weapon counts for finisher sound layers. */
-	static int32 SoundGroup(EPressureWeapon W)
-	{
-		return W == EPressureWeapon::Shoto || W == EPressureWeapon::Grapple ? 3 : Tier(W) == 2 ? 1 : Tier(W) == 6 ? 2 : 0;
-	}
-
-	/** What the S hit names the finisher: one plain word per opening weapon, or CYCLONE for a smacked axe. */
-	static FString FinisherWord(EPressureWeapon Element, bool bCyclone)
-	{
-		return bCyclone ? FString(TEXT("CYCLONE")) : FString(ElementWord(Element));
-	}
-
-	/**
-	 *  The sound of a finisher is layered from its choices:
-	 *  Theme (the opening hit's weapon, 0-19) + Shape (the parent's group, 0-3) + Effect (the variation's group, 0-3), or one of
-	 *  the five special words (0 SMITE, 1 GUILLOTINE, 2 RENEWAL, 3 SURGE, 4 CYCLONE). All -1: no layers (a weak finisher).
-	 */
-	struct FFinisherSound
-	{
-		int32 Theme = -1;
-		int32 Shape = -1;
-		int32 Effect = -1;
-		int32 Special = -1;
-		bool IsNone() const { return Theme < 0 && Special < 0; }
-	};
-	static FFinisherSound FinisherSoundFor(EPressureWeapon Element, EPressureWeapon Shape, EPressureWeapon Payoff, bool bCyclone)
-	{
-		FFinisherSound Sound;
-		if (bCyclone) { Sound.Special = 4; return Sound; }
-		if (Element < EPressureWeapon::Count)
-		{
-			Sound.Theme = static_cast<int32>(Element);
-			Sound.Shape = Shape < EPressureWeapon::Count ? SoundGroup(Shape) : 0;
-			Sound.Effect = Payoff < EPressureWeapon::Count ? SoundGroup(Payoff) : 0;
-		}
-		return Sound;
-	}
-	/** The sound assets to play together for a finisher (under /Game/Pressure/Audio). */
-	static TArray<FString> FinisherSoundNames(const FFinisherSound& Sound)
-	{
-		TArray<FString> Names;
-		if (Sound.Special >= 0)
-		{
-			Names.Add(FString::Printf(TEXT("S_FinSpecial_%d"), Sound.Special));
-		}
-		else if (Sound.Theme >= 0)
-		{
-			Names.Add(FString::Printf(TEXT("S_FinTheme_%d"), Sound.Theme));
-			Names.Add(FString::Printf(TEXT("S_FinShape_%d"), Sound.Shape));
-			Names.Add(FString::Printf(TEXT("S_FinEffect_%d"), Sound.Effect));
-		}
-		return Names;
-	}
-
-	/** The short path description under the title as it builds. */
-	static FString PathLine(EPressureWeapon Element, EPressureWeapon Shape)
-	{
-		if (Element >= EPressureWeapon::Count) { return FString(); }
-		static const TCHAR* Elements[] = { TEXT("BLEED"), TEXT("ARMOUR BREAK"), TEXT("KNOCKBACK"), TEXT("STUN"), TEXT("SLOW"), TEXT("BURN"), TEXT("VERDICT"),
-			TEXT("POISON"), TEXT("CHAIN"), TEXT("FLAME"), TEXT("AXE"), TEXT("COIN"), TEXT("REQUIEM"), TEXT("HEAL"), TEXT("HOOK"), TEXT("SHOCK"),
-			TEXT("SHRAPNEL"), TEXT("PIN"), TEXT("RADIATION"), TEXT("TRICK"), TEXT("RECOIL"), TEXT("CHANCE"), TEXT("SCOPE"), TEXT("CHAIN") };
-		static_assert(UE_ARRAY_COUNT(Elements) == static_cast<int32>(EPressureWeapon::Count), "one element per attack");
-		FString Line = Elements[static_cast<int32>(Element)];
-		if (Shape < EPressureWeapon::Count)
-		{
-			Line += TEXT(" / ");
-			Line += Shape == EPressureWeapon::Railcannon ? TEXT("LANCE") : Shape == EPressureWeapon::Greatsword ? TEXT("CLEAVE") : Shape == EPressureWeapon::ReactorOrb ? TEXT("FALLOUT") : FPressureArsenalRules::Spec(Shape).Name;
-		}
-		return Line;
-	}
 };
 
 /** One landed hit, as the server saw it. */
@@ -265,8 +173,6 @@ struct FPressureHitInfo
 	bool bTargetAirborne = false;
 	bool bLongRange = false;
 	float Volley = 1.f;
-	/** A melee weapon landed this hit (decides whether an S combo vents pressure). */
-	bool bMelee = false;
 	/** Smacked axe or coin: trick bonus and trick repeat halving. */
 	EPressureTrick Bonus = EPressureTrick::Count;
 	/** A midair trick that landed: rank jump once per combo. */
@@ -279,19 +185,11 @@ struct FPressureComboState
 	int32 Rank = 0;           // 0 D, 1 C, 2 B, 3 A, 4 S, 5 SS, 6 SSS
 	float Bar = 0.f;          // points into the current rank
 	int32 Hits = 0;
-	int32 MeleeHits = 0; // hits from melee weapons, for the S-combo vent
-	int32 AllHits = 0;
 	/** Hits toward the landed-hit rank guarantee, weighted like their points: about three rifle bullets make one (2026-12-16). */
 	float MarkHits = 0.f;
 	int32 OpeningTier = 1;
 	float TimeLeft = 0.f;
-	EPressureWeapon Element = EPressureWeapon::Count;
-	EPressureWeapon Shape = EPressureWeapon::Count;
-	EPressureWeapon Payoff = EPressureWeapon::Count;
 	EPressureWeapon Last = EPressureWeapon::Count;
-	bool bFinished = false;   // this combo has had its S finisher
-	/** Every attack used in this combo, for custom per-branch finishers later. */
-	TArray<EPressureWeapon> Used;
 
 	void Reset() { *this = FPressureComboState(); }
 
@@ -313,11 +211,9 @@ struct FPressureComboState
 			* FPressureArsenalRules::Spec(Info.Attack).ComboScale; // the assault rifle's bullets charge less (Quinn 2026-12-16)
 	}
 
-	/** A hit on an enemy. At D it fills the bar like movement does; the first hit at C or above sets the element. */
+	/** A hit on an enemy. At D it fills the bar like movement does; the first hit at C or above sets the opening tier. */
 	bool Hit(const FPressureHitInfo& Info)
 	{
-		++AllHits;
-		if (Info.bMelee) { ++MeleeHits; }
 		const bool bJump = Info.Trick != EPressureTrick::Count && !Jumped(Info.Trick);
 		if (Rank < 1 && !bJump)
 		{
@@ -328,14 +224,12 @@ struct FPressureComboState
 			return true;
 		}
 		const float Points = Score(Info);
-		if (Element == EPressureWeapon::Count)
+		if (Hits == 0)
 		{
-			Element = Info.Attack;
-			OpeningTier = FPressureRules::Tier(Info.Attack);
+			OpeningTier = FPressureRules::Tier(Info.Attack); // for the landed-hit rank guarantee
 		}
 		++Hits;
 		MarkHits += FPressureArsenalRules::Spec(Info.Attack).ComboScale;
-		Used.Add(Info.Attack);
 		TimeLeft = FPressureRules::ComboTime;
 		if (Info.Trick != EPressureTrick::Count)
 		{
@@ -426,17 +320,6 @@ struct FPressureComboState
 		}
 	}
 
-	/** True once per combo, when you are at S or above: the S finisher is yours. */
-	bool TakeFinisher()
-	{
-		if (Rank < FPressureRules::RankS || bFinished)
-		{
-			return false;
-		}
-		bFinished = true;
-		return true;
-	}
-
 	enum class EEnd : uint8 { None, Dropped, TimedOut };
 	/** Runs the timer. Dropped: you just lost one rank and the combo goes on. The caller resets after acting on TimedOut. */
 	EEnd Tick(float DeltaTime)
@@ -470,7 +353,6 @@ private:
 		TimeLeft = FPressureRules::ComboTime;
 		MarkHits = FMath::Min(MarkHits, static_cast<float>(FPressureRules::MarkHitsFor(OpeningTier, Rank))); // or the next hit would give the rank straight back
 		FMemory::Memzero(AttackUses);
-		if (Rank < 3) { Shape = EPressureWeapon::Count; } // below A the parent is lost
 	}
 
 	void RankUp(EPressureWeapon With)
@@ -485,23 +367,7 @@ private:
 		{
 			TimeLeft = FPressureRules::ComboTime;
 		}
-		if (Rank == 4)
-		{
-			// Payoff is the weapon used most while A was built (Quinn 2026-12-12). Shoto, Grapple,
-			// Railcannon and Greatsword S hits keep their own payoff (vent, boost). Ties go to the S hit.
-			const bool bSpecial = With == EPressureWeapon::Shoto || With == EPressureWeapon::Grapple || With == EPressureWeapon::Railcannon || With == EPressureWeapon::Greatsword;
-			Payoff = With;
-			if (!bSpecial)
-			{
-				int32 Best = With < EPressureWeapon::Count ? AttackUses[static_cast<int32>(With)] : 0;
-				for (int32 w = 0; w < static_cast<int32>(EPressureWeapon::Count); ++w)
-				{
-					if (AttackUses[w] > Best) { Best = AttackUses[w]; Payoff = static_cast<EPressureWeapon>(w); }
-				}
-			}
-		}
 		FMemory::Memzero(AttackUses);
-		if (Rank == 3) { Shape = With; }
 	}
 
 	void Add(float Points, EPressureWeapon With)

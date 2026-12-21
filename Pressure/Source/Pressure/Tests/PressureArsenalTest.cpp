@@ -253,9 +253,6 @@ bool FArsenalSlayer::RunTest(const FString&)
 	TestEqual(TEXT("greatsword is two-handed"), R::Hand(EPressureWeapon::Greatsword), 0);
 	TestEqual(TEXT("knives are left-handed"), R::Hand(EPressureWeapon::Knives), -1);
 	TestEqual(TEXT("the rest are right-handed"), R::Hand(EPressureWeapon::Shotgun), 1);
-	TestTrue(TEXT("mostly melee vents"), FPressureRules::MostlyMelee(5, 8));
-	TestFalse(TEXT("half is not mostly"), FPressureRules::MostlyMelee(4, 8));
-	TestFalse(TEXT("no hits, no vent"), FPressureRules::MostlyMelee(0, 0));
 	TestEqual(TEXT("whip string: right then left"), R::NextWhipStep(0, 0.3f), 1);
 	TestEqual(TEXT("then the backhand"), R::NextWhipStep(1, 0.3f), 2);
 	TestEqual(TEXT("then it starts over"), R::NextWhipStep(2, 0.3f), 0);

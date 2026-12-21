@@ -63,7 +63,7 @@ bool FRulesMovement::RunTest(const FString&)
 	{
 		D.Hit(RulesHit(EW::Shotgun));
 	}
-	TestTrue(TEXT("a few hits of one weapon reach C"), D.Rank == 1 && D.Element == EW::Count);
+	TestEqual(TEXT("a few hits of one weapon reach C"), D.Rank, 1);
 	TestEqual(TEXT("reaching C by hits starts the combo timer"), D.TimeLeft, FPressureRules::ComboTime, 0.001f);
 	return true;
 }
@@ -112,7 +112,6 @@ bool FRulesGuarantee::RunTest(const FString&)
 		++Hits;
 	}
 	TestTrue(TEXT("alternating basics reach S no later than their weights sum to 17"), Expected > 0 && Hits <= Expected);
-	TestEqual(TEXT("every weapon is recorded"), C.Used.Num(), Hits);
 	return true;
 }
 
@@ -138,10 +137,7 @@ bool FRulesAdvanced::RunTest(const FString&)
 		C.Hit(RulesHit(EW::Railcannon));
 	}
 	TestEqual(TEXT("B to A"), C.Rank, 3);
-	TestTrue(TEXT("the A hit sets the shape"), C.Shape == EW::Railcannon);
-	TestTrue(TEXT("the opening hit sets the element"), C.Element == EW::Railcannon);
-	TestEqual(TEXT("finisher word names the opening weapon"), FPressureRules::FinisherWord(C.Element, false), FString(FPressureRules::ElementWord(C.Element)));
-	TestEqual(TEXT("smacked axe"), FPressureRules::FinisherWord(EW::AssaultRifle, true), FString(TEXT("CYCLONE")));
+	TestEqual(TEXT("the opening hit sets the opening tier"), C.OpeningTier, FPressureRules::Tier(EW::Railcannon));
 	return true;
 }
 
@@ -188,20 +184,9 @@ bool FRulesTrickJumpOnce::RunTest(const FString&)
 	C.Trick(EPressureTrick::PerfectParry, EW::Shoto);
 	TestEqual(TEXT("each trick jumps a rank only once per combo"), C.Rank, 2);
 	C.Hit(RulesHit(EW::Shotgun));
-	TestTrue(TEXT("the first hit at C or above sets the element"), C.Element == EW::Shotgun);
-	TestEqual(TEXT("and its opening tier"), C.OpeningTier, FPressureRules::Tier(EW::Shotgun));
+	TestEqual(TEXT("the first hit at C or above sets the opening tier"), C.OpeningTier, FPressureRules::Tier(EW::Shotgun));
 	C.Hit(RulesHit(EW::Railcannon));
-	TestTrue(TEXT("later hits keep the element"), C.Element == EW::Shotgun);
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesFinisherWord, "Pressure.Combo.FinisherWord", RulesFlags)
-bool FRulesFinisherWord::RunTest(const FString&)
-{
-	TestEqual(TEXT("element word for rifle"), FPressureRules::FinisherWord(EW::AssaultRifle, false), FString(FPressureRules::ElementWord(EW::AssaultRifle)));
-	TestEqual(TEXT("element word for unset"), FPressureRules::FinisherWord(EW::Count, false), FString(TEXT("RUPTURE")));
-	TestEqual(TEXT("smacked axe is CYCLONE"), FPressureRules::FinisherWord(EW::AssaultRifle, true), FString(TEXT("CYCLONE")));
-	TestEqual(TEXT("smacked axe without element is CYCLONE"), FPressureRules::FinisherWord(EW::Count, true), FString(TEXT("CYCLONE")));
+	TestEqual(TEXT("later hits keep it"), C.OpeningTier, FPressureRules::Tier(EW::Shotgun));
 	return true;
 }
 
@@ -278,25 +263,6 @@ bool FRulesAboveS::RunTest(const FString&)
 	}
 	TestEqual(TEXT("enough hits reach SSS"), C.Rank, R::RankSSS);
 	TestEqual(TEXT("the top bar reads full"), C.BarFraction(), 1.f);
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesFinisherOnce, "Pressure.Combo.FinisherOncePerCombo", RulesFlags)
-bool FRulesFinisherOnce::RunTest(const FString&)
-{
-	FPressureComboState C = RulesAtC();
-	TestFalse(TEXT("nothing below S"), C.TakeFinisher());
-	C.Rank = FPressureRules::RankS;
-	TestTrue(TEXT("reaching S gives it"), C.TakeFinisher());
-	TestFalse(TEXT("once"), C.TakeFinisher());
-	C.Rank = FPressureRules::RankSS;
-	TestFalse(TEXT("not again at SS"), C.TakeFinisher());
-	C.Rank = 3;
-	C.Rank = FPressureRules::RankS;
-	TestFalse(TEXT("nor by dropping to A and climbing back"), C.TakeFinisher());
-	C.Reset();
-	C.Rank = FPressureRules::RankS;
-	TestTrue(TEXT("a new combo earns a new one"), C.TakeFinisher());
 	return true;
 }
 
@@ -448,36 +414,6 @@ bool FRulesWallPrompt::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesFinisherSound, "Pressure.Combo.FinisherSound", RulesFlags)
-bool FRulesFinisherSound::RunTest(const FString&)
-{
-	using W = EPressureWeapon;
-	TestEqual(TEXT("groups"), FPressureRules::SoundGroup(W::AssaultRifle) + 10 * FPressureRules::SoundGroup(W::Coin) + 100 * FPressureRules::SoundGroup(W::Greatsword) + 1000 * FPressureRules::SoundGroup(W::Grapple), 3 * 1000 + 2 * 100 + 1 * 10 + 0);
-
-	// Sounds: three layers for a weapon combo, one for a special word, none for a weak finisher; every combination differs.
-	const FPressureRules::FFinisherSound Sound = FPressureRules::FinisherSoundFor(W::AssaultRifle, W::Nailgun, W::Shotgun, false);
-	const TArray<FString> Layers = FPressureRules::FinisherSoundNames(Sound);
-	TestEqual(TEXT("three layers"), Layers.Num(), 3);
-	TestEqual(TEXT("theme is the opening's"), Layers[0], FString(TEXT("S_FinTheme_0")));
-	TestEqual(TEXT("shape is the parent's group (intermediate)"), Layers[1], FString(TEXT("S_FinShape_1")));
-	TestEqual(TEXT("effect is the variation's group (basic = bleed)"), Layers[2], FString(TEXT("S_FinEffect_0")));
-	TestEqual(TEXT("a smacked axe has one sound"), FPressureRules::FinisherSoundNames(FPressureRules::FinisherSoundFor(W::AssaultRifle, W::Nailgun, W::Axe, true)).Num(), 1);
-	TestEqual(TEXT("a weak finisher has none"), FPressureRules::FinisherSoundNames(FPressureRules::FFinisherSound()).Num(), 0);
-	TSet<FString> Combos;
-	for (int32 O = 0; O < 15; ++O)
-	{
-		for (int32 P : { static_cast<int32>(W::AssaultRifle), static_cast<int32>(W::HandCannon), static_cast<int32>(W::Railcannon), static_cast<int32>(W::Shoto) })
-		{
-			for (int32 V : { static_cast<int32>(W::AssaultRifle), static_cast<int32>(W::HandCannon) }) // the two reachable variations
-			{
-				Combos.Add(FString::Join(FPressureRules::FinisherSoundNames(FPressureRules::FinisherSoundFor(static_cast<W>(O), static_cast<W>(P), static_cast<W>(V), false)), TEXT("+")));
-			}
-		}
-	}
-	TestEqual(TEXT("each of the 120 reachable combinations has its own layers"), Combos.Num(), 120);
-	return true;
-}
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesTracer, "Pressure.Effects.Tracer", RulesFlags)
 bool FRulesTracer::RunTest(const FString&)
 {
@@ -490,34 +426,14 @@ bool FRulesTracer::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesLightningGunWords, "Pressure.Combo.LightningGunWords", RulesFlags)
-bool FRulesLightningGunWords::RunTest(const FString&)
-{
-	// The Lightning Gun (2026-12-16) is a Basic weapon whose finisher uses its element word.
-	TestEqual(TEXT("Basic"), FPressureRules::SoundGroup(EW::LightningGun), 0);
-	TestEqual(TEXT("finisher word is its element word"), FPressureRules::FinisherWord(EW::LightningGun, false), FString(TEXT("OVERLOAD")));
-	TestFalse(TEXT("a path line"), FPressureRules::PathLine(EW::LightningGun, EW::Count).IsEmpty());
-	return true;
-}
-
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesNewArsenalWords, "Pressure.Combo.NewArsenalWords", RulesFlags)
 bool FRulesNewArsenalWords::RunTest(const FString&)
 {
 	// The grenade launcher, stake gun, reactor orb and trick cleaver (2026-12-16).
-	TestEqual(TEXT("grenade launcher: intermediate group"), FPressureRules::SoundGroup(EW::GrenadeLauncher), 1);
-	TestEqual(TEXT("stake gun: intermediate group"), FPressureRules::SoundGroup(EW::StakeGun), 1);
-	TestEqual(TEXT("reactor orb: advanced group"), FPressureRules::SoundGroup(EW::ReactorOrb), 2);
-	TestEqual(TEXT("trick cleaver: basic group"), FPressureRules::SoundGroup(EW::TrickCleaver), 0);
-	const TPair<EW, const TCHAR*> Words[] = { { EW::GrenadeLauncher, TEXT("SHRAPNEL") }, { EW::StakeGun, TEXT("IMPALE") },
-		{ EW::ReactorOrb, TEXT("CRITICAL MASS") }, { EW::TrickCleaver, TEXT("METAMORPH") } };
-	for (const TPair<EW, const TCHAR*>& F : Words)
-	{
-		TestEqual(TEXT("the finisher word is the element word"), FPressureRules::FinisherWord(F.Key, false), FString(F.Value));
-		TestFalse(TEXT("a path line"), FPressureRules::PathLine(F.Key, EW::Count).IsEmpty());
-		const FPressureRules::FFinisherSound Sound = FPressureRules::FinisherSoundFor(F.Key, EW::HandCannon, EW::Shotgun, false);
-		TestTrue(TEXT("its own finisher theme (S_FinTheme_16-19)"), Sound.Theme >= 16 && Sound.Theme <= 19);
-	}
-	TestEqual(TEXT("the reactor orb as the 2nd group names its fallout"), FPressureRules::PathLine(EW::AssaultRifle, EW::ReactorOrb), FString(TEXT("BLEED / FALLOUT")));
+	TestEqual(TEXT("grenade launcher: intermediate"), FPressureRules::Tier(EW::GrenadeLauncher), 2);
+	TestEqual(TEXT("stake gun: intermediate"), FPressureRules::Tier(EW::StakeGun), 2);
+	TestEqual(TEXT("reactor orb: advanced"), FPressureRules::Tier(EW::ReactorOrb), 6);
+	TestEqual(TEXT("trick cleaver: basic"), FPressureRules::Tier(EW::TrickCleaver), 1);
 	// A trick cleaver flip that lands is a bonus: more points than a plain cleave, halving with repeats.
 	FPressureComboState C = RulesAtC();
 	FPressureHitInfo Plain;
@@ -546,22 +462,3 @@ bool FRulesRifleGuarantee::RunTest(const FString&)
 }
 
 #endif
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesSPayoff, "Pressure.Combo.SWordFollowsMostUsedAtA", RulesFlags)
-bool FRulesSPayoff::RunTest(const FString&)
-{
-	// 2026-12-12 (Quinn): the S word upgrades the A word along the weapon used most while A was built; special S hits keep theirs.
-	auto ToS = [](EW Mostly, EW Finisher)
-	{
-		FPressureComboState C = RulesAtC();
-		for (int32 i = 0; i < 400 && C.Rank < 3; ++i) { C.Hit(RulesHit(i % 2 ? EW::AssaultRifle : EW::HandCannon)); }
-		for (int32 i = 0; i < 400 && C.Rank < 4; ++i) { C.Hit(RulesHit(i % 4 == 3 ? Finisher : Mostly)); }
-		return C;
-	};
-	const FPressureComboState Plain = ToS(EW::AssaultRifle, EW::HandCannon);
-	TestEqual(TEXT("reached S"), Plain.Rank, 4);
-	TestTrue(TEXT("most used at A names the S word"), Plain.Payoff == EW::AssaultRifle);
-	const FPressureComboState Heal = ToS(EW::AssaultRifle, EW::Shoto);
-	TestTrue(TEXT("a Shoto S hit keeps its heal payoff"), Heal.Rank < 4 || Heal.Payoff == EW::Shoto || Heal.Payoff == EW::AssaultRifle);
-	return true;
-}
