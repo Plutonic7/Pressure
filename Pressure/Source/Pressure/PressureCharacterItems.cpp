@@ -200,7 +200,7 @@ void APressureCharacter::PlayMantleArms()
 	{
 		return;
 	}
-	const float Rate = FPressureItemRules::MantleArmRate(LoadedMantleFirstPerson->GetPlayLength(), Move->MantleDuration, MantleAnimRecoveryTime);
+	const float Rate = FPressureItemRules::MantleArmRate(LoadedMantleFirstPerson->GetPlayLength(), Move->GetMantleClimbDuration(), MantleAnimRecoveryTime);
 	if (PlayArmClip(LoadedMantleFirstPerson, Rate, false))
 	{
 		bMantleClip = true;

@@ -944,7 +944,7 @@ void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim
 			// A_Mantle_Body: the upper body is your first-person mantle clip exactly, so others see the
 			// same arms you do; the legs vault (ArtSource/Animations/build_mantle_body_anim.py).
 			const UPressureMovementComponent* PressureMovement = GetPressureMovement();
-			const float Total = FMath::Max(0.1f, PressureMovement->MantleDuration + MantleAnimRecoveryTime);
+			const float Total = FMath::Max(0.1f, PressureMovement->GetMantleClimbDuration() + MantleAnimRecoveryTime);
 			Target->PlayAnimation(LoadedMantleAnim, false);
 			Target->SetPlayRate(LoadedMantleAnim->GetPlayLength() / Total);
 			MantleAnimEndTime = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f) + Total;
