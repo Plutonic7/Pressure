@@ -362,6 +362,66 @@ void APressureCharacter::PlayShotoDraw()
 	ShotoDrawEnd = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::ShotoDrawTime + FPressureArsenalRules::ShotoSwipeTime + FPressureArsenalRules::ShotoSheatheTime;
 }
 
+void APressureCharacter::SetThirdPersonView(bool bOn)
+{
+	GetMesh()->SetOwnerNoSee(!bOn);
+	// The body is drawn as a "world space representation" of a first-person view; in third person it must draw like any mesh.
+	GetMesh()->SetFirstPersonPrimitiveType(bOn ? EFirstPersonPrimitiveType::None : EFirstPersonPrimitiveType::WorldSpaceRepresentation);
+	FirstPersonCameraComponent->bEnableFirstPersonFieldOfView = !bOn;
+	FirstPersonCameraComponent->bEnableFirstPersonScale = !bOn;
+	if (Arsenal) { Arsenal->SetOwnerSeesBody(bOn); }
+	TInlineComponentArray<UStaticMeshComponent*> Parts(this);
+	for (UStaticMeshComponent* Part : Parts)
+	{
+		if (!Part->bOnlyOwnerSee && Part->GetStaticMesh() && Part->GetStaticMesh()->GetName().StartsWith(TEXT("SM_Shoto"))) { Part->SetOwnerNoSee(!bOn); }
+	}
+}
+
+void APressureCharacter::EndAbilityCamera()
+{
+	if (!bAbilityCamera)
+	{
+		return;
+	}
+	bAbilityCamera = false;
+	AbilityCameraStart = 0.f;
+	AbilityCameraEnd = 0.f;
+	if (!bThirdPerson)
+	{
+		SetThirdPersonView(false);
+	}
+}
+
+void APressureCharacter::StartAbilityCamera(float Seconds)
+{
+	if (!IsLocallyControlled() || bDead || bThirdPerson || Seconds <= 0.f || !GetWorld())
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (bAbilityCamera && Now < AbilityCameraEnd)
+	{
+		AbilityCameraEnd = FMath::Max(AbilityCameraEnd, Now + Seconds);
+		return;
+	}
+	bAbilityCamera = true;
+	AbilityCameraStart = Now;
+	AbilityCameraEnd = Now + Seconds;
+	SetThirdPersonView(true);
+}
+
+FVector APressureCharacter::ThirdPersonEyeLocation(const FVector& Pivot, const FRotator& Look, float Distance) const
+{
+	FVector Eye = Pivot - Look.Vector() * Distance + FRotationMatrix(Look).GetScaledAxis(EAxis::Y) * (40.f * Distance / 260.f);
+	FHitResult Wall;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureThirdPerson), false, this);
+	if (GetWorld() && GetWorld()->LineTraceSingleByChannel(Wall, Pivot, Eye, ECC_Camera, Params))
+	{
+		Eye = Wall.ImpactPoint + Wall.ImpactNormal * 12.f;
+	}
+	return Eye;
+}
+
 void APressureCharacter::PressureThirdPerson()
 {
 	if (!IsLocallyControlled())
@@ -369,24 +429,37 @@ void APressureCharacter::PressureThirdPerson()
 		return;
 	}
 	bThirdPerson = !bThirdPerson;
+	EndAbilityCamera();
 	bOrbiting = false;
 	OrbitOffset = FRotator::ZeroRotator;
-	GetMesh()->SetOwnerNoSee(!bThirdPerson);
-	// The body is drawn as a "world space representation" of a first-person view; in the debug camera it must draw like any mesh.
-	GetMesh()->SetFirstPersonPrimitiveType(bThirdPerson ? EFirstPersonPrimitiveType::None : EFirstPersonPrimitiveType::WorldSpaceRepresentation);
-	FirstPersonCameraComponent->bEnableFirstPersonFieldOfView = !bThirdPerson;
-	FirstPersonCameraComponent->bEnableFirstPersonScale = !bThirdPerson;
-	if (Arsenal) { Arsenal->SetOwnerSeesBody(bThirdPerson); }
-	TInlineComponentArray<UStaticMeshComponent*> Parts(this);
-	for (UStaticMeshComponent* Part : Parts)
-	{
-		if (!Part->bOnlyOwnerSee && Part->GetStaticMesh() && Part->GetStaticMesh()->GetName().StartsWith(TEXT("SM_Shoto"))) { Part->SetOwnerNoSee(!bThirdPerson); }
-	}
+	SetThirdPersonView(bThirdPerson);
 }
 
 void APressureCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
 	Super::CalcCamera(DeltaTime, OutResult);
+	if (bAbilityCamera)
+	{
+		const UWorld* World = GetWorld();
+		const float Now = World ? World->GetTimeSeconds() : AbilityCameraEnd;
+		if (!IsLocallyControlled() || bDead || Now >= AbilityCameraEnd)
+		{
+			EndAbilityCamera();
+		}
+		else
+		{
+			const float InT = FMath::Clamp((Now - AbilityCameraStart) / AbilityCameraBlendTime, 0.f, 1.f);
+			const float OutT = FMath::Clamp((AbilityCameraEnd - Now) / AbilityCameraBlendTime, 0.f, 1.f);
+			const float T = FMath::Min(InT, OutT);
+			const float Alpha = T * T * (3.f - 2.f * T); // smooth ease in/out
+			const FRotator Look = GetControlRotation();
+			const FVector Pivot = GetActorLocation() + FVector(0.f, 0.f, AbilityCameraPivotHeight);
+			const FVector Desired = ThirdPersonEyeLocation(Pivot, Look, AbilityCameraDistance);
+			OutResult.Location = FMath::Lerp(OutResult.Location, Desired, Alpha);
+			OutResult.Rotation = Look;
+			return;
+		}
+	}
 	if (!bThirdPerson)
 	{
 		return;
@@ -395,14 +468,7 @@ void APressureCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult
 	// Zoomed in, the camera looks lower, at the hands and the held weapon rather than the head, and the side offset shrinks with it.
 	const float Zoom = FMath::GetRangePct(ThirdPersonMinDistance, 260.f, ThirdPersonDistance);
 	const FVector Pivot = GetActorLocation() + FVector(0.f, 0.f, FMath::Lerp(30.f, 60.f, FMath::Clamp(Zoom, 0.f, 1.f)));
-	FVector Eye = Pivot - Look.Vector() * ThirdPersonDistance + FRotationMatrix(Look).GetScaledAxis(EAxis::Y) * (40.f * ThirdPersonDistance / 260.f);
-	FHitResult Wall;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureThirdPerson), false, this);
-	if (GetWorld()->LineTraceSingleByChannel(Wall, Pivot, Eye, ECC_Camera, Params))
-	{
-		Eye = Wall.ImpactPoint + Wall.ImpactNormal * 12.f;
-	}
-	OutResult.Location = Eye;
+	OutResult.Location = ThirdPersonEyeLocation(Pivot, Look, ThirdPersonDistance);
 	OutResult.Rotation = Look;
 }
 
@@ -751,6 +817,10 @@ void APressureCharacter::NotifyControllerChanged()
 void APressureCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (bAbilityCamera && (!IsLocallyControlled() || bDead || (GetWorld() && GetWorld()->GetTimeSeconds() >= AbilityCameraEnd)))
+	{
+		EndAbilityCamera();
+	}
 	UpdateBodyPose(DeltaSeconds);
 	UpdateLegs();
 	UpdateBodyAnimation();
@@ -807,7 +877,7 @@ void APressureCharacter::UpdateBodyAnimation()
 	// its pose, and the camera rides on them). Other players' bodies, and your own legs, play these.
 	// Each machine picks the animation from replicated state (movement mode and crouch), so nothing
 	// extra is sent over the network.
-	if (!IsLocallyControlled() || bThirdPerson)
+	if (!IsLocallyControlled() || bThirdPerson || bAbilityCamera)
 	{
 		ApplyBodyAnim(Body, ChooseBodyAnim(CurrentBodyAnim, BodyMantleAnimEndTime, true), CurrentBodyAnim, BodyMantleAnimEndTime);
 	}
@@ -898,7 +968,7 @@ void APressureCharacter::ApplyBodyAnim(USkeletalMeshComponent* Target, EBodyAnim
 
 void APressureCharacter::UpdateLegs()
 {
-	const bool bShow = IsLocallyControlled() && IsPlayerControlled() && !bThirdPerson; // the full body shows in the debug third person
+	const bool bShow = IsLocallyControlled() && IsPlayerControlled() && !bThirdPerson && !bAbilityCamera; // the full body shows in third person
 	USkeletalMeshComponent* Body = GetMesh();
 	if (!LegsMesh || !Body)
 	{
@@ -980,7 +1050,7 @@ void APressureCharacter::UpdateBodyPose(float DeltaSeconds)
 	// (FordKeeper review 2026-12-18: the full drop on top of the crouch clip sank the feet below the floor.)
 	float TargetDrop = LowDrop;
 	float TargetLean = 0.f;
-	if (!bLocal || bThirdPerson)
+	if (!bLocal || bThirdPerson || bAbilityCamera)
 	{
 		const bool bAnimated = bSliding ? LoadedSlideAnim != nullptr : (bIsCrouched && LoadedCrouchIdleAnim != nullptr);
 		TargetDrop = bAnimated ? 0.f : LowDrop * 0.5f;

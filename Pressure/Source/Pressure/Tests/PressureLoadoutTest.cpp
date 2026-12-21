@@ -33,7 +33,7 @@ bool FLoadoutDefault::RunTest(const FString&)
 	TestTrue(TEXT("Assault Rifle, Shotgun, Knives, Chain Whip"), SameLoadout(D, Expected));
 	TestTrue(TEXT("the default is valid"), LR::IsValidLoadout(D));
 	// The grapple is a light weapon since 2026-12-20: it left the Q key for a loadout slot.
-	for (const LW W : { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainWhip, LW::FlameArm, LW::LightningGun, LW::TrickCleaver, LW::Grapple, LW::SawedOff, LW::BoneDie, LW::SniperRifle, LW::ChainHook }) { TestTrue(TEXT("light"), LR::IsLight(W)); }
+	for (const LW W : { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainWhip, LW::FlameArm, LW::LightningGun, LW::TrickCleaver, LW::Grapple, LW::SawedOff, LW::BoneDie, LW::SniperRifle, LW::ChainHook, LW::MachineGun }) { TestTrue(TEXT("light"), LR::IsLight(W)); }
 	for (const LW W : { LW::HandCannon, LW::Railcannon, LW::Shoto, LW::GrenadeLauncher, LW::StakeGun, LW::ReactorOrb, LW::Count }) { TestFalse(TEXT("not light"), LR::IsLight(W)); }
 	const LW WithGrapple[] = { LW::AssaultRifle, LW::Shotgun, LW::Grapple, LW::Knives };
 	LW G[LR::LoadoutSize] = { WithGrapple[0], WithGrapple[1], WithGrapple[2], WithGrapple[3] };
@@ -91,7 +91,9 @@ bool FLoadoutNextChoice::RunTest(const FString&)
 	const LW K[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::SniperRifle };
 	TestTrue(TEXT("Sniper Rifle -> Chain Hook"), LR::NextChoice(K, 3) == LW::ChainHook);
 	const LW L[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainHook };
-	TestTrue(TEXT("Chain Hook wraps round, past the held Assault Rifle, Shotgun and Knives, to Chain Whip"), LR::NextChoice(L, 3) == LW::ChainWhip);
+	TestTrue(TEXT("Chain Hook -> Machine Gun"), LR::NextChoice(L, 3) == LW::MachineGun);
+	const LW M[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::MachineGun };
+	TestTrue(TEXT("Machine Gun wraps round, past the held Assault Rifle, Shotgun and Knives, to Chain Whip"), LR::NextChoice(M, 3) == LW::ChainWhip);
 	for (int32 Slot = 0; Slot < LR::LoadoutSize; ++Slot)
 	{
 		const LW Next = LR::NextChoice(D, Slot);
@@ -108,7 +110,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutLightWeapons, "Pressure.Loadout.LightWe
 bool FLoadoutLightWeapons::RunTest(const FString&)
 {
 	const TArrayView<const LW> All = LR::LightWeapons();
-	TestEqual(TEXT("twelve light weapons"), All.Num(), 12);
+	TestEqual(TEXT("thirteen light weapons (the Machine Gun joined on 2026-12-21)"), All.Num(), 13);
 	for (const LW W : All) { TestTrue(TEXT("every listed weapon is light"), LR::IsLight(W)); }
 	LW D[LR::LoadoutSize];
 	LR::DefaultLoadout(D);

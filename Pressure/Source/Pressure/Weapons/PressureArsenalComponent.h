@@ -47,6 +47,8 @@ public:
 	float GetSuperJumpLeft() const;
 	/** Owner: jump pressed. True if it was the super jump (and so the ordinary jump should not happen). */
 	bool TrySuperJump();
+	/** Owner: 1 just used, 0 ready: the greatsword's whirlwind (alt fire). For the HUD. */
+	float GetWhirlwindCooldown() const;
 	/** Owner: the shot V would parry now, with the seconds until it lands. */
 	APressureProjectile* FindParryable(float& OutSeconds) const;
 	/** Owner: your returning axe, if V would smack it now. */
@@ -184,8 +186,39 @@ private:
 	bool bFeelStarted = false;
 	bool bWasFalling = false;
 	float FallSpeed = 0.f;
-	/** The greatsword: a fast dash along the aim that cuts everything on the way (like a swift strike). */
+	/** The greatsword's stab, the third attack of its string (PressureArsenalGreatsword.cpp, rules in PressureGreatsword.h): a
+	 *  fast dash along the aim. It stops in the first enemy on the way; a miss carries you the full range. */
 	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
+	/** Server: carries you Distance along Velocity, re-sent every 0.05 s so friction cannot eat it (bFlat: keep your own Z;
+	 *  bStop: stand still at the end). */
+	void HoldDash(const FVector& Velocity, float Distance, bool bFlat, bool bStop);
+	bool bCarryFlat = false;
+	bool bCarryStop = false;
+	FVector CarryFrom = FVector::ZeroVector;
+	float CarryDistance = 0.f;
+	/** Owner: the greatsword's alt fire, the whirlwind (PressureArsenalWhirlwind.cpp). */
+	void FireWhirlwind();
+	UFUNCTION(Server, Reliable)
+	void ServerWhirlwind(FVector_NetQuantizeNormal Dir);
+	/** Every machine: the whirlwind's slash, a ring of radius WhirlwindRadius around Center. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastWhirlwindRing(FVector_NetQuantize Center);
+	/** Every machine: play a greatsword move's first-person motion (the whirlwind's; the string's play through MulticastFired). */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastGreatswordMove(uint8 Move);
+	int32 SwordStep = 0;                          // owner: the string's step just thrown (FPressureGreatswordRules::NextStep)
+	float SwordStepTime = -10.f;
+	int32 ServerSwordStep = 0;                    // server
+	float ServerSwordTime = -10.f;
+	int32 SwordMoveStep = 0;                      // every machine: the string step its swing motion shows
+	float LastSwordFire = -10.f;
+	float NextWhirlwind = 0.f;                    // owner
+	float ServerNextWhirlwind = 0.f;              // server
+	FTimerHandle WhirlwindTimer;                  // server: the rush's ticks
+	FVector WhirlwindFrom = FVector::ZeroVector;  // server: where the rush started
+	FVector WhirlwindDirection = FVector::ForwardVector;
+	float WhirlwindStart = 0.f;
+	TArray<TWeakObjectPtr<AActor>> WhirlwindCut;  // server: each victim is cut once per whirlwind
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
 	void ServerNail();
 	void ShowWeapon();

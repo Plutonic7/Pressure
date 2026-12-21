@@ -20,7 +20,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSpecs, "Pressure.Arsenal.Specs", Arsena
 bool FArsenalSpecs::RunTest(const FString&)
 {
 	using R = FPressureArsenalRules;
-	TestEqual(TEXT("24 attacks (the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook joined on 2026-12-20)"), static_cast<int32>(EPressureWeapon::Count), 24);
+	TestEqual(TEXT("25 attacks (the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook joined on 2026-12-20, the Machine Gun on 2026-12-21)"), static_cast<int32>(EPressureWeapon::Count), 25);
 	using W = EPressureWeapon;
 	for (const W Basic : { W::AssaultRifle, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm, W::LightningGun, W::TrickCleaver, W::SawedOff })
 	{
@@ -43,15 +43,25 @@ bool FArsenalSpecs::RunTest(const FString&)
 	TestTrue(TEXT("a short beam, like Quake's"), R::Spec(W::LightningGun).Range < 2500.f);
 	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i)
 	{
-		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::LightningGun))
+		// The held guns deal less per shot: the rifle, the lightning gun and the machine gun.
+		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::LightningGun) && i != static_cast<int32>(W::MachineGun))
 		{
 			TestEqual(TEXT("other weapons deal a full hit"), R::Spec(static_cast<W>(i)).DamageScale, 1.f);
 		}
-		if (i != static_cast<int32>(W::AssaultRifle))
+		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::MachineGun))
 		{
 			TestEqual(TEXT("and charge a full hit's combo"), R::Spec(static_cast<W>(i)).ComboScale, 1.f);
 		}
 	}
+	// The machine gun (2026-12-21): held, faster and looser than the rifle, a little more damage a second, no more combo a second.
+	const FPressureWeaponSpec& MG = R::Spec(W::MachineGun);
+	const FPressureWeaponSpec& Rifle = R::Spec(W::AssaultRifle);
+	TestTrue(TEXT("the machine gun is a held hitscan gun"), MG.Mode == EPressureFireMode::Hitscan && !MG.bPerPress);
+	TestTrue(TEXT("it fires faster than the rifle"), MG.Interval < Rifle.Interval);
+	TestTrue(TEXT("and looser"), MG.SpreadDeg > Rifle.SpreadDeg);
+	const float MGDamagePerSecond = MG.DamageScale / MG.Interval, RifleDamagePerSecond = Rifle.DamageScale / Rifle.Interval;
+	TestTrue(TEXT("a little more damage a second than the rifle, not much"), MGDamagePerSecond > RifleDamagePerSecond && MGDamagePerSecond < RifleDamagePerSecond * 1.25f);
+	TestTrue(TEXT("and about the rifle's combo a second"), FMath::IsNearlyEqual(MG.ComboScale / MG.Interval, Rifle.ComboScale / Rifle.Interval, 0.75f));
 	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin, W::GrenadeLauncher, W::StakeGun })
 	{
 		// The super shotgun fires at Doom Eternal's pace instead, about 1.05 s a shot (Quinn 2026-12-20; Pressure.SuperShotgun.Pace).

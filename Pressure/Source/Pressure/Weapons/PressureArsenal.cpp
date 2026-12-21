@@ -24,7 +24,7 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("FLAME ARM"),       TEXT("FLAM"), M::Hitscan,     8, 14.f,  0.2f,   500.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("AXE"),             TEXT("AXE"),  M::Axe,         1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  2600.f },
 		{ TEXT("COIN"),            TEXT("COIN"), M::Coin,        1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  3000.f },
-		{ TEXT("GREATSWORD"),      TEXT("SWRD"), M::Dash,        1,  0.f,   6.f,  1100.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("GREATSWORD"),      TEXT("SWRD"), M::Dash,        1,  0.f,  0.55f, 1100.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("SHOTO"),           TEXT("SHTO"), M::Melee,       1,  0.f, 0.45f,   250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		// A weapon in its own slot since 2026-12-20: the attack button fires it (and lets go). The firing is the movement
 		// component's grapple; Interval and Range here only repeat its GrappleCooldown and GrappleRange for the LOADOUT card.
@@ -48,6 +48,9 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("SNIPER RIFLE"),    TEXT("SNPR"), M::Hitscan,     1,  0.f,  1.3f, 20000.f, true,  true,  0, 0.f,   0.f,   0.f,     0.f },
 		// 2026-12-20. Thrown by UPressureChainHookComponent, not the fire modes; Interval and Range mirror its recharge and reach for the card.
 		{ TEXT("CHAIN HOOK"),      TEXT("HOOK"), M::None,        0,  0.f,  6.f,   2000.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		// 2026-12-21. Belt-fed: held down it fires 12.5 rounds a second, looser than the rifle and a little harder per second
+		// (0.28 x 12.5 = 3.5 hits' worth, the rifle's 0.33 x 9 = 3). Each round charges the combo meter as the rifle's do.
+		{ TEXT("MACHINE GUN"),     TEXT("MGUN"), M::Hitscan,     1, 2.5f, 0.08f, 10000.f, false, false, 0, 0.f,   0.f,   0.f,     0.f, 0.28f, 0.3f },
 	};
 	static_assert(UE_ARRAY_COUNT(Specs) == static_cast<int32>(EPressureWeapon::Count), "one spec per weapon");
 	return Specs[FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];

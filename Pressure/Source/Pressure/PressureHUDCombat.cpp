@@ -675,5 +675,13 @@ void APressureHUD::DrawVitals()
 		{
 			DrawRect(HudRed, CX - S(Half - 4), CY + S(16), S(2 * Half - 8) * (1.f - Cooldown), S(2));
 		}
+		// The greatsword's whirlwind (alt fire) has its own cooldown: a second line under the first.
+		if (Weapon == EPressureWeapon::Greatsword)
+		{
+			if (const float Whirl = Arsenal->GetWhirlwindCooldown(); Whirl > 0.f)
+			{
+				DrawRect(HudCyan, CX - S(Half - 4), CY + S(19), S(2 * Half - 8) * (1.f - Whirl), S(2));
+			}
+		}
 	}
 }

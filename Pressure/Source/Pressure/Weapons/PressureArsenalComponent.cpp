@@ -36,6 +36,7 @@
 #include "Weapons/PressureArsenalSockets.h"
 #include "Weapons/PressureBlood.h"
 #include "Weapons/PressureHarpoonComponent.h"
+#include "Weapons/PressureGreatsword.h"
 #include "Weapons/PressureMeatHook.h"
 #include "Weapons/PressureSawedOff.h"
 #include "Weapons/PressureBoneDieActor.h"
@@ -54,18 +55,11 @@ namespace
 	constexpr float SmackRange = 450.f;
 	constexpr float ParryReach = 250.f;   // server: extra distance allowed for lag
 	constexpr float PerfectAllowance = 0.25f;
-	constexpr float DashTime = 0.4f;      // the greatsword dash
-	constexpr float SuperJumpWindow = 1.4f;   // open from the end of the freeze
-	constexpr float SuperJumpSpeed = 1500.f;
-	constexpr float DashDrainTime = 0.6f;     // how fast the speed drains after the freeze
-	constexpr float DashPastTarget = 800.f;   // never end further than 8 m past the target
-	constexpr float DashRadius = 90.f;
-	constexpr float DashStuckTime = 0.15f;  // the blade sticks in the first enemy
 
 	// Placeholder block per weapon (cm: length, width, height), so you can tell them apart until the art exists.
 	const FVector BlockSizes[] = { {44, 4, 14}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
 		{20, 2, 5}, {16, 10, 10}, {32, 12, 12}, {28, 4, 22}, {8, 8, 2}, {70, 3, 10}, {40, 2, 4}, {10, 10, 10}, {30, 12, 14},
-		{36, 14, 16}, {56, 8, 12}, {50, 18, 18}, {40, 4, 18}, {26, 12, 9}, {7, 7, 7}, {110, 6, 14}, {20, 8, 20} };
+		{36, 14, 16}, {56, 8, 12}, {50, 18, 18}, {40, 4, 18}, {26, 12, 9}, {7, 7, 7}, {110, 6, 14}, {20, 8, 20}, {100, 10, 20} };
 	static_assert(UE_ARRAY_COUNT(BlockSizes) == static_cast<int32>(EPressureWeapon::Count), "one block per attack");
 
 	FString AssetPath(EPressureWeapon W, const TCHAR* Prefix, const TCHAR* Suffix)
@@ -388,6 +382,13 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 	{
 		FireVariant = bCleaverLong ? FPressureArsenalRules::CleaverLong : FPressureArsenalRules::CleaverShort;
 	}
+	else if (W == EPressureWeapon::Greatsword)
+	{
+		// The string: slash, backslash, stab (the whirlwind sets its own motion, MulticastGreatswordMove).
+		SwordMoveStep = FPressureGreatswordRules::NextStep(SwordMoveStep, FireSwingStart - LastSwordFire);
+		LastSwordFire = FireSwingStart;
+		FireVariant = SwordMoveStep;
+	}
 	// Your own shot kicks your view (a held weapon only up to its cap, so holding the trigger never builds a huge shake).
 	if (APressureCharacter* Shooter = Character(); Shooter && Shooter->IsLocallyControlled())
 	{
@@ -403,7 +404,8 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 			{TEXT("S_Blast"), 1.35f}, {TEXT("S_Rail"), 1.6f}, {TEXT("S_Rail"), 0.55f}, {TEXT("S_Whip"), 0.7f}, // grenade thump, stake crack, orb roar, cleaver
 			{TEXT("S_Blast"), 0.9f}, // sawed-off: a deep, flat blast
 			{TEXT("S_Throw"), 1.4f}, {TEXT("S_Shot"), 0.55f}, // bone die: a light toss; sniper: a deep crack
-			{nullptr, 1.f} }; // chain hook: its component plays the throw
+			{nullptr, 1.f}, // chain hook: its component plays the throw
+			{TEXT("S_Shot"), 0.9f} }; // machine gun: a heavier rifle report
 		static_assert(UE_ARRAY_COUNT(Sounds) == static_cast<int32>(EPressureWeapon::Count), "one fire sound per weapon (null = none)");
 		// The lightning gun ticks 20 times a second: a high, quiet crackle at most every BeamSoundGap, not a sound per tick.
 		static const FFireSound Beam = { TEXT("S_Flame"), 2.2f };
@@ -597,7 +599,10 @@ float UPressureArsenalComponent::GetCooldownLeft(EPressureWeapon W) const
 	{
 		return 0.f;
 	}
-	return FMath::Clamp((NextShot[static_cast<int32>(W)] - GetWorld()->GetTimeSeconds()) / IntervalFor(W), 0.f, 1.f);
+	const float Left = NextShot[static_cast<int32>(W)] - GetWorld()->GetTimeSeconds();
+	// After the greatsword's stab the wait is the stab's recovery, not the gap between slashes.
+	const float Span = W == EPressureWeapon::Greatsword && Left > IntervalFor(W) ? FPressureGreatswordRules::StabCooldown : IntervalFor(W);
+	return FMath::Clamp(Left / Span, 0.f, 1.f);
 }
 
 float UPressureArsenalComponent::IntervalFor(EPressureWeapon W) const
@@ -1273,7 +1278,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		const float SwingAge = Now - FireSwingStart;
 		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe || Switch.Weapon == EPressureWeapon::TrickCleaver;
-		if (bBladeWeapon && Owner->IsLocallyControlled() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant))
+		// The greatsword trails only its two slashes: on the stab's straight thrust the ribbon filled the screen, and in the
+		// whirlwind you watch from behind (seen in play, 2026-12-21).
+		const bool bTrailMove = Switch.Weapon != EPressureWeapon::Greatsword || FireVariant == FPressureGreatswordRules::SlashMove
+			|| FireVariant == FPressureGreatswordRules::BackslashMove;
+		if (bBladeWeapon && bTrailMove && Owner->SeesFirstPerson() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant))
 		{
 			SampleBlade(ViewBlock, Switch.Weapon, Now);
 		}
@@ -1464,6 +1473,12 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 		WhipStepTime = GetWorld()->GetTimeSeconds();
 		if (WhipStep == 2) { NextShot[static_cast<int32>(W)] = WhipStepTime + FPressureArsenalRules::WhipFinisherCooldown; } // the backhand ends the string
 	}
+	if (W == EPressureWeapon::Greatsword)
+	{
+		SwordStep = FPressureGreatswordRules::NextStep(SwordStep, GetWorld()->GetTimeSeconds() - SwordStepTime);
+		SwordStepTime = GetWorld()->GetTimeSeconds();
+		if (FPressureGreatswordRules::IsStab(SwordStep)) { NextShot[static_cast<int32>(W)] = SwordStepTime + FPressureGreatswordRules::StabCooldown; } // the stab ends the string
+	}
 	if (Spec.Mode == EPressureFireMode::Harpoon)
 	{
 		Owner->GetHarpoon()->Throw();
@@ -1518,6 +1533,13 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		ServerWhipTime = Now;
 		if (ServerWhipStep == 2) { ServerNextShot[static_cast<int32>(W)] = Now + FPressureArsenalRules::WhipFinisherCooldown; }
 	}
+	if (W == EPressureWeapon::Greatsword)
+	{
+		const float Now = GetWorld()->GetTimeSeconds();
+		ServerSwordStep = FPressureGreatswordRules::NextStep(ServerSwordStep, Now - ServerSwordTime);
+		ServerSwordTime = Now;
+		if (FPressureGreatswordRules::IsStab(ServerSwordStep)) { ServerNextShot[static_cast<int32>(W)] = Now + FPressureGreatswordRules::StabCooldown; }
+	}
 	MulticastFired(W);
 	const FVector Origin = Owner->GetPawnViewLocation();
 	const FVector Aim = FVector(Dir).GetSafeNormal();
@@ -1556,7 +1578,15 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		GetWorld()->GetTimerManager().SetTimer(NailTimer, this, &UPressureArsenalComponent::ServerNail, NailGap, true, 0.f);
 		break;
 	case EPressureFireMode::Dash:
-		ServerDash(Origin, Aim, W);
+		// The greatsword's string: two slashes, then the stab (2026-12-21).
+		if (W == EPressureWeapon::Greatsword && !FPressureGreatswordRules::IsStab(ServerSwordStep))
+		{
+			ServerSwing(Origin, Aim, W);
+		}
+		else
+		{
+			ServerDash(Origin, Aim, W);
+		}
 		break;
 	default:
 		ServerSwing(Origin, Aim, W, W == EPressureWeapon::ChainWhip && ServerWhipStep == 2 ? 2.f // the backhand hits twice as hard
@@ -1751,6 +1781,12 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 		Radius = bCleaverLong ? SwingRadius * 2.f : SwingRadius;
 		Reach = FPressureArsenalRules::CleaverReach(bCleaverLong);
 	}
+	else if (W == EPressureWeapon::Greatsword)
+	{
+		// The greatsword's slashes (its Range is the stab's dash).
+		Radius = FPressureGreatswordRules::SlashRadius;
+		Reach = FPressureGreatswordRules::SlashReach;
+	}
 	WallStrike(Origin, Dir, Reach, W);
 	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Reach, FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
@@ -1799,6 +1835,15 @@ void UPressureArsenalComponent::AltFirePressed()
 	if (Owner && World && !Owner->IsDead() && Switch.Weapon == EPressureWeapon::SniperRifle)
 	{
 		SetScope(true);
+		return;
+	}
+	// The greatsword's alt fire is the whirlwind (2026-12-21, PressureArsenalWhirlwind.cpp).
+	if (Owner && World && !Owner->IsDead() && Switch.Weapon == EPressureWeapon::Greatsword)
+	{
+		if (Switch.CanFire(World->GetTimeSeconds()))
+		{
+			FireWhirlwind();
+		}
 		return;
 	}
 	// The chain hook's alt fire is the meat hook (PressureArsenalMeatHook.cpp); it was the super shotgun's until 2026-12-20.
@@ -1892,6 +1937,16 @@ void UPressureArsenalComponent::MulticastCleaverFlip_Implementation(bool bLong)
 	if (Switch.Weapon == EPressureWeapon::TrickCleaver) { ShowCleaverForm(); }
 }
 
+void UPressureArsenalComponent::MulticastGreatswordMove_Implementation(uint8 Move)
+{
+	CancelInspect();
+	if (UWorld* World = GetWorld())
+	{
+		FireSwingStart = World->GetTimeSeconds();
+		FireVariant = Move;
+	}
+}
+
 void UPressureArsenalComponent::ShowCleaverForm()
 {
 	if (!ViewBlock || !BodyBlock)
@@ -1973,133 +2028,6 @@ void UPressureArsenalComponent::MulticastBulletHoles_Implementation(const TArray
 			APressureTracer::Spawn(World, FVector(Points[i]), FVector(Points[i]) + Out * FMath::FRandRange(12.f, 30.f), FLinearColor(1.f, 0.7f, 0.3f), 1.5f, 0.08f);
 		}
 	}
-}
-
-void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W)
-{
-	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
-	APressureCharacter* Owner = Character();
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureDash), false, GetOwner());
-	// The dash stops short of a wall.
-	FVector End = Origin + Dir * Spec.Range;
-	FHitResult Wall;
-	// Only the level stops the dash: enemies, dummies and their bodies are cut through, not a wall.
-	FCollisionQueryParams WallParams = Params;
-	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { WallParams.AddIgnoredActor(*It); }
-	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { WallParams.AddIgnoredActor(*It); }
-	if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, WallParams))
-	{
-		MulticastWallHit(Wall.ImpactPoint, Wall.ImpactNormal, W);
-		End = Wall.ImpactPoint - Dir * 60.f;
-	}
-	const float Distance = FMath::Max(0.f, FVector::Dist(Origin, End));
-	// Everyone on the way is cut.
-	TArray<FHitResult> Hits;
-	GetWorld()->SweepMultiByObjectType(Hits, Origin, End, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
-		FCollisionShape::MakeSphere(DashRadius), Params);
-	const int32 Rank = Owner->GetCombo()->GetRank();
-	TArray<AActor*, TInlineAllocator<4>> Seen;
-	float FirstHitAt = -1.f; // how far along the dash the first enemy is: the blade sticks there
-	for (const FHitResult& Hit : Hits)
-	{
-		AActor* Victim = Hit.GetActor();
-		if (Victim && !Seen.Contains(Victim) && PressureCombat::IsEnemy(Owner, Victim) && PressureCombat::IsAlive(Victim))
-		{
-			Seen.Add(Victim);
-			if (FirstHitAt < 0.f) { FirstHitAt = Hit.Distance; }
-			FPressureStrike Strike;
-			Strike.Victim = Victim;
-			Strike.Attack = W;
-			Strike.SourceRank = Rank;
-			Strike.Point = Hit.ImpactPoint.IsZero() ? Victim->GetActorLocation() : FVector(Hit.ImpactPoint);
-			Strike.Dir = Dir;
-			Strike.bCountHit = Seen.Num() == 1;
-			Owner->GetCombo()->ServerStrike(Strike);
-		}
-	}
-	if (Distance < 100.f)
-	{
-		return; // nowhere to go
-	}
-	// Fly there fast; the blade sticks in the first enemy for a moment; then you tear on and the speed drains away at once,
-	// so you end no more than DashPastTarget from them, with the super jump open the whole time.
-	const float Speed = Distance / DashTime;
-	const bool bStuck = FirstHitAt >= 0.f && FirstHitAt < Distance - 50.f;
-	const float TimeToHit = bStuck ? FMath::Max(FirstHitAt, 40.f) / Speed : DashTime;
-	const float PhaseEnd = bStuck ? TimeToHit + DashStuckTime : DashTime; // when the draining starts
-	const float Drain = FMath::Min(DashDrainTime, 3.f * DashPastTarget / Speed); // v = Speed * (1 - t/Drain)^2 travels Speed * Drain / 3
-	Owner->ServerLaunch(Dir * Speed, PhaseEnd + Drain + 0.15f); // through them, not into them
-	UWorld* World = GetWorld();
-	if (bStuck)
-	{
-		World->GetTimerManager().SetTimer(DashStuckTimer, FTimerDelegate::CreateWeakLambda(this, [this]
-			{ if (APressureCharacter* Me = Character()) { Me->ServerLaunch(FVector(0.f, 0.f, 1.f)); /* a zero launch is ignored by the engine */ } }), TimeToHit, false);
-	}
-	World->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
-		[this, Dir, Speed, Drain]
-		{
-			if (!Character())
-			{
-				return;
-			}
-			ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + SuperJumpWindow + 0.3f;
-			CarryDir = Dir;
-			CarrySpeed = Speed;
-			CarryDrain = Drain;
-			CarryStart = GetWorld()->GetTimeSeconds();
-			ClientSuperJumpWindow(SuperJumpWindow); // press jump now for the super jump
-			GetWorld()->GetTimerManager().SetTimer(DashCarryTimer, FTimerDelegate::CreateWeakLambda(this, [this]
-				{
-					APressureCharacter* Who = Character();
-					const float T = GetWorld()->GetTimeSeconds() - CarryStart;
-					if (!Who || Who->IsDead() || T >= CarryDrain)
-					{
-						GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer);
-						return;
-					}
-					FVector Hold = CarryDir * CarrySpeed * FMath::Square(1.f - T / CarryDrain);
-					Hold.Z = Who->GetVelocity().Z; // gravity and jumps stay yours
-					Who->ServerLaunch(Hold);
-				}), 0.05f, true);
-		}), PhaseEnd, false);
-	MulticastTracers(W, { FVector_NetQuantize(End) });
-}
-
-float UPressureArsenalComponent::GetSuperJumpLeft() const
-{
-	return GetWorld() ? FMath::Max(0.f, SuperJumpUntil - GetWorld()->GetTimeSeconds()) : 0.f;
-}
-
-bool UPressureArsenalComponent::TrySuperJump()
-{
-	if (GetSuperJumpLeft() <= 0.f)
-	{
-		return false;
-	}
-	SuperJumpUntil = 0.f;
-	if (APressureCharacter* Jumper = Character()) { Jumper->GetPressureMovement()->ArmHoming(); } // the next dash homes
-	ServerSuperJump();
-	return true;
-}
-
-void UPressureArsenalComponent::ClientSuperJumpWindow_Implementation(float Seconds)
-{
-	SuperJumpUntil = GetWorld()->GetTimeSeconds() + Seconds;
-}
-
-void UPressureArsenalComponent::ServerSuperJump_Implementation()
-{
-	APressureCharacter* Me = Character();
-	if (!Me || Me->IsDead() || GetWorld()->GetTimeSeconds() > ServerSuperJumpUntil)
-	{
-		return;
-	}
-	ServerSuperJumpUntil = 0.f;
-	Me->GetPressureMovement()->ArmHoming();
-	GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer); // the jump ends the carry
-	// Mostly straight up, keeping some of the dash's forward speed.
-	const FVector Flat = Me->GetVelocity() * FVector(0.4f, 0.4f, 0.f);
-	Me->ServerLaunch(Flat + FVector::UpVector * SuperJumpSpeed);
 }
 
 void UPressureArsenalComponent::ServerParry_Implementation(APressureProjectile* Shot, float SeenSeconds)
@@ -2250,7 +2178,8 @@ void UPressureArsenalComponent::SampleBlade(const UStaticMeshComponent* Mesh, EP
 	FVector LocalTip = B.Origin + Axis * Len;
 	FVector LocalOther = B.Origin - Axis * Len;
 	if (LocalOther.SizeSquared() > LocalTip.SizeSquared()) { Swap(LocalTip, LocalOther); }
-	const float Cover = W == EPressureWeapon::ChainWhip || W == EPressureWeapon::Axe ? 0.2f : 0.5f;
+	// The greatsword's blade is so long that half of it swept a wall of colour over the view: only its outer quarter trails.
+	const float Cover = W == EPressureWeapon::ChainWhip || W == EPressureWeapon::Axe ? 0.2f : W == EPressureWeapon::Greatsword ? 0.25f : 0.5f;
 	const FTransform ToCamera = Owner->GetFirstPersonCameraComponent()->GetComponentTransform();
 	const FTransform World = Mesh->GetComponentTransform();
 	const FVector Tip = ToCamera.InverseTransformPosition(World.TransformPosition(LocalTip));

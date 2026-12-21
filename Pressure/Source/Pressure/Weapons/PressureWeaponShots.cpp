@@ -2,6 +2,7 @@
 // keys, like PressureShotoShots. It equips the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook, uses each on the training
 // dummies, saves screenshots with the HUD to Saved/WeaponShots/ and logs before-and-after numbers (lines start "WEAPONSHOTS"),
 // then quits. "PressureWeaponShots 1" only raises the sniper's scope and photographs it (run it at each aspect ratio).
+// "PressureWeaponShots 2" plays the reworked greatsword (2026-12-21): its string (slash, slash, stab) on a dummy, then the whirlwind.
 // Host only; it does nothing in shipping builds (Exec commands are compiled out).
 #include "PressureCharacter.h"
 #include "Camera/CameraComponent.h"
@@ -123,9 +124,11 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 	const FVector Home = GetActorLocation();
 	auto GoHome = [this, Home] { TeleportTo(Home, GetActorRotation()); GetCharacterMovement()->StopMovementImmediately(); };
 	// A second in, after the game has put on your saved loadout.
-	At(1.f, [this]
+	At(1.f, [this, Mode]
 	{
-		const EPressureWeapon Kit[FPressureLoadoutRules::LoadoutSize] = { EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle, EPressureWeapon::ChainHook };
+		// Mode 3 swaps the chain hook for the machine gun.
+		const EPressureWeapon Kit[FPressureLoadoutRules::LoadoutSize] = { EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle,
+			Mode == 3 ? EPressureWeapon::MachineGun : EPressureWeapon::ChainHook };
 		ApplyLoadout(Kit);
 		FString Slots;
 		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i) { Slots += FString(FPressureArsenalRules::Spec(Arsenal->GetSlot(i)).Name) + TEXT(", "); }
@@ -143,6 +146,104 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		At(2.8f, [this, Look, Near] { if (Near.IsValid()) { Look(UPressureMovementComponent::MeatHookPoint(Near.Get())); } Arsenal->AltFirePressed(); });
 		At(3.6f, [this, Shot, PC] { int32 X = 0, Y = 0; PC->GetViewportSize(X, Y); Shot(FString::Printf(TEXT("scope_%dx%d"), X, Y)); });
 		At(4.6f, [PC] { PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 3)
+	{
+		// The machine gun (slot 4): held, then held down on a dummy for 1.5 s.
+		TSharedRef<int32> HitsBefore = MakeShared<int32>(0);
+		auto HitsNow = [this]
+		{
+			int32 Sum = 0;
+			for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Sum += It->GetHits(); }
+			return Sum;
+		};
+		At(1.5f, [this] { Arsenal->RequestSlot(3); });
+		At(2.6f, [this, PC, Shot] { PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); Shot(TEXT("machinegun_held")); });
+		At(3.f, [this, Look, Near, HitsNow, HitsBefore]
+		{
+			if (Near.IsValid()) { Look(UPressureMovementComponent::MeatHookPoint(Near.Get())); }
+			*HitsBefore = HitsNow();
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS machine gun: holding %s, dummy %.0f cm away"), FPressureArsenalRules::Spec(Arsenal->GetCurrent()).Name,
+				Near.IsValid() ? FVector::Dist(GetActorLocation(), Near->GetActorLocation()) : -1.f);
+			Arsenal->FirePressed();
+		});
+		At(3.7f, [Shot] { Shot(TEXT("machinegun_firing")); });
+		At(4.5f, [this, HitsNow, HitsBefore]
+		{
+			Arsenal->FireReleased();
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS machine gun after 1.5 s held: hits %d -> %d"), *HitsBefore, HitsNow());
+		});
+		At(5.f, [PC] { PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 2)
+	{
+		// The greatsword (slot 7). Each move starts a set distance from the nearest dummy, looking at it.
+		auto DummyAt = [this, PC, Near, Home](float Distance)
+		{
+			if (!Near.IsValid()) { return; }
+			const FVector Away = (Home - Near->GetActorLocation()).GetSafeNormal2D();
+			TeleportTo(FVector(Near->GetActorLocation().X, Near->GetActorLocation().Y, Home.Z) + Away * Distance, GetActorRotation());
+			GetCharacterMovement()->StopMovementImmediately();
+			PC->SetControlRotation((UPressureMovementComponent::MeatHookPoint(Near.Get()) - GetPawnViewLocation()).Rotation());
+		};
+		auto HitsNow = [this]
+		{
+			int32 Sum = 0;
+			for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Sum += It->GetHits(); }
+			return Sum;
+		};
+		TSharedRef<int32> HitsBefore = MakeShared<int32>(0);
+		TSharedRef<FVector> From = MakeShared<FVector>(FVector::ZeroVector);
+		At(1.5f, [this] { SetAdvanced(EPressureWeapon::Greatsword); });
+		At(2.f, [this] { Arsenal->RequestSlot(FPressureArsenalRules::NumSlots - 1); });
+		At(3.2f, [this, PC, Shot] { PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); Shot(TEXT("greatsword_held")); });
+		// The string: two slashes from 2.5 m (in reach), then the third attack stabs from 7 m and should stop you about 90 cm
+		// before the dummy. Each attack comes within the string's 1.2 s window.
+		At(3.6f, [this, DummyAt, Click, HitsNow, HitsBefore] { DummyAt(250.f); *HitsBefore = HitsNow(); Click(); });
+		At(3.8f, [Shot] { Shot(TEXT("greatsword_slash")); });
+		At(4.3f, [this, Click] { Click(); });
+		At(4.5f, [Shot] { Shot(TEXT("greatsword_backslash")); });
+		At(4.8f, [this, HitsNow, HitsBefore] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS two slashes: hits %d -> %d"), *HitsBefore, HitsNow()); });
+		At(4.9f, [this, DummyAt, Click, Near, HitsNow, HitsBefore, From]
+		{
+			DummyAt(700.f);
+			*HitsBefore = HitsNow();
+			*From = GetActorLocation();
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS stab: holding %s, dummy %.0f cm away"), FPressureArsenalRules::Spec(Arsenal->GetCurrent()).Name,
+				Near.IsValid() ? FVector::Dist2D(GetActorLocation(), Near->GetActorLocation()) : -1.f);
+			Click();
+		});
+		At(5.05f, [Shot] { Shot(TEXT("greatsword_stab")); });
+		At(5.5f, [this, Shot, Near, HitsNow, HitsBefore, From]
+		{
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS stab after 0.6 s: moved %.0f cm, dummy %.0f cm away, hits %d -> %d, speed %.0f, cooldown %.2f"),
+				FVector::Dist2D(*From, GetActorLocation()), Near.IsValid() ? FVector::Dist2D(GetActorLocation(), Near->GetActorLocation()) : -1.f,
+				*HitsBefore, HitsNow(), GetVelocity().Size(), Arsenal->GetCooldownLeft(EPressureWeapon::Greatsword));
+			Shot(TEXT("greatsword_stab_after"));
+		});
+		// The whirlwind: alt fire, a flat 9 m rush through the dummy, cutting everyone near the path.
+		At(6.5f, [this, DummyAt, HitsNow, HitsBefore, From]
+		{
+			DummyAt(700.f);
+			*HitsBefore = HitsNow();
+			*From = GetActorLocation();
+			Arsenal->AltFirePressed();
+			Arsenal->AltFireReleased();
+		});
+		At(6.75f, [Shot] { Shot(TEXT("greatsword_whirlwind")); });
+		At(6.9f, [Shot] { Shot(TEXT("greatsword_whirlwind_late")); });
+		At(7.4f, [this, Shot, Near, HitsNow, HitsBefore, From]
+		{
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS whirlwind after 0.9 s: moved %.0f cm flat (%.0f up), dummy %.0f cm away, hits %d -> %d, speed now %.0f, cooldown %.2f"),
+				FVector::Dist2D(*From, GetActorLocation()), GetActorLocation().Z - From->Z, Near.IsValid() ? FVector::Dist2D(GetActorLocation(), Near->GetActorLocation()) : -1.f,
+				*HitsBefore, HitsNow(), GetVelocity().Size2D(), Arsenal->GetWhirlwindCooldown());
+			Shot(TEXT("greatsword_after"));
+		});
+		At(8.4f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
 		return;
 	}
 

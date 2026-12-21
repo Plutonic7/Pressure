@@ -46,12 +46,13 @@ struct FPressureShakeRules
 			0.f,   // BoneDie: a toss
 			0.42f, // SniperRifle: one big kick per bolt
 			0.f,   // ChainHook: a throw
+			0.05f, // MachineGun: per round, 12.5 a second; HeldCap keeps it from building
 		};
 		static_assert(UE_ARRAY_COUNT(Kicks) == static_cast<int32>(EPressureWeapon::Count), "one kick per weapon");
 		return W < EPressureWeapon::Count ? Kicks[static_cast<int32>(W)] : 0.f;
 	}
 	/** A held weapon's kicks never stack its shake past this, however long you hold the trigger. */
-	static float HeldCap(EPressureWeapon W) { return W == EPressureWeapon::LightningGun ? 0.2f : W == EPressureWeapon::AssaultRifle ? 0.3f : 1.f; }
+	static float HeldCap(EPressureWeapon W) { return W == EPressureWeapon::LightningGun ? 0.2f : W == EPressureWeapon::AssaultRifle ? 0.3f : W == EPressureWeapon::MachineGun ? 0.35f : 1.f; }
 	/** A melee hit landing (or striking a wall). */
 	static constexpr float ContactTrauma = 0.12f;
 	/** A blast Distance from you: full at the centre, nothing past three times its radius. */
@@ -87,7 +88,7 @@ struct FPressureShakeRules
 		{
 		case EPressureWeapon::AssaultRifle: case EPressureWeapon::HandCannon: case EPressureWeapon::Shotgun:
 		case EPressureWeapon::SuperShotgun: case EPressureWeapon::Nailgun: case EPressureWeapon::GrenadeLauncher:
-		case EPressureWeapon::SawedOff: case EPressureWeapon::SniperRifle:
+		case EPressureWeapon::SawedOff: case EPressureWeapon::SniperRifle: case EPressureWeapon::MachineGun:
 			return FLinearColor(1.f, 0.6f, 0.25f, 1.f);   // powder orange
 		case EPressureWeapon::RocketArm:  return FLinearColor(1.f, 0.45f, 0.15f, 1.f);
 		case EPressureWeapon::Railcannon: return FLinearColor(0.75f, 0.85f, 1.f, 1.f); // white-blue

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Combat/PressureGauge.h"
 #include "PressureGripPose.h"
+#include "Weapons/PressureGreatsword.h"
 #include "PressureArsenal.generated.h"
 
 /**
@@ -21,6 +22,7 @@ enum class EPressureWeapon : uint8
 	BoneDie, // 2026-12-20: a thrown die; land odd and you swap places with it (Weapons/PressureBoneDie.h, PressureBoneDieActor)
 	SniperRifle, // 2026-12-20: a scoped bolt-action rifle (Weapons/PressureSniper.h)
 	ChainHook, // 2026-12-20: a thrown hook that drags the enemy to you; alt fire is the meat hook (Weapons/PressureChainHookComponent)
+	MachineGun, // 2026-12-21: a belt-fed machine gun, held down for a long, loose stream of fire
 	Count UMETA(Hidden)
 };
 
@@ -63,10 +65,10 @@ struct PRESSURE_API FPressureArsenalRules
 	{
 		static const TCHAR* Plain[] = { TEXT("RIDDLED"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
 			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("SLICED"), TEXT("HOOKED"), TEXT("SHOCKED"),
-			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED"), TEXT("PEPPERED"), TEXT("ROLLED"), TEXT("SNIPED"), TEXT("HOOKED") };
+			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED"), TEXT("PEPPERED"), TEXT("ROLLED"), TEXT("SNIPED"), TEXT("HOOKED"), TEXT("MOWED") };
 		static const TCHAR* Hot[] = { TEXT("SWISS CHEESED"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
 			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("OPENED UP"), TEXT("YANKED"), TEXT("FRIED"),
-			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP"), TEXT("SPLATTERED"), TEXT("SNAKE-EYED"), TEXT("DROPPED"), TEXT("REELED IN") };
+			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP"), TEXT("SPLATTERED"), TEXT("SNAKE-EYED"), TEXT("DROPPED"), TEXT("REELED IN"), TEXT("MOWED DOWN") };
 		static_assert(UE_ARRAY_COUNT(Plain) == static_cast<int32>(EPressureWeapon::Count) && UE_ARRAY_COUNT(Hot) == UE_ARRAY_COUNT(Plain), "one word per weapon");
 		const int32 I = FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1);
 		return Rank >= 2 ? Hot[I] : Plain[I];
@@ -110,6 +112,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::SuperShotgun:
 		case EPressureWeapon::SawedOff:
 		case EPressureWeapon::SniperRifle:
+		case EPressureWeapon::MachineGun:
 		case EPressureWeapon::Railcannon:
 		case EPressureWeapon::Greatsword:      return 0.8f; // keep the grip in proportion to the view gloves
 		case EPressureWeapon::RocketArm:
@@ -130,6 +133,7 @@ struct PRESSURE_API FPressureArsenalRules
 		switch (W)
 		{
 		case EPressureWeapon::AssaultRifle:
+		case EPressureWeapon::MachineGun:      // the machine gun's grip is the rifle's too (Astra's 2026-12-21 blockout, origin at the top of its grip; unfitted)
 		case EPressureWeapon::SniperRifle:     return Pistol(-1.6f, -5.7f, 0.325f, 2.6f, 2.3f); // the sniper's grip is the rifle's (a guess: Astra's 2026-12-20 blockout, unfitted)
 		case EPressureWeapon::HandCannon:      return Pistol(-2.6f, -5.7f, 0.364f, 2.5f, 2.5f);
 		case EPressureWeapon::Nailgun:         return Pistol(-2.5f, -5.8f, 0.268f, 2.5f, 2.5f);
@@ -162,6 +166,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::SuperShotgun: return { {12, 0, -2}, UpGrip, Across, 4.5f, 0.f };
 		case EPressureWeapon::Railcannon:   return { {11, 0, -1}, UpGrip, Across, 4.f, 0.f };
 		case EPressureWeapon::SniperRifle:  return { {30, 0, 1}, UpGrip, Across, 4.f, 0.f }; // under the fore-end, ahead of the magazine (unfitted)
+		case EPressureWeapon::MachineGun:   return { {28, 0, 2}, UpGrip, Across, 4.f, 0.f };  // under the shroud, ahead of the ammo box (unfitted)
 		case EPressureWeapon::StakeGun:     return { {14, 0, -1.2}, UpGrip, Across, 4.2f, 0.f };
 		case EPressureWeapon::ReactorOrb:   return { {23, 0, -11.4}, UpGrip, Across, 4.2f, 0.f };
 		case EPressureWeapon::Greatsword:   return { {-4.7, 0, 0}, {0, 1, 0.4}, Across, 1.8f, 1.8f };
@@ -293,6 +298,7 @@ struct PRESSURE_API FPressureArsenalRules
 			{ {0, 10, -40}, {0, 0, 0}, 0.f, 0.f, 1.5f },          // BoneDie: tossed up from below and caught
 			{ {-10, 10, -45}, {-25, 0, 20}, 0.f, 0.f, 1.2f },     // SniperRifle: hauled up, heavy
 			{ {0, 15, -40}, {0, 0, -60}, 0.f, 0.f, 1.6f },        // ChainHook: swung up on its chain
+			{ {-25, 15, -60}, {-60, 0, 10}, 0.f, 0.f, 1.1f },     // MachineGun: heaved up from the hip, heavy
 		};
 		static_assert(UE_ARRAY_COUNT(Styles) == static_cast<int32>(EPressureWeapon::Count), "one style per attack");
 		return Styles[FMath::Min<int32>(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];
@@ -325,8 +331,27 @@ struct PRESSURE_API FPressureArsenalRules
 			{0.65f, {65, -50, -10}, {0, 70, -50}}, {1.f, {0, 0, 0}, {0, 0, 0}} };                    // a flail: wound up high, cracked out, swept across
 		static const FFireKey Slash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-10, 35, 15}, {10, -45, 25}}, {0.5f, {40, -30, -5}, {-5, 60, -40}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Shoto: a cross-body cut
-		static const FFireKey Lunge[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.36f, {-35, 18, 32}, {38, 22, -15}}, {0.46f, {-40, 20, 36}, {44, 26, -18}},
-			{0.62f, {95, -45, -50}, {-105, 70, 20}}, {0.82f, {70, -35, -40}, {-80, 55, 15}}, {1.f, {0, 0, 0}, {0, 0, 0}} };   // Greatsword: heaved up and back, a beat of weight, then slammed down across and held in the cut
+		// The greatsword (reworked 2026-12-21): its string is a heavy slash right to left, a backslash left to right, then the
+		// stab, drawn back to the shoulder and driven straight out along the view, held through the dash. The whirlwind: laid
+		// flat and swept round twice.
+		static const FFireKey SwordSlash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-20, 55, 10}, {5, -75, 20}}, {0.55f, {60, -55, -5}, {-5, 85, -25}},
+			{0.8f, {40, -45, -5}, {0, 65, -20}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey SwordBackslash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-20, -55, 5}, {5, 75, -20}}, {0.55f, {60, 55, -10}, {-5, -85, 25}},
+			{0.8f, {40, 45, -10}, {0, -65, 20}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Stab[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.15f, {-30, -6, 6}, {8, 4, 0}}, {0.3f, {70, -12, 4}, {-6, 8, 0}},
+			{0.75f, {70, -12, 4}, {-6, 8, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Whirl[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.1f, {10, 30, -10}, {0, -60, 80}}, {0.35f, {10, -30, -10}, {0, 120, 80}},
+			{0.6f, {10, 30, -10}, {0, 300, 80}}, {0.85f, {10, -30, -10}, {0, 480, 80}}, {1.f, {0, 0, 0}, {0, 720, 0}} };
+		if (W == EPressureWeapon::Greatsword)
+		{
+			switch (Variant)
+			{
+			case FPressureGreatswordRules::WhirlwindMove: return Whirl;
+			case FPressureGreatswordRules::StabMove:      return Stab;
+			case FPressureGreatswordRules::BackslashMove: return SwordBackslash;
+			default:                                      return SwordSlash;
+			}
+		}
 		static const FFireKey Chop[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-10, 10, 45}, {60, 0, 0}}, {0.55f, {40, 0, -25}, {-55, 0, 0}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Axe: raised, then brought down
 		static const FFireKey Flick[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-8, 10, -5}, {5, 0, 30}}, {0.55f, {25, 0, 5}, {-3, 0, -30}},
@@ -352,7 +377,6 @@ struct PRESSURE_API FPressureArsenalRules
 		{
 		case EPressureWeapon::ChainWhip:   return Whip;
 		case EPressureWeapon::Shoto:       return Slash;
-		case EPressureWeapon::Greatsword:  return Lunge;
 		case EPressureWeapon::Axe:         return Chop;
 		case EPressureWeapon::Knives:      return Flick;
 		case EPressureWeapon::GrenadeLauncher:
@@ -375,6 +399,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::SuperShotgun:
 		case EPressureWeapon::ReactorOrb:
 		case EPressureWeapon::SniperRifle:
+		case EPressureWeapon::MachineGun:
 		case EPressureWeapon::StakeGun:      return 0;
 		default:                             return 1;
 		}
@@ -387,7 +412,8 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::ChainWhip:   return Variant == 2 ? 0.5f : 0.34f; // quick swings, a longer finisher
 		case EPressureWeapon::Axe:         return 0.5f;
 		case EPressureWeapon::Shoto:       return 0.32f;
-		case EPressureWeapon::Greatsword:  return 0.75f;
+		case EPressureWeapon::Greatsword:  return Variant == FPressureGreatswordRules::WhirlwindMove ? FPressureGreatswordRules::WhirlwindTime + 0.1f
+			: Variant == FPressureGreatswordRules::StabMove ? 0.75f : FPressureGreatswordRules::SlashTime;
 		case EPressureWeapon::Knives:      return 0.22f;
 		case EPressureWeapon::TrickCleaver: return Variant == CleaverLong ? 0.6f : Variant == CleaverFlip ? 0.4f : 0.32f;
 		case EPressureWeapon::GrenadeLauncher:

@@ -60,6 +60,8 @@ namespace PressureWeaponCard
 			"Throw a die. Odd face up and you swap places with it; even and it busts. Shoot it in the air to reroll it, once.");
 		case EPressureWeapon::SniperRifle: return NSLOCTEXT("PressureWeaponCard", "SniperRifle",
 			"Hold alt fire to raise the scope. A scoped shot goes dead straight, pierces and hits two and a half times as hard; from the hip it wanders.");
+		case EPressureWeapon::MachineGun: return NSLOCTEXT("PressureWeaponCard", "MachineGun",
+			"A belt-fed machine gun: hold the trigger for 12.5 rounds a second. Looser than the assault rifle, but it hits a little harder over time.");
 		case EPressureWeapon::ChainHook: return NSLOCTEXT("PressureWeaponCard", "ChainHook",
 			"Throw a hook on a chain up to 20 m: the first enemy it catches takes a hit and is dragged to your feet. A wall between you snaps it. Recharges in 6 s (3 s after a miss). Right click: the meat hook, which pulls you to them.");
 		default: return FText::GetEmpty();

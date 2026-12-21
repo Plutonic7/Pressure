@@ -275,9 +275,22 @@ private:
 	float LegsMantleAnimEndTime = 0.f;
 	bool bLegsSetUp = false;
 	bool bThirdPerson = false; // debug camera
+	bool bAbilityCamera = false; // temporary third-person camera for an ability (e.g. greatsword whirlwind)
+	float AbilityCameraStart = 0.f;
+	float AbilityCameraEnd = 0.f;
 	bool bOrbiting = false;
 	FRotator OrbitOffset = FRotator::ZeroRotator; // camera spin on top of the aim, debug third person
 	float ThirdPersonDistance = 260.f; // debug third person: how far the camera sits from your character (+ / - to zoom)
+	static constexpr float AbilityCameraDistance = 300.f;
+	static constexpr float AbilityCameraPivotHeight = 60.f;
+	static constexpr float AbilityCameraBlendTime = 0.15f;
+
+	/** Switches meshes, camera flags, weapon and Shoto parts between first-person and third-person rendering. */
+	void SetThirdPersonView(bool bOn);
+	/** Ends the ability camera cleanly (switches back to first person unless debug third person is on). */
+	void EndAbilityCamera();
+	/** Camera location behind Pivot along Look, pulled forward of walls. */
+	FVector ThirdPersonEyeLocation(const FVector& Pivot, const FRotator& Look, float Distance) const;
 	float ShotoDrawEnd = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedShotoDrawAnim;
 
@@ -345,8 +358,11 @@ public:
 	virtual FRotator GetBaseAimRotation() const override;
 	static constexpr float ThirdPersonMinDistance = 50.f;
 	static constexpr float ThirdPersonMaxDistance = 400.f;
-	/** True while your own eyes are the camera: the first-person arms, weapon and effects draw only then (not in the F3 camera, where the full body shows). */
-	bool SeesFirstPerson() const { return IsLocallyControlled() && !bThirdPerson; }
+	/** True while your own eyes are the camera: the first-person arms, weapon and effects draw only then (not in third person, where the full body shows). */
+	bool SeesFirstPerson() const { return IsLocallyControlled() && !bThirdPerson && !bAbilityCamera; }
+	/** Owner only: show yourself from behind for Seconds (an ability's camera, e.g. the greatsword's whirlwind), then return
+	 *  to first person. Does nothing if the debug third person (F3) is already on. A second call extends it. */
+	void StartAbilityCamera(float Seconds);
 	/** Your own heavy shot: the FOV punches out this many degrees, then settles (local only). */
 	void AddFOVPunch(float Degrees) { FOVPunch = FMath::Max(FOVPunch, Degrees); }
 
@@ -466,7 +482,9 @@ protected:
 	UFUNCTION(Exec)
 	void PressureShotoShots();
 	/** Console test command "PressureWeaponShots": plays the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook on the dummies,
-	 *  logging WEAPONSHOTS lines and saving screenshots to Saved/WeaponShots, then quits. "PressureWeaponShots 1": the scope only. */
+	 *  logging WEAPONSHOTS lines and saving screenshots to Saved/WeaponShots, then quits. "PressureWeaponShots 1": the scope only;
+	 *  "PressureWeaponShots 2": the greatsword's string (slash, slash, stab) and whirlwind;
+	 *  "PressureWeaponShots 3": the machine gun. */
 	UFUNCTION(Exec)
 	void PressureWeaponShots(int32 Mode = 0);
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */

@@ -9,7 +9,8 @@ namespace
 	constexpr EPressureWeapon LightPicks[] = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
 		EPressureWeapon::ChainWhip, EPressureWeapon::FlameArm, EPressureWeapon::LightningGun, EPressureWeapon::TrickCleaver, EPressureWeapon::Grapple,
 		EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle,
-		EPressureWeapon::ChainHook }; // 2026-12-20
+		EPressureWeapon::ChainHook, // 2026-12-20
+		EPressureWeapon::MachineGun }; // 2026-12-21
 }
 
 bool FPressureLoadoutRules::IsLight(EPressureWeapon W)
