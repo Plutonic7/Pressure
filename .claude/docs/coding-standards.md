@@ -27,15 +27,7 @@
   curves, thresholds, costs; the system's `Category` is a hint, not the test) at
   `standard`, and no
   GDD at all at `minimal`, where `design/game-brief.md` is the design record.
-  See `.claude/docs/workflow-modes.md`. The 8 sections:
-  1. **Overview** -- one-paragraph summary
-  2. **Player Fantasy** -- intended feeling and experience
-  3. **Detailed Rules** -- unambiguous mechanics
-  4. **Formulas** -- all math defined with variables
-  5. **Edge Cases** -- unusual situations handled
-  6. **Dependencies** -- other systems listed
-  7. **Tuning Knobs** -- configurable values identified
-  8. **Acceptance Criteria** -- testable success conditions
+  See `.claude/docs/workflow-modes.md`. The 8 sections are listed in `design/CLAUDE.md`.
 - Balance values must link to their source formula or rationale
 
 # Testing Standards
@@ -93,6 +85,4 @@ falling back to the defaults above when it is absent.
 - No merge if tests fail — tests are a blocking gate in CI
 - Never disable or skip failing tests to make CI pass — fix the underlying issue
 - Engine-specific CI commands:
-  - **Godot**: `godot --headless -s -d --remote-debug tcp://127.0.0.1:0 res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode`
-  - **Unity**: `game-ci/unity-test-runner@v4` (GitHub Actions)
   - **Unreal**: headless runner with `-nullrhi` flag
