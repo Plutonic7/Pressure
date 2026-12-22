@@ -1,4 +1,4 @@
-// The greatsword (Weapons/PressureGreatsword.h): the string (slash, slash, stab) and the whirlwind's pure rules.
+// The greatsword (Weapons/PressureGreatsword.h): Vendetta's string, Onslaught and whirlwind.
 
 #include "Misc/AutomationTest.h"
 #include "Weapons/PressureGreatsword.h"
@@ -14,20 +14,43 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordStringTest, "Pressure.Greatsword.Str
 bool FGreatswordStringTest::RunTest(const FString&)
 {
 	using G = FPressureGreatswordRules;
-	// Slash, slash, stab, then round again, as long as each attack comes inside the window.
+	// Swing, swing, stab, then round again, as long as each attack starts inside the window.
 	int32 Step = G::NextStep(0, 100.f);
-	TestEqual(TEXT("a fresh string opens with a slash"), Step, 0);
-	TestFalse(TEXT("the first attack is not the stab"), G::IsStab(Step));
-	Step = G::NextStep(Step, G::SlashInterval);
-	TestEqual(TEXT("second attack: the backslash"), Step, 1);
-	TestFalse(TEXT("the second attack is not the stab"), G::IsStab(Step));
-	Step = G::NextStep(Step, G::SlashInterval);
-	TestEqual(TEXT("third attack: the stab"), Step, 2);
-	TestTrue(TEXT("the third attack stabs"), G::IsStab(Step));
-	TestEqual(TEXT("after the stab the string starts over"), G::NextStep(Step, G::StabCooldown), 0);
+	TestEqual(TEXT("a fresh string opens with a swing"), Step, 0);
+	Step = G::NextStep(Step, 0.f);
+	TestEqual(TEXT("then the swing back"), Step, 1);
+	TestFalse(TEXT("the first two are not stabs"), G::IsStab(0) || G::IsStab(1));
+	Step = G::NextStep(Step, G::StringWindow - 0.01f);
+	TestTrue(TEXT("the third is the stab"), G::IsStab(Step));
+	TestEqual(TEXT("after it the string starts over"), G::NextStep(Step, 0.f), 0);
 	TestEqual(TEXT("waiting too long starts over"), G::NextStep(1, G::StringWindow + 0.01f), 0);
-	TestTrue(TEXT("the slashes come faster than the window closes"), G::SlashInterval < G::StringWindow);
-	TestEqual(TEXT("the moves match the steps"), static_cast<int32>(G::StabMove), G::StringLength - 1);
+	// Her numbers.
+	TestTrue(TEXT("first swing: 0.5 s"), FMath::IsNearlyEqual(G::Attack(0).Cycle(), 0.5f, 1e-4f));
+	TestTrue(TEXT("second swing: 0.4 s"), FMath::IsNearlyEqual(G::Attack(1).Cycle(), 0.4f, 1e-4f));
+	TestTrue(TEXT("the stab hits 120 / 45 as hard"), FMath::IsNearlyEqual(G::Attack(2).DamageScale, 120.f / 45.f, 1e-4f));
+	TestTrue(TEXT("and carries you further than a swing reaches"), G::StabRange > G::Attack(0).Reach);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordArcTest, "Pressure.Greatsword.Arc", GreatswordFlags)
+bool FGreatswordArcTest::RunTest(const FString&)
+{
+	using G = FPressureGreatswordRules;
+	TestTrue(TEXT("straight ahead is cut"), G::InArc(FVector(300.f, 0.f, -30.f)));
+	TestFalse(TEXT("behind is not"), G::InArc(FVector(-200.f, 0.f, 0.f)));
+	TestTrue(TEXT("it is wide, both ways"), G::InArc(FVector(250.f, 250.f, 0.f)) && G::InArc(FVector(250.f, -250.f, 0.f)));
+	TestFalse(TEXT("and flat"), G::InArc(FVector(250.f, 0.f, -350.f)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordOnslaughtTest, "Pressure.Greatsword.Onslaught", GreatswordFlags)
+bool FGreatswordOnslaughtTest::RunTest(const FString&)
+{
+	using G = FPressureGreatswordRules;
+	TestTrue(TEXT("no stacks, no bonus"), G::AttackSpeed(0) == 1.f && G::MoveSpeed(0) == 1.f);
+	TestTrue(TEXT("five stacks: 25% faster attacks"), FMath::IsNearlyEqual(G::AttackSpeed(5), 1.25f, 1e-4f));
+	TestTrue(TEXT("five stacks: 15% faster walking"), FMath::IsNearlyEqual(G::MoveSpeed(5), 1.15f, 1e-4f));
+	TestTrue(TEXT("never more than five"), G::AttackSpeed(9) == G::AttackSpeed(5) && G::MoveSpeed(9) == G::MoveSpeed(5));
 	return true;
 }
 
@@ -48,50 +71,48 @@ bool FGreatswordWhirlwindDirTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordWhirlwindDamageTest, "Pressure.Greatsword.WhirlwindDamageScale", GreatswordFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordWhirlwindDamageTest, "Pressure.Greatsword.WhirlwindDamage", GreatswordFlags)
 bool FGreatswordWhirlwindDamageTest::RunTest(const FString&)
 {
 	using G = FPressureGreatswordRules;
-	TestEqual(TEXT("full damage on the path"), G::WhirlwindDamageScale(0.f), 1.f);
-	TestEqual(TEXT("full damage inside the inner band"), G::WhirlwindDamageScale(G::WhirlwindFullDamageTo * 0.5f), 1.f);
-	TestEqual(TEXT("full damage at the inner edge"), G::WhirlwindDamageScale(G::WhirlwindFullDamageTo), 1.f);
+	auto At = [](float X, float Z = 0.f) { return G::WhirlwindFalloff(FVector(X, 0.f, Z)); };
+	TestEqual(TEXT("full damage in the middle"), At(0.f), 1.f);
+	TestEqual(TEXT("full damage at the inner edge"), At(G::WhirlwindFullDamageTo), 1.f);
 	const float Mid = (G::WhirlwindFullDamageTo + G::WhirlwindRadius) * 0.5f;
-	TestTrue(TEXT("halfway to the edge is halfway to Min"), FMath::IsNearlyEqual(G::WhirlwindDamageScale(Mid), FMath::Lerp(1.f, G::WhirlwindMinDamage, 0.5f), 1e-3f));
-	TestTrue(TEXT("Min damage at the radius"), FMath::IsNearlyEqual(G::WhirlwindDamageScale(G::WhirlwindRadius), G::WhirlwindMinDamage, 1e-3f));
-	TestEqual(TEXT("zero beyond the radius"), G::WhirlwindDamageScale(G::WhirlwindRadius + 1.f), 0.f);
-	TestEqual(TEXT("zero far beyond"), G::WhirlwindDamageScale(5000.f), 0.f);
-
-	float Prev = G::WhirlwindDamageScale(0.f);
-	for (float D = 25.f; D <= G::WhirlwindRadius + 100.f; D += 25.f)
-	{
-		const float Now = G::WhirlwindDamageScale(D);
-		TestTrue(TEXT("never rises as distance grows"), Now <= Prev);
-		Prev = Now;
-	}
-	TestTrue(TEXT("falls across the outer band"), G::WhirlwindDamageScale(G::WhirlwindFullDamageTo) > G::WhirlwindDamageScale(Mid)
-		&& G::WhirlwindDamageScale(Mid) > G::WhirlwindDamageScale(G::WhirlwindRadius));
+	TestTrue(TEXT("halfway out is halfway to Min"), FMath::IsNearlyEqual(At(Mid), FMath::Lerp(1.f, G::WhirlwindMinDamage, 0.5f), 1e-3f));
+	TestTrue(TEXT("Min at the radius"), FMath::IsNearlyEqual(At(G::WhirlwindRadius), G::WhirlwindMinDamage, 1e-3f));
+	TestEqual(TEXT("nothing past it"), At(G::WhirlwindRadius + 1.f), 0.f);
+	TestTrue(TEXT("the slash is a flat cylinder"), At(100.f, G::WhirlwindHalfHeight) == 1.f && At(100.f, G::WhirlwindHalfHeight + 1.f) == 0.f);
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordWhirlwindKnockTest, "Pressure.Greatsword.WhirlwindKnockVelocity", GreatswordFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordWhirlwindKnockTest, "Pressure.Greatsword.WhirlwindKnock", GreatswordFlags)
 bool FGreatswordWhirlwindKnockTest::RunTest(const FString&)
 {
 	using G = FPressureGreatswordRules;
-	const FVector Start = FVector::ZeroVector;
-	const FVector End(G::WhirlwindDistance, 0.f, 0.f);
+	const FVector Rush = FVector::ForwardVector, Up = FVector::UpVector * G::WhirlwindKnockUp;
+	TestTrue(TEXT("others are pushed straight out, whatever their height"),
+		G::WhirlwindKnockVelocity(FVector(0.f, -200.f, 120.f), Rush, false).Equals(FVector(0.f, -G::WhirlwindKnock, 0.f) + Up, 1e-2));
+	TestTrue(TEXT("the one you ran into flies the way you rushed, harder"),
+		G::WhirlwindKnockVelocity(FVector(100.f, 40.f, 0.f), Rush, true).Equals(Rush * G::WhirlwindImpactKnock + Up, 1e-2));
+	TestTrue(TEXT("one right on top of you goes forward"), G::WhirlwindKnockVelocity(FVector::ZeroVector, Rush, false).Equals(Rush * G::WhirlwindKnock + Up, 1e-2));
+	return true;
+}
 
-	const FVector Right = G::WhirlwindKnockVelocity(FVector(450.f, 200.f, 0.f), Start, End);
-	TestTrue(TEXT("victim to the right is thrown right and up"), Right.Equals(FVector(0.f, G::WhirlwindKnock, G::WhirlwindKnockUp), 1e-3));
-
-	const FVector LeftHigh = G::WhirlwindKnockVelocity(FVector(450.f, -200.f, 120.f), Start, End);
-	TestTrue(TEXT("victim to the left is thrown left and up regardless of height"), LeftHigh.Equals(FVector(0.f, -G::WhirlwindKnock, G::WhirlwindKnockUp), 1e-3));
-
-	const FVector PastEnd = G::WhirlwindKnockVelocity(FVector(G::WhirlwindDistance + 100.f, 100.f, 0.f), Start, End);
-	const FVector ExpectedPast = FVector(1.f, 1.f, 0.f).GetSafeNormal() * G::WhirlwindKnock + FVector::UpVector * G::WhirlwindKnockUp;
-	TestTrue(TEXT("victim past the end is thrown outward from PathEnd"), PastEnd.Equals(ExpectedPast, 1e-3));
-
-	const FVector OnPath = G::WhirlwindKnockVelocity(FVector(450.f, 0.f, 0.f), Start, End);
-	TestTrue(TEXT("victim on the path is thrown straight ahead and up"), OnPath.Equals(FVector(G::WhirlwindKnock, 0.f, G::WhirlwindKnockUp), 1e-3));
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordWhirlwindSpinTest, "Pressure.Greatsword.WhirlwindSpin", GreatswordFlags)
+bool FGreatswordWhirlwindSpinTest::RunTest(const FString&)
+{
+	using G = FPressureGreatswordRules;
+	TestEqual(TEXT("starts facing forward"), G::WhirlwindSpin(0.f, 10.f), 0.f);
+	TestTrue(TEXT("winds back first"), FMath::IsNearlyEqual(G::WhirlwindSpin(G::WhirlwindStartup, 10.f), -G::SpinWindBack, 0.01f));
+	// Whenever you let go, it goes on from there without a jump, the same way round, and ends facing forward.
+	for (float Stop = 0.f; Stop <= G::WhirlwindStartup + G::WhirlwindTime; Stop += 0.03f)
+	{
+		const float Before = G::WhirlwindSpin(Stop, Stop), End = G::WhirlwindSpin(Stop + G::SpinFinishTime, Stop);
+		TestTrue(TEXT("no jump"), FMath::IsNearlyEqual(G::WhirlwindSpin(Stop + 1e-4f, Stop), Before, 1.f));
+		TestTrue(TEXT("at least half a turn more"), End - Before >= 179.9f);
+		TestTrue(TEXT("ends facing forward"), FMath::IsNearlyZero(FRotator::NormalizeAxis(End), 0.1f));
+	}
 	return true;
 }
 

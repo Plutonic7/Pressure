@@ -34,7 +34,7 @@ struct FPressureShakeRules
 			0.04f, // FlameArm
 			0.f,   // Axe
 			0.f,   // Coin
-			0.f,   // Greatsword: the dash has its own feel
+			0.f,   // Greatsword: the shake comes when it lands
 			0.f,   // Shoto
 			0.f,   // Grapple
 			0.015f,// LightningGun: per tick, 20 a second; HeldCap keeps it from building

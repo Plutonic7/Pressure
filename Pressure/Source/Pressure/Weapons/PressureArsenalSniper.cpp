@@ -11,6 +11,11 @@ void UPressureArsenalComponent::AltFireReleased()
 	{
 		SetScope(false);
 	}
+	if (bWhirlwindHeld) // the greatsword's whirlwind lasts while you hold it
+	{
+		bWhirlwindHeld = false;
+		ServerStopWhirlwind();
+	}
 }
 
 float UPressureArsenalComponent::GetScopeAlpha() const

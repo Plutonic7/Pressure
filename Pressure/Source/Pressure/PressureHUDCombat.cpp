@@ -348,11 +348,6 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	{
 		Text(FString::Printf(TEXT("[%s]  SMACK THE AXE"), *KeyName(S_::ActionMelee)), PromptX, PromptY, S(22.f), HudHeatOrange, 2, true);
 	}
-	if (const float Super = Arsenal->GetSuperJumpLeft(); Super > 0.f)
-	{
-		Text(FString::Printf(TEXT("SUPER JUMP (%s)"), *KeyName(S_::ActionJump)), PromptX, PromptY + S(50.f), S(26.f), HudWhite, 2, true);
-		DrawRect(HudWhite, PromptX - S(150.f), PromptY + S(86.f), S(150.f) * FMath::Clamp(Super / 0.9f, 0.f, 1.f), S(5.f));
-	}
 	const float Coin = Arsenal->GetCoinHover();
 	if (Coin > 0.f)
 	{
@@ -395,7 +390,7 @@ void APressureHUD::DrawDashHoming(const APressureCharacter& Me)
 	{
 		return;
 	}
-	// On after a grapple bounce off an enemy or a greatsword super jump; off once you dash or use a weapon. The brackets fade in and out.
+	// On after a grapple bounce off an enemy; off once you dash or use a weapon. The brackets fade in and out.
 	const bool bActive = Move->HomingActive();
 	HomingFade = FMath::FInterpConstantTo(HomingFade, bActive ? 1.f : 0.f, GetWorld()->GetDeltaSeconds(), bActive ? 8.f : 4.f);
 	if (HomingFade <= 0.f)
@@ -681,6 +676,10 @@ void APressureHUD::DrawVitals()
 			if (const float Whirl = Arsenal->GetWhirlwindCooldown(); Whirl > 0.f)
 			{
 				DrawRect(HudCyan, CX - S(Half - 4), CY + S(19), S(2 * Half - 8) * (1.f - Whirl), S(2));
+			}
+			for (int32 i = 0; i < Arsenal->GetOnslaught(); ++i) // Onslaught: one pip a stack
+			{
+				DrawRect(HudRed, CX - S(Half - 6 - 7 * i), CY - S(12), S(5), S(3));
 			}
 		}
 	}

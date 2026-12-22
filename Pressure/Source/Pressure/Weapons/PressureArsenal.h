@@ -27,7 +27,7 @@ enum class EPressureWeapon : uint8
 };
 
 /** Beam: held down, it traces every Interval like a short hitscan, but counts as a combo hit only every BeamHitEvery seconds. */
-enum class EPressureFireMode : uint8 { Melee, Hitscan, Projectile, Burst, Axe, Coin, Harpoon, Dash, None, Beam };
+enum class EPressureFireMode : uint8 { Melee, Hitscan, Projectile, Burst, Axe, Coin, Harpoon, None, Beam };
 
 struct FPressureWeaponSpec
 {
@@ -331,15 +331,16 @@ struct PRESSURE_API FPressureArsenalRules
 			{0.65f, {65, -50, -10}, {0, 70, -50}}, {1.f, {0, 0, 0}, {0, 0, 0}} };                    // a flail: wound up high, cracked out, swept across
 		static const FFireKey Slash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-10, 35, 15}, {10, -45, 25}}, {0.5f, {40, -30, -5}, {-5, 60, -40}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Shoto: a cross-body cut
-		// The greatsword (reworked 2026-12-21): its string is a heavy slash right to left, a backslash left to right, then the
-		// stab, drawn back to the shoulder and driven straight out along the view, held through the dash. The whirlwind: laid
+		// The greatsword (after Vendetta, 2026-12-21): a swing right to left, a swing back, then the stab: drawn back to
+		// the shoulder and driven straight out along the view, held through the dash. The beats follow FPressureGreatswordRules::Attack: a landed hit freezes the motion for
+		// a moment, so the blade is mid-view when it can first hit. The whirlwind: laid
 		// flat and swept round twice.
-		static const FFireKey SwordSlash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-20, 55, 10}, {5, -75, 20}}, {0.55f, {60, -55, -5}, {-5, 85, -25}},
+		static const FFireKey SwordSlash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.2f, {-20, 55, 10}, {5, -75, 20}}, {0.6f, {60, -55, -5}, {-5, 85, -25}},
 			{0.8f, {40, -45, -5}, {0, 65, -20}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
-		static const FFireKey SwordBackslash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-20, -55, 5}, {5, 75, -20}}, {0.55f, {60, 55, -10}, {-5, -85, 25}},
-			{0.8f, {40, 45, -10}, {0, -65, 20}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
-		static const FFireKey Stab[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.15f, {-30, -6, 6}, {8, 4, 0}}, {0.3f, {70, -12, 4}, {-6, 8, 0}},
-			{0.75f, {70, -12, 4}, {-6, 8, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey SwordBackslash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.1f, {-20, -55, 5}, {5, 75, -20}}, {0.42f, {60, 55, -10}, {-5, -85, 25}},
+			{0.75f, {40, 45, -10}, {0, -65, 20}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Stab[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.14f, {-30, -6, 6}, {8, 4, 0}}, {0.25f, {28, -8, 3}, {-70, 0, 0}},
+			{0.68f, {28, -8, 3}, {-70, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
 		static const FFireKey Whirl[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.1f, {10, 30, -10}, {0, -60, 80}}, {0.35f, {10, -30, -10}, {0, 120, 80}},
 			{0.6f, {10, 30, -10}, {0, 300, 80}}, {0.85f, {10, -30, -10}, {0, 480, 80}}, {1.f, {0, 0, 0}, {0, 720, 0}} };
 		if (W == EPressureWeapon::Greatsword)
@@ -412,8 +413,8 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::ChainWhip:   return Variant == 2 ? 0.5f : 0.34f; // quick swings, a longer finisher
 		case EPressureWeapon::Axe:         return 0.5f;
 		case EPressureWeapon::Shoto:       return 0.32f;
-		case EPressureWeapon::Greatsword:  return Variant == FPressureGreatswordRules::WhirlwindMove ? FPressureGreatswordRules::WhirlwindTime + 0.1f
-			: Variant == FPressureGreatswordRules::StabMove ? 0.75f : FPressureGreatswordRules::SlashTime;
+		case EPressureWeapon::Greatsword:  return Variant == FPressureGreatswordRules::WhirlwindMove ? FPressureGreatswordRules::WhirlwindStartup + FPressureGreatswordRules::WhirlwindTime + 0.1f
+			: FPressureGreatswordRules::Attack(Variant).Cycle();
 		case EPressureWeapon::Knives:      return 0.22f;
 		case EPressureWeapon::TrickCleaver: return Variant == CleaverLong ? 0.6f : Variant == CleaverFlip ? 0.4f : 0.32f;
 		case EPressureWeapon::GrenadeLauncher:

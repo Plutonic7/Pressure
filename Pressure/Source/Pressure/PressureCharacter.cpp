@@ -410,6 +410,14 @@ void APressureCharacter::StartAbilityCamera(float Seconds)
 	SetThirdPersonView(true);
 }
 
+void APressureCharacter::EndAbilityCameraIn(float Seconds)
+{
+	if (bAbilityCamera && GetWorld())
+	{
+		AbilityCameraEnd = FMath::Min(AbilityCameraEnd, GetWorld()->GetTimeSeconds() + Seconds);
+	}
+}
+
 FVector APressureCharacter::ThirdPersonEyeLocation(const FVector& Pivot, const FRotator& Look, float Distance) const
 {
 	FVector Eye = Pivot - Look.Vector() * Distance + FRotationMatrix(Look).GetScaledAxis(EAxis::Y) * (40.f * Distance / 260.f);
@@ -1069,7 +1077,10 @@ void APressureCharacter::UpdateBodyPose(float DeltaSeconds)
 	FVector NewLocation = Defaults->GetMesh()->GetRelativeLocation();
 	NewLocation.Z += CapsuleShrink - CurrentViewDrop;
 	// Lean back around the feet (pitch up = top of the body tips backward).
-	const FQuat NewRotation = FRotator(CurrentLean, 0.f, 0.f).Quaternion() * Defaults->GetMesh()->GetRelativeRotation().Quaternion();
+	// The greatsword's whirlwind spins the whole body (never under your own first-person arms and camera, which ride on it).
+	float Spin = 0.f;
+	if (SeesFirstPerson() || !Arsenal || !Arsenal->GetWhirlwindSpin(Spin)) { Spin = 0.f; }
+	const FQuat NewRotation = FRotator(0.f, Spin, 0.f).Quaternion() * FRotator(CurrentLean, 0.f, 0.f).Quaternion() * Defaults->GetMesh()->GetRelativeRotation().Quaternion();
 
 	// Keep any network-smoothing offset the movement component has applied to other players' meshes.
 	const FVector SmoothingOffset = Body->GetRelativeLocation() - BaseTranslationOffset;
@@ -1120,10 +1131,6 @@ void APressureCharacter::DoMove(float Right, float Forward)
 
 void APressureCharacter::DoJumpStart()
 {
-	if (Arsenal && Arsenal->TrySuperJump())
-	{
-		return; // the greatsword's super jump replaces the ordinary one
-	}
 	// Holding jump = bunny hop on every landing (see UPressureMovementComponent::ProcessLanded),
 	// unless the player turned that off in the settings menu.
 	if (UPressureMovementComponent* PressureMovement = GetPressureMovement())

@@ -311,6 +311,7 @@ float UPressureArsenalComponent::GetSwingSpeedScale() const
 {
 	const UWorld* World = GetWorld();
 	if (!World) { return 1.f; }
+	if (Switch.Weapon == EPressureWeapon::Greatsword) { return FPressureGreatswordRules::MoveSpeed(GetOnslaught()); }
 	const float Alpha = (World->GetTimeSeconds() - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant);
 	return FPressureArsenalRules::SwingSpeedScale(Switch.Weapon, Alpha, FireVariant);
 }
@@ -385,8 +386,8 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 	else if (W == EPressureWeapon::Greatsword)
 	{
 		// The string: slash, backslash, stab (the whirlwind sets its own motion, MulticastGreatswordMove).
-		SwordMoveStep = FPressureGreatswordRules::NextStep(SwordMoveStep, FireSwingStart - LastSwordFire);
-		LastSwordFire = FireSwingStart;
+		SwordMoveStep = FPressureGreatswordRules::NextStep(SwordMoveStep, FireSwingStart - SwordMoveEnd);
+		SwordMoveEnd = FireSwingStart + SwordCycle(SwordMoveStep);
 		FireVariant = SwordMoveStep;
 	}
 	// Your own shot kicks your view (a held weapon only up to its cap, so holding the trigger never builds a huge shake).
@@ -465,12 +466,6 @@ void UPressureArsenalComponent::MulticastTracers_Implementation(EPressureWeapon 
 	{
 		Thickness = 0.8f;
 		Life = 0.08f;
-	}
-	else if (W == EPressureWeapon::Greatsword)
-	{
-		Colour = FLinearColor(1.f, 0.25f, 0.2f); // the dash leaves a red slash behind
-		Thickness = 14.f;
-		Life = 0.3f;
 	}
 	else if (W == EPressureWeapon::FlameArm)
 	{
@@ -600,9 +595,21 @@ float UPressureArsenalComponent::GetCooldownLeft(EPressureWeapon W) const
 		return 0.f;
 	}
 	const float Left = NextShot[static_cast<int32>(W)] - GetWorld()->GetTimeSeconds();
-	// After the greatsword's stab the wait is the stab's recovery, not the gap between slashes.
-	const float Span = W == EPressureWeapon::Greatsword && Left > IntervalFor(W) ? FPressureGreatswordRules::StabCooldown : IntervalFor(W);
+	// The greatsword's waits differ: each attack of its string has its own.
+	const float Span = W == EPressureWeapon::Greatsword ? FMath::Max(SwordCycle(SwordStep), Left) : IntervalFor(W);
 	return FMath::Clamp(Left / Span, 0.f, 1.f);
+}
+
+float UPressureArsenalComponent::SwordCycle(int32 Step) const
+{
+	return FPressureGreatswordRules::Attack(Step).Cycle() / FPressureGreatswordRules::AttackSpeed(GetOnslaught());
+}
+
+float UPressureArsenalComponent::SwingTimeNow() const
+{
+	const float Base = FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant);
+	return Switch.Weapon == EPressureWeapon::Greatsword && FireVariant != FPressureGreatswordRules::WhirlwindMove
+		? Base / FPressureGreatswordRules::AttackSpeed(GetOnslaught()) : Base;
 }
 
 float UPressureArsenalComponent::IntervalFor(EPressureWeapon W) const
@@ -1036,7 +1043,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		// This weapon's own pullout (or, with Reduce motion, the old quick grow); other players see the grow.
 		const FPressureArsenalRules::FPulloutPose Pose = FPressureArsenalRules::PulloutPose(Switch.Weapon, FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f));
 		// ...and the motion of the last shot (a flail for the whip, a thrust for the greatsword, a small kick for guns).
-		const FPressureArsenalRules::FPulloutPose Swing = FPressureArsenalRules::FireSwingPose(Switch.Weapon, (Now - FireSwingStart) / FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant), FireVariant);
+		const FPressureArsenalRules::FPulloutPose Swing = FPressureArsenalRules::FireSwingPose(Switch.Weapon, (Now - FireSwingStart) / SwingTimeNow(), FireVariant);
 		// A left-handed weapon sits on the left and its motion is mirrored.
 		const int32 Hand = FPressureArsenalRules::Hand(Switch.Weapon);
 		const float Side = Hand < 0 ? -1.f : 1.f;
@@ -1129,6 +1136,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		ViewBlock->SetRelativeScale3D(ViewSize);
 		BodyBlock->SetWorldScale3D((Switch.Weapon == EPressureWeapon::ChainWhip ? FVector::OneVector : Full) * (bCoin ? 1.25f : 1.f) /* the coin 2.5x its old 0.5, as in your own view (2026-12-19) */ * Alpha);
 		const bool bOnArm = Switch.Weapon == EPressureWeapon::RocketArm || Switch.Weapon == EPressureWeapon::FlameArm;
+		float SpinDegrees = 0.f;
+		const bool bSpinning = GetWhirlwindSpin(SpinDegrees) && !Owner->IsDead() && !bDrawing;
+		const FQuat SpinFacing = FRotator(0.f, AimFull.Yaw + SpinDegrees, 0.f).Quaternion();
 		FVector BodyFist = FVector::ZeroVector; // where the body's holding fist closes (zero: an arm-mounted weapon, no reach)
 		if (!bOnArm)
 		{
@@ -1149,6 +1159,32 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				const FVector Pocket = Shoulder + Facing.RotateVector(FVector(4.f, 6.f * Side, -52.f));
 				BodyFist = FMath::Lerp(Pocket, Held3P, FMath::SmoothStep(0.25f, 1.f, FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f)));
 				BodyBlock->SetWorldLocation(BodyFist - BodyBlock->GetComponentTransform().TransformVector(Grip.Point));
+				if (bSpinning) // the whirlwind: held out level in both hands, turning with the body, the blade trailing behind the turn
+				{
+					BodyFist = Shoulder + SpinFacing.RotateVector(FVector(42.f, -20.f, -12.f));
+					BodyBlock->SetWorldRotation(SpinFacing * FRotator(2.f, -35.f, 90.f).Quaternion());
+					BodyBlock->SetWorldLocation(BodyFist - BodyBlock->GetComponentTransform().TransformVector(Grip.Point));
+					// The trail: two arcs, off the blade's tip and its middle, in equal steps round the turn so it is as round at 30 fps as at 200.
+					constexpr float TrailStep = 24.f;
+					const FVector Here = Owner->GetActorLocation();
+					const FTransform Blade = BodyBlock->GetComponentTransform();
+					const float Length = BodyBlock->GetStaticMesh() ? BodyBlock->GetStaticMesh()->GetBoundingBox().Max.X : 100.f;
+					const float First = TrailDegrees;
+					while (GetNetMode() != NM_DedicatedServer && TrailDegrees + TrailStep <= SpinDegrees)
+					{
+						for (const float Along : { 1.f, 0.6f })
+						{
+							const FVector Out = Blade.TransformPosition(FVector(Length * Along, 0.f, 0.f)) - Here;
+							auto At = [&](float Degrees)
+							{
+								return FMath::Lerp(TrailFrom, Here, (Degrees - First) / (SpinDegrees - First)) + FRotator(0.f, Degrees - SpinDegrees, 0.f).RotateVector(Out);
+							};
+							APressureTracer::Spawn(GetWorld(), At(TrailDegrees), At(TrailDegrees + TrailStep), FLinearColor(1.f, 0.12f, 0.08f), Along == 1.f ? 7.f : 3.f, 0.22f);
+						}
+						TrailDegrees += TrailStep;
+					}
+					if (TrailDegrees > First) { TrailFrom = FMath::Lerp(TrailFrom, Here, (TrailDegrees - First) / (SpinDegrees - First)); }
+				}
 				if (bCoin) // on the finger, above the fist, and tossed from there
 				{
 					BodyBlock->SetWorldLocation(BodyFist + Aim.RotateVector(FVector(0.f, 0.f, FPressureArsenalRules::CoinSeat) + Toss.Offset * 1.5f));
@@ -1171,7 +1207,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			// The hands are locked to the weapon (placed above from the shoulder), turned to its handle; the elbows bend down and out
 			// in the aim, so neither the grip nor the arm moves as the player looks around.
 			const FRotator AimNow = Owner->GetBaseAimRotation();
-			const FQuat Elbows = FRotator(FMath::Clamp(FRotator::NormalizeAxis(AimNow.Pitch), -60.f, 60.f) * 0.85f, AimNow.Yaw, 0.f).Quaternion();
+			const FQuat Elbows = bSpinning ? SpinFacing : FRotator(FMath::Clamp(FRotator::NormalizeAxis(AimNow.Pitch), -60.f, 60.f) * 0.85f, AimNow.Yaw, 0.f).Quaternion();
 			if (bInHand && !Owner->IsDead())
 			{
 				FPressureGrip Blade = FPressureArsenalRules::Grip(EPressureWeapon::Shoto);
@@ -1278,11 +1314,10 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		const float SwingAge = Now - FireSwingStart;
 		const bool bBladeWeapon = Switch.Weapon == EPressureWeapon::Greatsword || Switch.Weapon == EPressureWeapon::Axe || Switch.Weapon == EPressureWeapon::TrickCleaver;
-		// The greatsword trails only its two slashes: on the stab's straight thrust the ribbon filled the screen, and in the
+		// The greatsword trails only its two swings: on the stab's straight thrust the ribbon filled the screen, and in the
 		// whirlwind you watch from behind (seen in play, 2026-12-21).
-		const bool bTrailMove = Switch.Weapon != EPressureWeapon::Greatsword || FireVariant == FPressureGreatswordRules::SlashMove
-			|| FireVariant == FPressureGreatswordRules::BackslashMove;
-		if (bBladeWeapon && bTrailMove && Owner->SeesFirstPerson() && SwingAge >= 0.f && SwingAge < FPressureArsenalRules::FireSwingTime(Switch.Weapon, FireVariant))
+		const bool bTrailMove = Switch.Weapon != EPressureWeapon::Greatsword || FireVariant < FPressureGreatswordRules::StabMove;
+		if (bBladeWeapon && bTrailMove && Owner->SeesFirstPerson() && SwingAge >= 0.f && SwingAge < SwingTimeNow())
 		{
 			SampleBlade(ViewBlock, Switch.Weapon, Now);
 		}
@@ -1475,9 +1510,9 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 	}
 	if (W == EPressureWeapon::Greatsword)
 	{
-		SwordStep = FPressureGreatswordRules::NextStep(SwordStep, GetWorld()->GetTimeSeconds() - SwordStepTime);
-		SwordStepTime = GetWorld()->GetTimeSeconds();
-		if (FPressureGreatswordRules::IsStab(SwordStep)) { NextShot[static_cast<int32>(W)] = SwordStepTime + FPressureGreatswordRules::StabCooldown; } // the stab ends the string
+		SwordStep = FPressureGreatswordRules::NextStep(SwordStep, GetWorld()->GetTimeSeconds() - SwordEnd);
+		SwordEnd = GetWorld()->GetTimeSeconds() + SwordCycle(SwordStep);
+		NextShot[static_cast<int32>(W)] = SwordEnd;
 	}
 	if (Spec.Mode == EPressureFireMode::Harpoon)
 	{
@@ -1535,10 +1570,11 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 	}
 	if (W == EPressureWeapon::Greatsword)
 	{
+		// TakeShot added the plain interval; this attack's own length replaces it.
 		const float Now = GetWorld()->GetTimeSeconds();
-		ServerSwordStep = FPressureGreatswordRules::NextStep(ServerSwordStep, Now - ServerSwordTime);
-		ServerSwordTime = Now;
-		if (FPressureGreatswordRules::IsStab(ServerSwordStep)) { ServerNextShot[static_cast<int32>(W)] = Now + FPressureGreatswordRules::StabCooldown; }
+		ServerSwordStep = FPressureGreatswordRules::NextStep(ServerSwordStep, Now - ServerSwordEnd);
+		ServerNextShot[static_cast<int32>(W)] += SwordCycle(ServerSwordStep) - IntervalFor(W);
+		ServerSwordEnd = ServerNextShot[static_cast<int32>(W)];
 	}
 	MulticastFired(W);
 	const FVector Origin = Owner->GetPawnViewLocation();
@@ -1554,6 +1590,11 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		{
 			Die->Throw(Owner, Aim, Seed);
 		}
+		return;
+	}
+	if (W == EPressureWeapon::Greatsword)
+	{
+		ServerSwordAttack(Aim, ServerSwordStep);
 		return;
 	}
 	switch (Spec.Mode)
@@ -1576,17 +1617,6 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		NailRank = Owner->GetCombo()->GetRank();
 		NailRandom.Initialize(Seed);
 		GetWorld()->GetTimerManager().SetTimer(NailTimer, this, &UPressureArsenalComponent::ServerNail, NailGap, true, 0.f);
-		break;
-	case EPressureFireMode::Dash:
-		// The greatsword's string: two slashes, then the stab (2026-12-21).
-		if (W == EPressureWeapon::Greatsword && !FPressureGreatswordRules::IsStab(ServerSwordStep))
-		{
-			ServerSwing(Origin, Aim, W);
-		}
-		else
-		{
-			ServerDash(Origin, Aim, W);
-		}
 		break;
 	default:
 		ServerSwing(Origin, Aim, W, W == EPressureWeapon::ChainWhip && ServerWhipStep == 2 ? 2.f // the backhand hits twice as hard
@@ -1781,12 +1811,6 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 		Radius = bCleaverLong ? SwingRadius * 2.f : SwingRadius;
 		Reach = FPressureArsenalRules::CleaverReach(bCleaverLong);
 	}
-	else if (W == EPressureWeapon::Greatsword)
-	{
-		// The greatsword's slashes (its Range is the stab's dash).
-		Radius = FPressureGreatswordRules::SlashRadius;
-		Reach = FPressureGreatswordRules::SlashReach;
-	}
 	WallStrike(Origin, Dir, Reach, W);
 	GetWorld()->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Reach, FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
@@ -1944,6 +1968,13 @@ void UPressureArsenalComponent::MulticastGreatswordMove_Implementation(uint8 Mov
 	{
 		FireSwingStart = World->GetTimeSeconds();
 		FireVariant = Move;
+		if (Move == FPressureGreatswordRules::WhirlwindMove)
+		{
+			WhirlSpinStart = FireSwingStart;
+			WhirlSpinStop = FPressureGreatswordRules::WhirlwindStartup + FPressureGreatswordRules::WhirlwindTime + 0.1f; // MulticastWhirlwindRing says when it really stops
+			TrailDegrees = -FPressureGreatswordRules::SpinWindBack;
+			TrailFrom = GetOwner()->GetActorLocation();
+		}
 	}
 }
 
@@ -2151,7 +2182,7 @@ void UPressureArsenalComponent::ClientHit_Implementation(bool bKill)
 	const APressureCharacter* Owner = Character();
 	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
 	HitStopUntil = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::HitStopSeconds(Switch.Weapon, Switch.Weapon == EPressureWeapon::TrickCleaver && bCleaverLong ? FPressureArsenalRules::CleaverLong : 0);
-	if (FPressureArsenalRules::Spec(Switch.Weapon).Mode == EPressureFireMode::Melee || Switch.Weapon == EPressureWeapon::Greatsword)
+	if (FPressureArsenalRules::Spec(Switch.Weapon).Mode == EPressureFireMode::Melee)
 	{
 		APressureCameraManager::ShakePawn(Owner, FPressureShakeRules::ContactTrauma); // a melee hit thuds into your view
 	}

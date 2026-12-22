@@ -43,12 +43,12 @@ public:
 	float GetCooldownLeft(EPressureWeapon W) const;
 	/** 0..1: how much of the Shoto tandem window is left (a parry, smack or coin just happened). 0 = the Shoto alone, which does nothing. */
 	float GetShotoArmed() const;
-	/** Owner: seconds left to press jump for the super jump after a greatsword dash (0 = no window). */
-	float GetSuperJumpLeft() const;
-	/** Owner: jump pressed. True if it was the super jump (and so the ordinary jump should not happen). */
-	bool TrySuperJump();
+	/** Owner and server: Onslaught stacks, 0 unless you hold the greatsword (PressureArsenalGreatsword.cpp). */
+	int32 GetOnslaught() const;
 	/** Owner: 1 just used, 0 ready: the greatsword's whirlwind (alt fire). For the HUD. */
 	float GetWhirlwindCooldown() const;
+	/** Every machine: true while the whirlwind spins the body, and how far round it is (0 with Reduce motion). */
+	bool GetWhirlwindSpin(float& OutDegrees) const;
 	/** Owner: the shot V would parry now, with the seconds until it lands. */
 	APressureProjectile* FindParryable(float& OutSeconds) const;
 	/** Owner: your returning axe, if V would smack it now. */
@@ -155,6 +155,10 @@ private:
 	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f, bool bFlip = false);
 	/** Seconds between shots of W: the trick cleaver's depend on its form. */
 	float IntervalFor(EPressureWeapon W) const;
+	/** Seconds one attack of the greatsword's string takes, startup to recovery, at your Onslaught speed. */
+	float SwordCycle(int32 Step) const;
+	/** Seconds the held weapon's firing motion takes now. */
+	float SwingTimeNow() const;
 	/** The trick cleaver changed form: every machine swings it round and swaps its model. */
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastCleaverFlip(bool bLong);
@@ -186,39 +190,69 @@ private:
 	bool bFeelStarted = false;
 	bool bWasFalling = false;
 	float FallSpeed = 0.f;
-	/** The greatsword's stab, the third attack of its string (PressureArsenalGreatsword.cpp, rules in PressureGreatsword.h): a
-	 *  fast dash along the aim. It stops in the first enemy on the way; a miss carries you the full range. */
-	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
-	/** Server: carries you Distance along Velocity, re-sent every 0.05 s so friction cannot eat it (bFlat: keep your own Z;
-	 *  bStop: stand still at the end). */
-	void HoldDash(const FVector& Velocity, float Distance, bool bFlat, bool bStop);
-	bool bCarryFlat = false;
-	bool bCarryStop = false;
-	FVector CarryFrom = FVector::ZeroVector;
-	float CarryDistance = 0.f;
+	/** Server: one attack of the greatsword's string (PressureArsenalGreatsword.cpp, rules in PressureGreatsword.h). The tick
+	 *  waits out the startup, then cuts everyone the blade reaches while it is active. */
+	void ServerSwordAttack(const FVector& Aim, int32 Step);
+	void ServerSwordTick();
+	/** Server: the string's third attack once its startup is over: a dash that stabs the first enemy. T: seconds into the attack. */
+	void ServerStabTick(float T);
+	FVector StabFrom = FVector::ZeroVector;
+	FVector StabDir = FVector::ForwardVector;
+	float StabLength = 0.f;
+	static constexpr float RushTick = 0.05f;      // how often the stab's and the whirlwind's rush are re-sent
+	/** How far you can rush along Dir, up to Max, before a wall (Wall: the one in the way, if any). */
+	float RushRoom(const FVector& Dir, float Max, FHitResult& Wall) const;
+	/** The first living enemy within Distance along Dir. */
+	AActor* EnemyAhead(const FVector& Dir, float Distance, float Radius) const;
+	FTimerHandle SwordTimer;
+	int32 SwordAttackStep = 0;
+	float SwordAttackStart = 0.f;
+	float SwordAttackSpeed = 1.f;                 // Onslaught's, when the attack began
+	bool bSwordActive = false;
+	TArray<TWeakObjectPtr<AActor>> SwordCut;      // each victim is cut once per attack
+	/** Server: an attack landed. */
+	void ServerAddOnslaught();
+	UFUNCTION(Client, Reliable)
+	void ClientOnslaught(uint8 Stacks);
+	int32 OnslaughtStacks = 0;                    // owner and server
+	float OnslaughtUntil = -10.f;
 	/** Owner: the greatsword's alt fire, the whirlwind (PressureArsenalWhirlwind.cpp). */
 	void FireWhirlwind();
 	UFUNCTION(Server, Reliable)
 	void ServerWhirlwind(FVector_NetQuantizeNormal Dir);
+	void ServerWhirlwindTick();
+	UFUNCTION(Server, Reliable)
+	void ServerStopWhirlwind();
+	bool bWhirlwindHeld = false;                  // owner
+	bool bWhirlwindReleased = false;              // server
+	float WhirlSpinStart = -100.f;                // every machine: the spin, and how long after its start the rush stopped
+	float WhirlSpinStop = 0.f;
+	float TrailDegrees = 0.f;                     // every machine: how far round, and where, the spin's red trail has got to
+	FVector TrailFrom = FVector::ZeroVector;
+	/** Server: the slash that ends the rush. Impact: the enemy that stopped it, if one did. */
+	void ServerWhirlwindSlash(AActor* Impact);
+	/** Owner: the slash came (perhaps early, on an enemy or a wall), so the recovery starts now. */
+	UFUNCTION(Client, Reliable)
+	void ClientWhirlwindEnded();
 	/** Every machine: the whirlwind's slash, a ring of radius WhirlwindRadius around Center. */
-	UFUNCTION(NetMulticast, Unreliable)
+	UFUNCTION(NetMulticast, Reliable)
 	void MulticastWhirlwindRing(FVector_NetQuantize Center);
 	/** Every machine: play a greatsword move's first-person motion (the whirlwind's; the string's play through MulticastFired). */
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastGreatswordMove(uint8 Move);
 	int32 SwordStep = 0;                          // owner: the string's step just thrown (FPressureGreatswordRules::NextStep)
-	float SwordStepTime = -10.f;
+	float SwordEnd = -10.f;                       // owner: when that attack is over
 	int32 ServerSwordStep = 0;                    // server
-	float ServerSwordTime = -10.f;
+	float ServerSwordEnd = -10.f;
 	int32 SwordMoveStep = 0;                      // every machine: the string step its swing motion shows
-	float LastSwordFire = -10.f;
+	float SwordMoveEnd = -10.f;
 	float NextWhirlwind = 0.f;                    // owner
 	float ServerNextWhirlwind = 0.f;              // server
 	FTimerHandle WhirlwindTimer;                  // server: the rush's ticks
 	FVector WhirlwindFrom = FVector::ZeroVector;  // server: where the rush started
 	FVector WhirlwindDirection = FVector::ForwardVector;
 	float WhirlwindStart = 0.f;
-	TArray<TWeakObjectPtr<AActor>> WhirlwindCut;  // server: each victim is cut once per whirlwind
+	float WhirlwindLength = 0.f;                  // server: how far the rush can go before a wall
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
 	void ServerNail();
 	void ShowWeapon();
@@ -231,10 +265,6 @@ private:
 	void OnRep_Charges();
 	UFUNCTION()
 	void OnRep_Slots();
-	UFUNCTION(Client, Reliable)
-	void ClientSuperJumpWindow(float Seconds);
-	UFUNCTION(Server, Reliable)
-	void ServerSuperJump();
 	UFUNCTION(Client, Reliable)
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
@@ -285,13 +315,6 @@ private:
 	int32 NailRank = 0;
 	FRandomStream NailRandom;
 	FTimerHandle NailTimer;
-	FTimerHandle DashTimer;
-	FTimerHandle DashStuckTimer;
-	FTimerHandle DashCarryTimer;
-	FVector CarryDir = FVector::ForwardVector;
-	float CarrySpeed = 0.f;
-	float CarryDrain = 0.6f;
-	float CarryStart = 0.f;
 
 	TWeakObjectPtr<APressureProjectile> OutAxe; // server only
 
@@ -332,7 +355,5 @@ private:
 	float ServerWhipTime = -10.f;
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
 	float HitStopUntil = 0.f;
-	float SuperJumpUntil = 0.f;       // owner: window to press jump
-	float ServerSuperJumpUntil = 0.f; // server: the same window, with a little grace for latency
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyModule; // the art plan's module, once it exists
 };

@@ -201,49 +201,41 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		At(1.5f, [this] { SetAdvanced(EPressureWeapon::Greatsword); });
 		At(2.f, [this] { Arsenal->RequestSlot(FPressureArsenalRules::NumSlots - 1); });
 		At(3.2f, [this, PC, Shot] { PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); Shot(TEXT("greatsword_held")); });
-		// The string: two slashes from 2.5 m (in reach), then the third attack stabs from 7 m and should stop you about 90 cm
-		// before the dummy. Each attack comes within the string's 1.2 s window.
-		At(3.6f, [this, DummyAt, Click, HitsNow, HitsBefore] { DummyAt(250.f); *HitsBefore = HitsNow(); Click(); });
-		At(3.8f, [Shot] { Shot(TEXT("greatsword_slash")); });
-		At(4.3f, [this, Click] { Click(); });
-		At(4.5f, [Shot] { Shot(TEXT("greatsword_backslash")); });
-		At(4.8f, [this, HitsNow, HitsBefore] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS two slashes: hits %d -> %d"), *HitsBefore, HitsNow()); });
-		At(4.9f, [this, DummyAt, Click, Near, HitsNow, HitsBefore, From]
+		auto Report = [this, Near, HitsNow, HitsBefore, From](const TCHAR* What)
 		{
-			DummyAt(700.f);
-			*HitsBefore = HitsNow();
-			*From = GetActorLocation();
-			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS stab: holding %s, dummy %.0f cm away"), FPressureArsenalRules::Spec(Arsenal->GetCurrent()).Name,
-				Near.IsValid() ? FVector::Dist2D(GetActorLocation(), Near->GetActorLocation()) : -1.f);
-			Click();
-		});
-		At(5.05f, [Shot] { Shot(TEXT("greatsword_stab")); });
-		At(5.5f, [this, Shot, Near, HitsNow, HitsBefore, From]
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS %s: hits %d -> %d, last damage %.2f, moved %.0f cm flat and %.0f up, dummy %.0f cm away, Onslaught %d, whirlwind cooldown %.2f"),
+				What, *HitsBefore, HitsNow(), Near.IsValid() ? Near->GetLastDamage() : 0.f, FVector::Dist2D(*From, GetActorLocation()), GetActorLocation().Z - From->Z,
+				Near.IsValid() ? FVector::Dist2D(GetActorLocation(), Near->GetActorLocation()) : -1.f, Arsenal->GetOnslaught(), Arsenal->GetWhirlwindCooldown());
+		};
+		auto Mark = [this, HitsNow, HitsBefore, From] { *HitsBefore = HitsNow(); *From = GetActorLocation(); };
+		// The string, held down 3 m from the dummy: a swing, a swing back, the stab (which stops 90 cm from it).
+		At(3.6f, [this, DummyAt, Mark] { DummyAt(300.f); Mark(); Arsenal->FirePressed(); });
+		At(3.85f, [Shot] { Shot(TEXT("greatsword_swing")); });
+		At(4.25f, [Shot] { Shot(TEXT("greatsword_swing_back")); });
+		At(4.4f, [Report] { Report(TEXT("two swings")); });
+		At(4.8f, [this] { Arsenal->FireReleased(); });
+		At(5.4f, [Report] { Report(TEXT("stab from 3 m")); });
+		// From 9 m the swings miss and the stab carries you there.
+		At(6.8f, [this, DummyAt, Mark] { DummyAt(900.f); Mark(); Arsenal->FirePressed(); });
+		At(7.95f, [this, Shot] { Arsenal->FireReleased(); Shot(TEXT("greatsword_stab")); });
+		At(8.7f, [Report, Shot] { Report(TEXT("stab from 9 m")); Shot(TEXT("greatsword_stab_landed")); });
+		// The whirlwind held, into the dummy from 10 m: it should stop there and slash. Then let go 0.3 s in, away from it.
+		At(9.8f, [this, DummyAt, Mark] { DummyAt(1000.f); Mark(); Arsenal->AltFirePressed(); });
+		At(10.05f, [Shot] { Shot(TEXT("greatsword_whirlwind_1")); });
+		At(10.18f, [Shot] { Shot(TEXT("greatsword_whirlwind_2")); });
+		At(10.3f, [Shot] { Shot(TEXT("greatsword_whirlwind_3")); });
+		At(10.45f, [Shot] { Shot(TEXT("greatsword_whirlwind_4")); });
+		At(11.f, [this, Report, Shot] { Arsenal->AltFireReleased(); Report(TEXT("whirlwind into the dummy")); Shot(TEXT("greatsword_after")); });
+		At(20.2f, [this, PC, DummyAt, Mark]
 		{
-			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS stab after 0.6 s: moved %.0f cm, dummy %.0f cm away, hits %d -> %d, speed %.0f, cooldown %.2f"),
-				FVector::Dist2D(*From, GetActorLocation()), Near.IsValid() ? FVector::Dist2D(GetActorLocation(), Near->GetActorLocation()) : -1.f,
-				*HitsBefore, HitsNow(), GetVelocity().Size(), Arsenal->GetCooldownLeft(EPressureWeapon::Greatsword));
-			Shot(TEXT("greatsword_stab_after"));
-		});
-		// The whirlwind: alt fire, a flat 9 m rush through the dummy, cutting everyone near the path.
-		At(6.5f, [this, DummyAt, HitsNow, HitsBefore, From]
-		{
-			DummyAt(700.f);
-			*HitsBefore = HitsNow();
-			*From = GetActorLocation();
+			DummyAt(300.f);
+			PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw + 180.f, 0.f));
+			Mark();
 			Arsenal->AltFirePressed();
-			Arsenal->AltFireReleased();
 		});
-		At(6.75f, [Shot] { Shot(TEXT("greatsword_whirlwind")); });
-		At(6.9f, [Shot] { Shot(TEXT("greatsword_whirlwind_late")); });
-		At(7.4f, [this, Shot, Near, HitsNow, HitsBefore, From]
-		{
-			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS whirlwind after 0.9 s: moved %.0f cm flat (%.0f up), dummy %.0f cm away, hits %d -> %d, speed now %.0f, cooldown %.2f"),
-				FVector::Dist2D(*From, GetActorLocation()), GetActorLocation().Z - From->Z, Near.IsValid() ? FVector::Dist2D(GetActorLocation(), Near->GetActorLocation()) : -1.f,
-				*HitsBefore, HitsNow(), GetVelocity().Size2D(), Arsenal->GetWhirlwindCooldown());
-			Shot(TEXT("greatsword_after"));
-		});
-		At(8.4f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
+		At(20.5f, [this] { Arsenal->AltFireReleased(); });
+		At(21.4f, [Report] { Report(TEXT("whirlwind let go after 0.3 s")); });
+		At(21.8f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
 		return;
 	}
 
