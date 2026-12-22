@@ -15,6 +15,7 @@ class UImage;
 class UTextBlock;
 class UPanelWidget;
 class UPressureLoadoutCell;
+class UPressureMapPicker;
 class UPressureSettingRow;
 class UScrollBox;
 class UVerticalBox;
@@ -30,6 +31,7 @@ class UWidgetSwitcher;
  *    panel examines the weapon under the cursor. Saved and sent to the server at once.
  *  - OPTIONS: Gameplay, Controls, Crosshair, Video and Audio sub-tabs. Changes apply at once, video with APPLY.
  *  - MULTIPLAYER: host, or join by address.
+ *  - MAPS: switch standalone arenas or resume the current map.
  *  Esc backs out to SYSTEM, and from SYSTEM resumes. Everything is saved when the menu closes.
  */
 UCLASS()
@@ -43,7 +45,7 @@ public:
 	/**
 	 *  Testing aid, behind the console command "pressure.MenuCapture <folder>" (not in shipping builds): shows SYSTEM, LOADOUT,
 	 *  LOADOUT after picking slot 2, equipping the Flame Arm through its cell's click and hovering the Lightning Gun, then
-	 *  OPTIONS and MULTIPLAYER, saving a screenshot with the UI of each into Folder. Then puts the loadout back and closes the menu.
+	 *  OPTIONS, MULTIPLAYER and MAPS, saving a screenshot with the UI of each into Folder. Then puts the loadout back and closes the menu.
 	 */
 	void CaptureForReview(const FString& Folder);
 
@@ -52,7 +54,7 @@ protected:
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
-	enum ETopTab : int32 { TabSystem, TabLoadout, TabOptions, TabMultiplayer, TabCount };
+	enum ETopTab : int32 { TabSystem, TabLoadout, TabOptions, TabMultiplayer, TabMaps, TabCount };
 
 	void Build();
 	UWidget* BuildHeader();
@@ -95,6 +97,7 @@ private:
 	UFUNCTION() void OnSettingsClicked();
 	UFUNCTION() void OnQuitClicked();
 	UFUNCTION() void OnMultiplayerClicked();
+	UFUNCTION() void OnMapsClicked();
 	UFUNCTION() void OnHostClicked();
 	UFUNCTION() void OnJoinClicked();
 	UFUNCTION() void OnApplyVideoClicked();
@@ -112,6 +115,7 @@ private:
 	UFUNCTION() void OnTab4();
 
 	UPROPERTY() TObjectPtr<UWidgetSwitcher> TopSwitcher;
+	UPROPERTY() TObjectPtr<UPressureMapPicker> MapPicker;
 	UPROPERTY() TArray<TObjectPtr<UTextBlock>> TopTabLabels;
 	UPROPERTY() TArray<TObjectPtr<UWidget>> TopTabMarks;
 	UPROPERTY() TObjectPtr<UWidget> ResetConfirm; // "Are you sure?" box over everything

@@ -34,9 +34,10 @@ void APressureGameMode::BeginPlay()
 	{
 		return;
 	}
-	// shortcut: placed beside a player start from code; give the maps real pickup spots when they are designed.
+	// Keep the practice rack on older maps. New arenas provide their own pickup and vent locations.
 	if (TActorIterator<APlayerStart> Start{ GetWorld() }; Start)
 	{
+		if (Start->ActorHasTag(TEXT("Pressure.AuthoredPickups"))) { return; }
 		const EPressureWeapon Weapons[] = { EPressureWeapon::Railcannon, EPressureWeapon::Greatsword, EPressureWeapon::ReactorOrb };
 		const float Side[] = { -250.f, 250.f, 0.f }; // the rail left, the greatsword right, the reactor orb between them
 		static_assert(UE_ARRAY_COUNT(Side) == UE_ARRAY_COUNT(Weapons), "one spot per weapon");

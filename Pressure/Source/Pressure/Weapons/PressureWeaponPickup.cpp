@@ -47,6 +47,8 @@ APressureWeaponPickup::APressureWeaponPickup()
 void APressureWeaponPickup::BeginPlay()
 {
 	Super::BeginPlay();
+	// Level-placed map spots use the same refill timer as the game mode's spawned spots.
+	bSpot |= ActorHasTag(TEXT("Pressure.Refill"));
 	OnRep_State();
 }
 
