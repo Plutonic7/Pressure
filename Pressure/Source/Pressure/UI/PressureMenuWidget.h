@@ -24,9 +24,9 @@ class UWidgetSwitcher;
 /**
  *  Esc (or gamepad Start) opens it over the dimmed game. Laid out like a survival-horror inventory screen (2026-12-17):
  *  a row of tabs along the top (Q / E or the shoulder buttons switch), the open tab's page, and key hints along the bottom.
- *  - SYSTEM: resume, jump to another tab, or quit; the four equipped weapons on the right.
- *  - LOADOUT: every weapon in view. Slots 1-4 on top (click one to pick it), the earned and found slots 5-7 beside them,
- *    and the seven light weapons below: click one to put it in the picked slot (one held elsewhere swaps places). A side
+ *  - SYSTEM: resume, jump to another tab, or quit; the seven equipped weapons on the right.
+ *  - LOADOUT: Slots 1-4 on top and 5-7 under them (click one to pick it),
+ *    and below, the weapons the picked slot takes: click one to put it in the picked slot (one held elsewhere swaps places). A side
  *    panel examines the weapon under the cursor. Saved and sent to the server at once.
  *  - OPTIONS: Gameplay, Controls, Crosshair, Video and Audio sub-tabs. Changes apply at once, video with APPLY.
  *  - MULTIPLAYER: host, or join by address.
@@ -121,9 +121,9 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UPressureSettingRow>> Rows;
 
 	// ---- loadout
-	UPROPERTY() TArray<TObjectPtr<UPressureLoadoutCell>> SlotCells;    // slots 1-4
-	UPROPERTY() TArray<TObjectPtr<UPressureLoadoutCell>> ExtraCells;   // slots 5-7: earned and found, not chosen here
-	UPROPERTY() TArray<TObjectPtr<UPressureLoadoutCell>> ArsenalCells; // every light weapon
+	UPROPERTY() TArray<TObjectPtr<UPressureLoadoutCell>> SlotCells;    // all seven slots
+	UPROPERTY() TArray<TObjectPtr<UPressureLoadoutCell>> ArsenalCells; // every weapon a slot can take
+	UPROPERTY() TArray<TObjectPtr<UWidget>> ArsenalGrids;               // light, intermediate, heavy
 	UPROPERTY() TArray<TObjectPtr<UPressureLoadoutCell>> SummaryCells; // SYSTEM page: what is equipped
 	UPROPERTY() TObjectPtr<UTextBlock> ArsenalHint;
 	UPROPERTY() TObjectPtr<UImage> DetailPicture;

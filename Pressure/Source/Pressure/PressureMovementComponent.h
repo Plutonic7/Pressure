@@ -209,11 +209,11 @@ public:
 
 	/** Gravity multiplier while moving up the wall, along it with input, and along it without input. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleRising = 0.74f; // 1.0 / 0.6 / 0.15 x (0.85 / 1.15): same wall runs under the heavier gravity (2026-12-11)
+	float WallRunGravityScaleRising = 0.68f; // 1.0 / 0.6 / 0.15 x (0.85 / 1.25): same wall runs under the heavier gravity (2026-12-21)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleHolding = 0.11f;
+	float WallRunGravityScaleHolding = 0.10f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleIdle = 0.44f;
+	float WallRunGravityScaleIdle = 0.41f;
 
 	/** Pushing away from the wall by more than this angle ends the run. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(Units="Degrees"))
@@ -300,7 +300,7 @@ public:
 
 	/** How far the hook reaches (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
-	float GrappleRange = 1500.f; // 15 units (Quinn 2026-12-13)
+	float GrappleRange = 2200.f; // 22 units (Quinn: 15 on 2026-12-13, 22 on 2026-12-21)
 
 	/** Pull toward the hook (cm/s^2). Stronger than gravity, so you can swing and slingshot. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")

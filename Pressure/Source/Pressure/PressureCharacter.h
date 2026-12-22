@@ -390,13 +390,10 @@ public:
 	/** Server: the grapple is ready again (combo rewards). */
 	void ClearGrappleCooldown();
 	void ClearGrappleCooldownLocal();
-	/** The advanced weapon in slot 6 (Count = none). */
+	/** The weapon in slot 7. */
 	EPressureWeapon GetAdvanced() const;
-	/** Server: carry this advanced weapon and rebuild the six slots. */
+	/** Server: carry this weapon in slot 7 until you respawn or pick a new loadout. */
 	void SetAdvanced(EPressureWeapon W);
-	/** Owner, while dead: take an earned intermediate weapon. */
-	UFUNCTION(Server, Reliable)
-	void ServerChoosePick(EPressureWeapon W);
 	/** Server: reel this character toward another one. */
 	void ServerStartReel(APressureCharacter* Towards, float Speed);
 	void ServerStopReel();
@@ -486,7 +483,7 @@ protected:
 	/** Console test command "PressureWeaponShots": plays the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook on the dummies,
 	 *  logging WEAPONSHOTS lines and saving screenshots to Saved/WeaponShots, then quits. "PressureWeaponShots 1": the scope only;
 	 *  "PressureWeaponShots 2": the greatsword's string (swing, swing, stab) and whirlwind;
-	 *  "PressureWeaponShots 3": the machine gun. */
+	 *  "PressureWeaponShots 3": the machine gun; "PressureWeaponShots 4": the lightning gun. */
 	UFUNCTION(Exec)
 	void PressureWeaponShots(int32 Mode = 0);
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */

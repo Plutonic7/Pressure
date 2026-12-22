@@ -56,8 +56,6 @@ struct FPressureRules
 		static const int32 Semitones[] = { 0, 2, 4, 5, 7, 9 };
 		return FMath::Pow(2.f, Semitones[FMath::Clamp(Chain, 0, MaxParryChain)] / 12.f);
 	}
-	static constexpr int32 PicksEvery = 5; // S combos per intermediate pick
-
 	static uint32 Bit(EPressureWeapon W) { return 1u << static_cast<int32>(W); }
 
 	static int32 Tier(EPressureWeapon W)
@@ -153,10 +151,7 @@ struct FPressureRules
 
 	static bool IsIntermediate(EPressureWeapon W) { return W != EPressureWeapon::Count && Tier(W) == 2; }
 
-	/** Intermediate picks owed: one per 5 S combos. */
-	static int32 PicksPending(int32 SCombos, int32 PicksTaken) { return FMath::Max(0, SCombos / PicksEvery - PicksTaken); }
-
-	/** A pick fills an empty slot first, then replaces the older one. */
+	/** A rack weapon fills an empty slot of 5 and 6 first, then replaces the older one. */
 	static void TakePick(EPressureWeapon (&Slots)[2], EPressureWeapon Pick)
 	{
 		if (Slots[0] == EPressureWeapon::Count) { Slots[0] = Pick; }

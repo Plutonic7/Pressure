@@ -72,8 +72,7 @@ namespace
 	}
 
 	const FVector2D SlotCellSize(232.f, 150.f);
-	const FVector2D ExtraCellSize(180.f, 116.f);
-	const FVector2D ArsenalCellSize(232.f, 134.f);
+	const FVector2D ArsenalCellSize(186.f, 134.f);
 	const FVector2D SummaryCellSize(220.f, 128.f);
 	const FVector2D DetailPictureSize(512.f, 288.f);
 
@@ -366,17 +365,18 @@ UWidget* UPressureMenuWidget::BuildSystemPage()
 	UVerticalBox* Right = WidgetTree->ConstructWidget<UVerticalBox>();
 	Page->AddChildToHorizontalBox(Right)->SetPadding(FMargin(0.f, 52.f, 0.f, 0.f));
 	Right->AddChildToVerticalBox(MakeSectionLabel(LOCTEXT("SummaryHeader", "EQUIPPED")))->SetPadding(FMargin(0.f, 0.f, 0.f, 14.f));
-	UHorizontalBox* SummaryRows[2] = { WidgetTree->ConstructWidget<UHorizontalBox>(), WidgetTree->ConstructWidget<UHorizontalBox>() };
+	UHorizontalBox* SummaryRows[3] = { WidgetTree->ConstructWidget<UHorizontalBox>(), WidgetTree->ConstructWidget<UHorizontalBox>(), WidgetTree->ConstructWidget<UHorizontalBox>() };
 	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
 	{
 		UPressureLoadoutCell* Cell = MakeCell(SummaryCellSize, true);
 		Cell->SetCorner(FText::AsNumber(i + 1));
 		Cell->OnClick = [this, i]() { SelectTopTab(TabLoadout); SelectSlot(i); };
-		SummaryRows[i / 2]->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 10.f));
+		SummaryRows[i / 3]->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 10.f));
 		SummaryCells.Add(Cell);
 	}
 	Right->AddChildToVerticalBox(SummaryRows[0]);
 	Right->AddChildToVerticalBox(SummaryRows[1]);
+	Right->AddChildToVerticalBox(SummaryRows[2]);
 	UTextBlock* SummaryHint = UPressureSettingRow::MakeText(WidgetTree, LOCTEXT("SummaryHint", "Click a weapon to change it."), 14, TextDim);
 	Right->AddChildToVerticalBox(SummaryHint)->SetPadding(FMargin(0.f, 4.f, 0.f, 0.f));
 	return Page;
@@ -397,44 +397,25 @@ UWidget* UPressureMenuWidget::BuildLoadoutPage()
 	UVerticalBox* Left = WidgetTree->ConstructWidget<UVerticalBox>();
 	Page->AddChildToHorizontalBox(Left)->SetPadding(FMargin(0.f, 0.f, 40.f, 0.f));
 
-	// Slots 1-4: yours to choose. Slots 5-7 beside them: earned and found during a match.
-	UHorizontalBox* SlotLabels = WidgetTree->ConstructWidget<UHorizontalBox>();
-	USizeBox* EquippedLabel = WidgetTree->ConstructWidget<USizeBox>();
-	EquippedLabel->SetWidthOverride(4 * (SlotCellSize.X + 10.f) + 20.f);
-	EquippedLabel->AddChild(MakeSectionLabel(LOCTEXT("SlotsHeader", "EQUIPPED  /  SLOTS 1-4")));
-	SlotLabels->AddChildToHorizontalBox(EquippedLabel);
-	Left->AddChildToVerticalBox(SlotLabels)->SetPadding(FMargin(0.f, 0.f, 0.f, 12.f));
-
-	UHorizontalBox* SlotRow = WidgetTree->ConstructWidget<UHorizontalBox>();
-	Left->AddChildToVerticalBox(SlotRow);
-	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
+	// All seven slots are yours to choose: 1-4 light, 5 and 6 intermediate, 7 heavy (2026-12-21).
+	auto AddSlotRow = [this, Left](const FText& Header, int32 First, int32 End, float Top)
 	{
-		UPressureLoadoutCell* Cell = MakeCell(SlotCellSize, true);
-		Cell->SetCorner(FText::AsNumber(i + 1));
-		Cell->OnClick = [this, i]() { SelectSlot(i); };
-		Cell->OnHover = [this, Cell]() { ShowDetails(Cell->GetWeapon()); };
-		Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
-		SlotRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
-		SlotCells.Add(Cell);
-	}
-
-	Left->AddChildToVerticalBox(MakeSectionLabel(LOCTEXT("ExtraHeader", "IN THE MATCH  /  SLOTS 5-7")))->SetPadding(FMargin(0.f, 22.f, 0.f, 12.f));
-	UHorizontalBox* ExtraRow = WidgetTree->ConstructWidget<UHorizontalBox>();
-	Left->AddChildToVerticalBox(ExtraRow);
-	const FText ExtraCaptions[] = { LOCTEXT("Extra5", "EARNED"), LOCTEXT("Extra6", "EARNED"), LOCTEXT("Extra7", "FOUND") };
-	for (int32 i = 0; i < UE_ARRAY_COUNT(ExtraCaptions); ++i)
-	{
-		UPressureLoadoutCell* Cell = MakeCell(ExtraCellSize, false);
-		Cell->SetCorner(FText::AsNumber(FPressureLoadoutRules::LoadoutSize + i + 1));
-		Cell->SetCaption(ExtraCaptions[i]);
-		ExtraRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
-		ExtraCells.Add(Cell);
-	}
-	UTextBlock* ExtraNote = UPressureSettingRow::MakeText(WidgetTree,
-		LOCTEXT("ExtraNote", "Slots 5 and 6 unlock as you earn them in a match.\nSlot 7 holds a weapon picked up on the map."), 14, TextDim);
-	UHorizontalBoxSlot* ExtraNoteSlot = ExtraRow->AddChildToHorizontalBox(ExtraNote);
-	ExtraNoteSlot->SetVerticalAlignment(VAlign_Center);
-	ExtraNoteSlot->SetPadding(FMargin(10.f, 0.f, 0.f, 0.f));
+		Left->AddChildToVerticalBox(MakeSectionLabel(Header))->SetPadding(FMargin(0.f, Top, 0.f, 12.f));
+		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+		Left->AddChildToVerticalBox(Row);
+		for (int32 i = First; i < End; ++i)
+		{
+			UPressureLoadoutCell* Cell = MakeCell(SlotCellSize, true);
+			Cell->SetCorner(FText::AsNumber(i + 1));
+			Cell->OnClick = [this, i]() { SelectSlot(i); };
+			Cell->OnHover = [this, Cell]() { ShowDetails(Cell->GetWeapon()); };
+			Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
+			Row->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+			SlotCells.Add(Cell);
+		}
+	};
+	AddSlotRow(LOCTEXT("SlotsHeader", "EQUIPPED  /  SLOTS 1-4"), 0, FPressureLoadoutRules::LightSlots, 0.f);
+	AddSlotRow(LOCTEXT("ExtraHeader", "SLOTS 5-6 INTERMEDIATE  /  SLOT 7 HEAVY"), FPressureLoadoutRules::LightSlots, FPressureLoadoutRules::LoadoutSize, 22.f);
 
 	// Every light weapon: click one to put it in the picked slot.
 	UHorizontalBox* ArsenalLabel = WidgetTree->ConstructWidget<UHorizontalBox>();
@@ -445,24 +426,31 @@ UWidget* UPressureMenuWidget::BuildLoadoutPage()
 	HintSlot->SetPadding(FMargin(24.f, 0.f, 0.f, 0.f));
 	Left->AddChildToVerticalBox(ArsenalLabel)->SetPadding(FMargin(0.f, 22.f, 0.f, 12.f));
 
-	const TArrayView<const EPressureWeapon> Light = FPressureLoadoutRules::LightWeapons();
-	constexpr int32 Columns = 4;
-	UHorizontalBox* GridRow = nullptr;
-	for (int32 i = 0; i < Light.Num(); ++i)
+	// One grid for each class of slot; RefreshLoadout shows the one the picked slot takes.
+	constexpr int32 Columns = 5; // 13 light weapons fit in three rows under the two rows of slots
+	for (const int32 PoolSlot : { 0, FPressureLoadoutRules::LightSlots, FPressureLoadoutRules::LoadoutSize - 1 })
 	{
-		if (i % Columns == 0)
+		UVerticalBox* Grid = WidgetTree->ConstructWidget<UVerticalBox>();
+		Left->AddChildToVerticalBox(Grid);
+		ArsenalGrids.Add(Grid);
+		const TArrayView<const EPressureWeapon> Pool = FPressureLoadoutRules::Choices(PoolSlot);
+		UHorizontalBox* GridRow = nullptr;
+		for (int32 i = 0; i < Pool.Num(); ++i)
 		{
-			GridRow = WidgetTree->ConstructWidget<UHorizontalBox>();
-			Left->AddChildToVerticalBox(GridRow)->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
+			if (i % Columns == 0)
+			{
+				GridRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+				Grid->AddChildToVerticalBox(GridRow)->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
+			}
+			const EPressureWeapon W = Pool[i];
+			UPressureLoadoutCell* Cell = MakeCell(ArsenalCellSize, true);
+			Cell->SetWeapon(W);
+			Cell->OnClick = [this, W]() { EquipInSelectedSlot(W); };
+			Cell->OnHover = [this, W]() { ShowDetails(W); };
+			Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
+			GridRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+			ArsenalCells.Add(Cell);
 		}
-		const EPressureWeapon W = Light[i];
-		UPressureLoadoutCell* Cell = MakeCell(ArsenalCellSize, true);
-		Cell->SetWeapon(W);
-		Cell->OnClick = [this, W]() { EquipInSelectedSlot(W); };
-		Cell->OnHover = [this, W]() { ShowDetails(W); };
-		Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
-		GridRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
-		ArsenalCells.Add(Cell);
 	}
 
 	Page->AddChildToHorizontalBox(BuildDetailsPanel());
@@ -581,23 +569,23 @@ void UPressureMenuWidget::RefreshLoadout()
 		ArsenalHint->SetText(FText::Format(LOCTEXT("ArsenalHint", "CHOOSE A WEAPON FOR SLOT {0}"), SelectedSlot + 1));
 	}
 
-	// Server truth: the replicated slots say whether the pick is on yet, and what fills 5-7.
+	const TArrayView<const EPressureWeapon> Pool = FPressureLoadoutRules::Choices(SelectedSlot);
+	for (int32 i = 0; i < ArsenalGrids.Num(); ++i)
+	{
+		const int32 PoolSlot = i == 0 ? 0 : i == 1 ? FPressureLoadoutRules::LightSlots : FPressureLoadoutRules::LoadoutSize - 1;
+		ArsenalGrids[i]->SetVisibility(Pool.GetData() == FPressureLoadoutRules::Choices(PoolSlot).GetData()
+			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+	}
+
+	// Server truth: the replicated slots say whether the pick is on yet.
 	const APressureCharacter* Pawn = Cast<APressureCharacter>(GetOwningPlayerPawn());
-	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
-	for (EPressureWeapon& S : Slots) { S = EPressureWeapon::Count; }
 	if (Pawn && Pawn->GetArsenal())
 	{
+		EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
 		Pawn->GetArsenal()->GetSlots(Slots);
-		SetLoadoutNote(FPressureLoadoutRules::IsEquipped(Loadout, Slots));
-	}
-	for (int32 i = 0; i < ExtraCells.Num(); ++i)
-	{
-		const EPressureWeapon W = Slots[FPressureLoadoutRules::LoadoutSize + i];
-		ExtraCells[i]->SetWeapon(W);
-		if (W == EPressureWeapon::Count)
-		{
-			ExtraCells[i]->SetCaption(i < 2 ? LOCTEXT("ExtraEarned", "EARNED") : LOCTEXT("ExtraFound", "FOUND"));
-		}
+		// A rack or map weapon also differs from the pick; only a combo makes a pick wait.
+		const UPressureComboComponent* Combo = Pawn->GetCombo();
+		SetLoadoutNote(FPressureLoadoutRules::IsEquipped(Loadout, Slots) || !Combo || FPressureLoadoutRules::CanApplyNow(Combo->Get().Rank));
 	}
 	ShowDetails(EPressureWeapon::Count);
 }
@@ -688,14 +676,14 @@ void UPressureMenuWidget::ShowDetails(EPressureWeapon W)
 		DetailStatus->SetText(FText::Format(LOCTEXT("StatusHeld", "EQUIPPED IN SLOT {0}"), Held + 1));
 		DetailStatus->SetColorAndOpacity(FSlateColor(Accent));
 	}
-	else if (FPressureLoadoutRules::IsLight(W))
+	else if (FPressureLoadoutRules::Choices(SelectedSlot).Contains(W))
 	{
 		DetailStatus->SetText(FText::Format(LOCTEXT("StatusFree", "CLICK TO EQUIP IN SLOT {0}"), SelectedSlot + 1));
 		DetailStatus->SetColorAndOpacity(FSlateColor(TextDim));
 	}
 	else
 	{
-		DetailStatus->SetText(LOCTEXT("StatusEarned", "CARRIED THIS MATCH"));
+		DetailStatus->SetText(LOCTEXT("StatusOtherSlot", "PICK A SLOT THAT TAKES IT"));
 		DetailStatus->SetColorAndOpacity(FSlateColor(TextDim));
 	}
 }
@@ -1011,6 +999,8 @@ void UPressureMenuWidget::CaptureForReview(const FString& Folder)
 		if (UPressureLoadoutCell* Flame = CellFor(M.ArsenalCells, EPressureWeapon::FlameArm)) { Flame->OnClick(); }
 		if (UPressureLoadoutCell* Bolt = CellFor(M.ArsenalCells, EPressureWeapon::LightningGun)) { Bolt->OnHover(); }
 	} });
+	Steps.Add({ TEXT("06-loadout-slot5.png"), [](UPressureMenuWidget& M) { M.SelectSlot(4); } });
+	Steps.Add({ TEXT("07-loadout-slot7.png"), [](UPressureMenuWidget& M) { M.SelectSlot(6); } });
 	Steps.Add({ TEXT("04-options.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); } });
 	Steps.Add({ TEXT("05-multiplayer.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabMultiplayer); } });
 

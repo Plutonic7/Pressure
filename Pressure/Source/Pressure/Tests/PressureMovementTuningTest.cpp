@@ -15,17 +15,18 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMovementTuningDefaults, "Pressure.Movement.Tun
 bool FMovementTuningDefaults::RunTest(const FString&)
 {
 	const UPressureMovementComponent* CMC = GetDefault<UPressureMovementComponent>();
+	TestEqual(TEXT("grapple reach (15 -> 22 m, 2026-12-21)"), CMC->GrappleRange, 2200.f, 0.01f);
 	TestEqual(TEXT("walk speed"), CMC->MaxWalkSpeed, 520.f, 0.01f);
-	TestEqual(TEXT("ground friction (3 -> 5 -> 5.5, 2026-12-19)"), CMC->GroundFriction, 5.5f, 0.0001f);
+	TestEqual(TEXT("ground friction (3 -> 5 -> 5.5 -> 5, 2026-12-21)"), CMC->GroundFriction, 5.f, 0.0001f);
 	TestEqual(TEXT("ground braking deceleration (832 x 1.6 speed scale, 2026-12-19)"), CMC->BrakingDecelerationWalking, 1331.2f, 0.01f);
-	TestEqual(TEXT("acceleration from the movement keys (1536 x 1.6, 2026-12-19)"), CMC->MaxAcceleration, 2457.6f, 0.01f);
+	TestEqual(TEXT("acceleration from the movement keys (1800 x 1.6, 2026-12-21)"), CMC->MaxAcceleration, 2880.f, 0.01f);
 	TestEqual(TEXT("wall runs keep the old acceleration (1024 x 1.6)"), CMC->WallRunAcceleration, 1638.4f, 0.01f);
-	TestEqual(TEXT("gravity scale (0.85 -> 1.15, 2026-12-11)"), CMC->GravityScale, 1.15f, 0.0001f);
-	TestEqual(TEXT("jump speed keeps ~160 cm jumps under the heavier gravity"), CMC->JumpZVelocity, 600.f, 0.01f);
+	TestEqual(TEXT("gravity scale (1.15 -> 1.25, 2026-12-21)"), CMC->GravityScale, 1.25f, 0.0001f);
+	TestEqual(TEXT("jump speed for ~195 cm jumps (600 -> 690, 2026-12-21)"), CMC->JumpZVelocity, 690.f, 0.01f);
 	TestEqual(TEXT("wall bounce up (450 -> 400, 2026-12-21)"), CMC->WallJumpUpSpeed, 400.f, 0.01f);
-	TestEqual(TEXT("wall-run gravity rising (1.0 x 0.85/1.15)"), CMC->WallRunGravityScaleRising, 0.74f, 0.0001f);
-	TestEqual(TEXT("wall-run gravity holding (0.15 x 0.85/1.15)"), CMC->WallRunGravityScaleHolding, 0.11f, 0.0001f);
-	TestEqual(TEXT("wall-run gravity idle (0.6 x 0.85/1.15)"), CMC->WallRunGravityScaleIdle, 0.44f, 0.0001f);
+	TestEqual(TEXT("wall-run gravity rising (1.0 x 0.85/1.25)"), CMC->WallRunGravityScaleRising, 0.68f, 0.0001f);
+	TestEqual(TEXT("wall-run gravity holding (0.15 x 0.85/1.25)"), CMC->WallRunGravityScaleHolding, 0.10f, 0.0001f);
+	TestEqual(TEXT("wall-run gravity idle (0.6 x 0.85/1.25)"), CMC->WallRunGravityScaleIdle, 0.41f, 0.0001f);
 	TestEqual(TEXT("fast fall"), CMC->FastFallGravityMultiplier, 1.25f, 0.0001f);
 	TestEqual(TEXT("coyote time"), CMC->CoyoteTime, 0.1f, 0.0001f);
 	TestEqual(TEXT("jump buffer"), CMC->JumpBufferTime, 0.1f, 0.0001f);

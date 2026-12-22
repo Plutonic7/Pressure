@@ -1,5 +1,5 @@
 // PRESSURE - the greatsword's string on UPressureArsenalComponent: two swings (after Vendetta's Palatine Fang), then a
-// dash with a stab (2026-12-21), and Onslaught. The whirlwind (alt fire) is in PressureArsenalWhirlwind.cpp.
+// dash with a stab (2026-12-21). The whirlwind (alt fire) is in PressureArsenalWhirlwind.cpp.
 // Numbers: Weapons/PressureGreatsword.h.
 
 #include "Weapons/PressureArsenalComponent.h"
@@ -15,29 +15,10 @@
 
 using G = FPressureGreatswordRules;
 
-int32 UPressureArsenalComponent::GetOnslaught() const
-{
-	return GetWorld() && Switch.Weapon == EPressureWeapon::Greatsword && GetWorld()->GetTimeSeconds() < OnslaughtUntil ? OnslaughtStacks : 0;
-}
-
-void UPressureArsenalComponent::ServerAddOnslaught()
-{
-	OnslaughtStacks = FMath::Min(GetOnslaught() + 1, G::OnslaughtMax);
-	OnslaughtUntil = GetWorld()->GetTimeSeconds() + G::OnslaughtTime;
-	ClientOnslaught(OnslaughtStacks);
-}
-
-void UPressureArsenalComponent::ClientOnslaught_Implementation(uint8 Stacks)
-{
-	OnslaughtStacks = Stacks;
-	OnslaughtUntil = GetWorld()->GetTimeSeconds() + G::OnslaughtTime;
-}
-
 void UPressureArsenalComponent::ServerSwordAttack(const FVector& Aim, int32 Step)
 {
 	APressureCharacter* Owner = Character();
 	SwordAttackStep = Step;
-	SwordAttackSpeed = G::AttackSpeed(GetOnslaught());
 	SwordAttackStart = GetWorld()->GetTimeSeconds();
 	SwordCut.Reset();
 	bSwordActive = false;
@@ -84,7 +65,7 @@ void UPressureArsenalComponent::ServerStabTick(float T)
 		StabLength = RushRoom(StabDir, G::StabRange, Wall);
 		if (Wall.bBlockingHit) { MulticastWallHit(Wall.ImpactPoint, Wall.ImpactNormal, EPressureWeapon::Greatsword); }
 	}
-	const float Speed = G::StabRange / G::StabTime * SwordAttackSpeed;
+	const float Speed = G::StabRange / G::StabTime;
 	const float Gone = FVector::DotProduct(Here - StabFrom, StabDir);
 	if (SwordCut.IsEmpty())
 	{
@@ -102,7 +83,6 @@ void UPressureArsenalComponent::ServerStabTick(float T)
 			Strike.Dir = StabDir;
 			Strike.DamageScale = G::Attack(G::StabMove).DamageScale;
 			Owner->GetCombo()->ServerStrike(Strike);
-			ServerAddOnslaught();
 		}
 	}
 	const float Left = StabLength - Gone;
@@ -127,7 +107,7 @@ void UPressureArsenalComponent::ServerSwordTick()
 		return;
 	}
 	const G::FAttack& Attack = G::Attack(SwordAttackStep);
-	const float T = (World->GetTimeSeconds() - SwordAttackStart) * SwordAttackSpeed;
+	const float T = World->GetTimeSeconds() - SwordAttackStart;
 	if (T < Attack.Startup)
 	{
 		return;
@@ -170,10 +150,6 @@ void UPressureArsenalComponent::ServerSwordTick()
 		Strike.DamageScale = Attack.DamageScale;
 		Strike.bCountHit = bFirst; // one attack is one hit, however many it cuts
 		Owner->GetCombo()->ServerStrike(Strike);
-		if (bFirst)
-		{
-			ServerAddOnslaught();
-		}
 	}
 	if (T >= Attack.Startup + Attack.Active)
 	{

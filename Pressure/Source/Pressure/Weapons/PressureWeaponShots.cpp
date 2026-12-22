@@ -3,6 +3,7 @@
 // dummies, saves screenshots with the HUD to Saved/WeaponShots/ and logs before-and-after numbers (lines start "WEAPONSHOTS"),
 // then quits. "PressureWeaponShots 1" only raises the sniper's scope and photographs it (run it at each aspect ratio).
 // "PressureWeaponShots 2" plays the reworked greatsword (2026-12-21): its string (slash, slash, stab) on a dummy, then the whirlwind.
+// "PressureWeaponShots 4" holds the lightning gun on a dummy, sweeps it off, and lets go (2026-12-21).
 // Host only; it does nothing in shipping builds (Exec commands are compiled out).
 #include "PressureCharacter.h"
 #include "Camera/CameraComponent.h"
@@ -127,8 +128,12 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 	At(1.f, [this, Mode]
 	{
 		// Mode 3 swaps the chain hook for the machine gun.
-		const EPressureWeapon Kit[FPressureLoadoutRules::LoadoutSize] = { EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle,
-			Mode == 3 ? EPressureWeapon::MachineGun : EPressureWeapon::ChainHook };
+		EPressureWeapon Kit[FPressureLoadoutRules::LoadoutSize];
+		FPressureLoadoutRules::DefaultLoadout(Kit);
+		Kit[0] = EPressureWeapon::SawedOff;
+		Kit[1] = EPressureWeapon::BoneDie;
+		Kit[2] = EPressureWeapon::SniperRifle;
+		Kit[3] = Mode == 3 ? EPressureWeapon::MachineGun : Mode == 4 ? EPressureWeapon::LightningGun : EPressureWeapon::ChainHook;
 		ApplyLoadout(Kit);
 		FString Slots;
 		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i) { Slots += FString(FPressureArsenalRules::Spec(Arsenal->GetSlot(i)).Name) + TEXT(", "); }
@@ -179,6 +184,36 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		return;
 	}
 
+	if (Mode == 4)
+	{
+		// The lightning gun (slot 4): the bolt on a dummy, then swung off it while still held, then released.
+		auto HitsNow = [this]
+		{
+			int32 Sum = 0;
+			for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Sum += It->GetHits(); }
+			return Sum;
+		};
+		TSharedRef<int32> HitsBefore = MakeShared<int32>(0);
+		At(1.5f, [this] { Arsenal->RequestSlot(3); });
+		At(2.8f, [this, Look, Near, HitsNow, HitsBefore]
+		{
+			if (Near.IsValid()) { Look(UPressureMovementComponent::MeatHookPoint(Near.Get())); }
+			*HitsBefore = HitsNow();
+			Arsenal->FirePressed();
+		});
+		At(3.3f, [Shot] { Shot(TEXT("lightning_on_target")); });
+		At(3.8f, [this, HitsNow, HitsBefore, PC]
+		{
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS lightning gun held 1 s: holding %s, hits %d -> %d"), FPressureArsenalRules::Spec(Arsenal->GetCurrent()).Name, *HitsBefore, HitsNow());
+			PC->SetControlRotation(GetControlRotation() + FRotator(4.f, 25.f, 0.f));
+		});
+		At(3.83f, [Shot] { Shot(TEXT("lightning_swung")); });
+		At(4.3f, [this] { Arsenal->FireReleased(); });
+		At(4.4f, [Shot] { Shot(TEXT("lightning_released")); });
+		At(5.f, [PC] { PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
 	if (Mode == 2)
 	{
 		// The greatsword (slot 7). Each move starts a set distance from the nearest dummy, looking at it.
@@ -203,9 +238,9 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		At(3.2f, [this, PC, Shot] { PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); Shot(TEXT("greatsword_held")); });
 		auto Report = [this, Near, HitsNow, HitsBefore, From](const TCHAR* What)
 		{
-			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS %s: hits %d -> %d, last damage %.2f, moved %.0f cm flat and %.0f up, dummy %.0f cm away, Onslaught %d, whirlwind cooldown %.2f"),
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS %s: hits %d -> %d, last damage %.2f, moved %.0f cm flat and %.0f up, dummy %.0f cm away, spinning %d, whirlwind cooldown %.2f"),
 				What, *HitsBefore, HitsNow(), Near.IsValid() ? Near->GetLastDamage() : 0.f, FVector::Dist2D(*From, GetActorLocation()), GetActorLocation().Z - From->Z,
-				Near.IsValid() ? FVector::Dist2D(GetActorLocation(), Near->GetActorLocation()) : -1.f, Arsenal->GetOnslaught(), Arsenal->GetWhirlwindCooldown());
+				Near.IsValid() ? FVector::Dist2D(GetActorLocation(), Near->GetActorLocation()) : -1.f, Arsenal->IsWhirling(), Arsenal->GetWhirlwindCooldown());
 		};
 		auto Mark = [this, HitsNow, HitsBefore, From] { *HitsBefore = HitsNow(); *From = GetActorLocation(); };
 		// The string, held down 3 m from the dummy: a swing, a swing back, the stab (which stops 90 cm from it).
@@ -215,27 +250,30 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		At(4.4f, [Report] { Report(TEXT("two swings")); });
 		At(4.8f, [this] { Arsenal->FireReleased(); });
 		At(5.4f, [Report] { Report(TEXT("stab from 3 m")); });
-		// From 9 m the swings miss and the stab carries you there.
-		At(6.8f, [this, DummyAt, Mark] { DummyAt(900.f); Mark(); Arsenal->FirePressed(); });
+		// From 6.2 m the swings miss and the 5.5 m stab carries you there.
+		At(6.8f, [this, DummyAt, Mark] { DummyAt(620.f); Mark(); Arsenal->FirePressed(); });
 		At(7.95f, [this, Shot] { Arsenal->FireReleased(); Shot(TEXT("greatsword_stab")); });
-		At(8.7f, [Report, Shot] { Report(TEXT("stab from 9 m")); Shot(TEXT("greatsword_stab_landed")); });
-		// The whirlwind held, into the dummy from 10 m: it should stop there and slash. Then let go 0.3 s in, away from it.
-		At(9.8f, [this, DummyAt, Mark] { DummyAt(1000.f); Mark(); Arsenal->AltFirePressed(); });
-		At(10.05f, [Shot] { Shot(TEXT("greatsword_whirlwind_1")); });
-		At(10.18f, [Shot] { Shot(TEXT("greatsword_whirlwind_2")); });
-		At(10.3f, [Shot] { Shot(TEXT("greatsword_whirlwind_3")); });
-		At(10.45f, [Shot] { Shot(TEXT("greatsword_whirlwind_4")); });
-		At(11.f, [this, Report, Shot] { Arsenal->AltFireReleased(); Report(TEXT("whirlwind into the dummy")); Shot(TEXT("greatsword_after")); });
-		At(20.2f, [this, PC, DummyAt, Mark]
+		At(8.7f, [Report, Shot] { Report(TEXT("stab from 6.2 m")); Shot(TEXT("greatsword_stab_landed")); });
+		// The whirlwind held: a 9 m rush through the dummy, then spinning until it stops by itself after 3 s.
+		At(9.8f, [this, DummyAt, Mark] { DummyAt(700.f); Mark(); Arsenal->AltFirePressed(); });
+		At(10.f, [Shot] { Shot(TEXT("greatsword_whirlwind_1")); });
+		At(10.15f, [Shot] { Shot(TEXT("greatsword_whirlwind_2")); });
+		At(10.7f, [Report] { Report(TEXT("whirlwind through the dummy, 0.9 s")); });
+		At(11.8f, [Report, Shot] { Report(TEXT("whirlwind held 2 s")); Shot(TEXT("greatsword_whirlwind_3")); });
+		At(12.9f, [Shot] { Shot(TEXT("greatsword_whirlwind_4")); });
+		At(13.3f, [this, Report] { Report(TEXT("whirlwind held 3.5 s")); Arsenal->AltFireReleased(); });
+		At(13.8f, [Shot] { Shot(TEXT("greatsword_after")); });
+		// The second, away from the dummy, let go after 0.3 s.
+		At(18.4f, [this, PC, DummyAt, Mark]
 		{
 			DummyAt(300.f);
 			PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw + 180.f, 0.f));
 			Mark();
 			Arsenal->AltFirePressed();
 		});
-		At(20.5f, [this] { Arsenal->AltFireReleased(); });
-		At(21.4f, [Report] { Report(TEXT("whirlwind let go after 0.3 s")); });
-		At(21.8f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
+		At(18.7f, [this] { Arsenal->AltFireReleased(); });
+		At(19.6f, [Report] { Report(TEXT("whirlwind let go after 0.3 s")); });
+		At(20.f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
 		return;
 	}
 

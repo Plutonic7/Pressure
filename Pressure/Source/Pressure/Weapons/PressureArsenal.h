@@ -413,7 +413,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::ChainWhip:   return Variant == 2 ? 0.5f : 0.34f; // quick swings, a longer finisher
 		case EPressureWeapon::Axe:         return 0.5f;
 		case EPressureWeapon::Shoto:       return 0.32f;
-		case EPressureWeapon::Greatsword:  return Variant == FPressureGreatswordRules::WhirlwindMove ? FPressureGreatswordRules::WhirlwindStartup + FPressureGreatswordRules::WhirlwindTime + 0.1f
+		case EPressureWeapon::Greatsword:  return Variant == FPressureGreatswordRules::WhirlwindMove ? FPressureGreatswordRules::SpinWindUp + FPressureGreatswordRules::WhirlwindTime + 0.1f
 			: FPressureGreatswordRules::Attack(Variant).Cycle();
 		case EPressureWeapon::Knives:      return 0.22f;
 		case EPressureWeapon::TrickCleaver: return Variant == CleaverLong ? 0.6f : Variant == CleaverFlip ? 0.4f : 0.32f;

@@ -310,7 +310,6 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 	}
 	if (Character->IsDead())
 	{
-		DrawPickChoice(Center);
 		return;
 	}
 	const UPressureArsenalComponent* Arsenal = Character->GetArsenal();
@@ -527,28 +526,6 @@ void APressureHUD::DrawEnemyBar(const APressureCharacter& Me)
 	DrawRect(HudRed, X, Y + S(30.f), W * FMath::Clamp(EnemyTrail / FPressureGauge::Full, 0.f, 1.f), S(14.f));
 }
 
-void APressureHUD::DrawPickChoice(const FVector2D& Center)
-{
-	const APressurePlayerState* State = GetOwningPlayerController() ? GetOwningPlayerController()->GetPlayerState<APressurePlayerState>() : nullptr;
-	if (!State || FPressureRules::PicksPending(State->SCombos, State->PicksTaken) <= 0)
-	{
-		return;
-	}
-	const TArray<EPressureWeapon> Options = State->PickOptions();
-	const float W = S(520.f);
-	const float X = Center.X - W * 0.5f;
-	const float Y = Center.Y - S(160.f);
-	Panel(X, Y, W, S(110.f) + Options.Num() * S(34.f), HudWithAlpha(HudPanelBg, 0.92f), HudHeatOrange);
-	Text(TEXT("EARNED A WEAPON"), Center.X, Y + S(12.f), S(30.f), HudWhite, 1, true);
-	const FString Replaces = State->Intermediate1 < EPressureWeapon::Count
-		? FString::Printf(TEXT("REPLACES %s"), FPressureArsenalRules::Spec(State->Intermediate0).Name) : FString(TEXT("FILLS AN EMPTY SLOT"));
-	Text(Replaces, Center.X, Y + S(52.f), S(15.f), HudLabel, 1);
-	for (int32 i = 0; i < Options.Num(); ++i)
-	{
-		Text(FString::Printf(TEXT("%d    %s"), i + 1, FPressureArsenalRules::Spec(Options[i]).Name), X + S(120.f), Y + S(86.f) + i * S(34.f), S(22.f), HudWhite);
-	}
-}
-
 // ======================================================================== bottom left: weapons, pressure, movement
 
 void APressureHUD::DrawVitals()
@@ -619,7 +596,7 @@ void APressureHUD::DrawVitals()
 	{
 		using PressureHUDGauge::ESlot;
 		const EPressureWeapon Weapon = Arsenal->GetSlot(I);
-		const ESlot State = PressureHUDGauge::Slot(I, Weapon, Arsenal->GetCurrent());
+		const ESlot State = PressureHUDGauge::Slot(Weapon, Arsenal->GetCurrent());
 		const bool bHeld = State == ESlot::Selected;
 		const float Half = bHeld ? 82.f : 32.f;
 		const float X = Left + Half, Y = -195.f - 1.45f * I;
@@ -627,9 +604,9 @@ void APressureHUD::DrawVitals()
 		constexpr float Tilt = -1.146f;
 		GaugeSprite(X, Y, 216, 80, bHeld ? 728 : 512, 256, 216, 80, Tilt);
 		const FString Key = SlotKey(I);
-		if (State == ESlot::Locked || State == ESlot::Empty)
+		if (State == ESlot::Empty)
 		{
-			GaugeSprite(X, Y, 32, 32, State == ESlot::Locked ? 948 : 980, 264, 32, 32, Tilt);
+			GaugeSprite(X, Y, 32, 32, 980, 264, 32, 32, Tilt);
 			GaugeLabel(Key, X, Y + 40, 26, 63, Tilt);
 			continue;
 		}
@@ -676,10 +653,6 @@ void APressureHUD::DrawVitals()
 			if (const float Whirl = Arsenal->GetWhirlwindCooldown(); Whirl > 0.f)
 			{
 				DrawRect(HudCyan, CX - S(Half - 4), CY + S(19), S(2 * Half - 8) * (1.f - Whirl), S(2));
-			}
-			for (int32 i = 0; i < Arsenal->GetOnslaught(); ++i) // Onslaught: one pip a stack
-			{
-				DrawRect(HudRed, CX - S(Half - 6 - 7 * i), CY - S(12), S(5), S(3));
 			}
 		}
 	}

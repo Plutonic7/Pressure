@@ -4,12 +4,14 @@
 // her block (Warding Stance, and Projected Edge, which only fires from it). So:
 // - Primary (Palatine Fang): two horizontal swings, then a third attack. Hold it to keep attacking. The third is not hers: Quinn
 //   swapped her overhead for a dash forward with a stab (2026-12-21, after playing it).
-// - Alt fire (Whirlwind Dash): a flat, spinning rush into a circular slash. Letting go ends the rush early (Quinn, same day).
-// - Onslaught: every attack that lands makes you faster for a while.
+// - Alt fire (Whirlwind Dash): a flat rush, then you spin where you steer for as long as you hold it, 3 s at most. It cuts everyone you
+//   pass, once each.
+// Two versions made that day were combined on 2026-12-22 (Quinn): the swings and the body's spin of one, the shorter stab and
+// the held whirlwind of the other. Her Onslaught (faster with every hit) was in the first and was taken out then.
 // Her ultimate is not here: Pressure has no ultimates (taken out 2026-12-20).
 //
-// The numbers are hers from the Overwatch wiki (overwatch.weirdgloop.org/w/Vendetta, read 2026-12-21, 5v5 values), 1 m = 100 cm.
-// Lines marked "ours" are not given there. Damage is relative: a swing deals what your combo rank deals, like every weapon
+// The swings' numbers are hers from the Overwatch wiki (overwatch.weirdgloop.org/w/Vendetta, read 2026-12-21, 5v5 values), 1 m = 100 cm.
+// The rest is ours, scaled to Pressure's arenas. Damage is relative: a swing deals what your combo rank deals, like every weapon
 // here, and the other attacks keep her ratios to it.
 
 #pragma once
@@ -33,8 +35,8 @@ struct FPressureGreatswordRules
 	};
 	static constexpr int32 StringLength = 3;
 	// The stab (ours): a dash the way you look, along the floor if you stand on it and look down. It ends in the first enemy.
-	static constexpr float StabRange = 1100.f;
-	static constexpr float StabTime = 0.35f;
+	static constexpr float StabRange = 550.f; // 1100 before 2026-12-21
+	static constexpr float StabTime = 0.175f;
 	static constexpr float StabRadius = 70.f;
 	static constexpr float StabStopShort = 90.f;  // you stop this far from their middle, blade in them
 	static constexpr float StabExitSpeed = 600.f; // forward speed you keep after a miss
@@ -67,28 +69,22 @@ struct FPressureGreatswordRules
 			&& FMath::Abs(Local.Y) <= FMath::Max(Local.X, 0.0) * FMath::Tan(FMath::DegreesToRadians(SwingHalfAngle)) + BodyRadius;
 	}
 
-	// ---------------------------------------------------------------- Onslaught (passive, while you hold the sword)
-	static constexpr int32 OnslaughtMax = 5;
-	static constexpr float OnslaughtTime = 7.5f;      // every stack goes at once; landing an attack starts it again (ours)
-	static constexpr float OnslaughtAttack = 0.05f;   // attack speed per stack
-	static constexpr float OnslaughtMove = 0.03f;     // walking speed per stack
-	static float AttackSpeed(int32 Stacks) { return 1.f + OnslaughtAttack * FMath::Clamp(Stacks, 0, OnslaughtMax); }
-	static float MoveSpeed(int32 Stacks) { return 1.f + OnslaughtMove * FMath::Clamp(Stacks, 0, OnslaughtMax); }
-
 	// ---------------------------------------------------------------- the whirlwind (alt fire)
-	static constexpr float WhirlwindStartup = 0.1f;
-	static constexpr float WhirlwindDistance = 1140.f;
-	static constexpr float WhirlwindTime = 0.6f;          // of the rush
-	static constexpr float WhirlwindRecovery = 0.75f;     // before you can swing
-	static constexpr float WhirlwindCooldown = 10.f;
-	static constexpr float WhirlwindRadius = 650.f;       // of the slash where the rush ends
-	static constexpr float WhirlwindHalfHeight = 200.f;
-	static constexpr float WhirlwindFullDamageTo = 350.f; // full damage this close, falling to Min at the radius
+	static constexpr float WhirlwindDistance = 900.f;
+	static constexpr float WhirlwindTime = 0.5f;          // the opening rush
+	static constexpr float WhirlwindMaxTime = 3.f;        // you spin while alt fire is held, at most this long
+	static constexpr float WhirlwindRingEvery = 0.5f;     // the ring is drawn again this often
+	static constexpr float WhirlwindRadius = 350.f;       // from your path: nobody further is cut
+	static constexpr float WhirlwindFullDamageTo = 200.f; // full damage this close to your path, falling to Min at the radius
 	static constexpr float WhirlwindMinDamage = 0.5f;
-	static constexpr float WhirlwindDamage = 70.f / SwingDamage;
-	static constexpr float WhirlwindImpactKnock = 1770.f; // the enemy you run into
-	static constexpr float WhirlwindKnock = 580.f;        // everyone else, outward
-	static constexpr float WhirlwindKnockUp = 150.f;      // ours: enough to leave the floor, or friction eats the knock
+	static constexpr float WhirlwindKnock = 500.f;        // outward from your path, plus a little up
+	static constexpr float WhirlwindKnockUp = 200.f;
+	static constexpr float WhirlwindCooldown = 8.f;
+
+	/** The whirlwind ends when you let go, or by itself after WhirlwindMaxTime. */
+	static bool IsWhirlwindOver(float Elapsed, bool bHeld) { return !bHeld || Elapsed >= WhirlwindMaxTime; }
+	/** The swing pose's alpha while spinning: past the wind-up it goes round the one full turn in the keys (0.1 to 0.6). */
+	static float WhirlwindPoseAlpha(float Alpha) { return Alpha < 0.1f ? Alpha : 0.1f + FMath::Fmod(Alpha - 0.1f, 0.5f); }
 
 	/** The whirlwind rushes flat: the aim with its pitch taken out (forward if you look straight up or down). */
 	static FVector WhirlwindDir(const FVector& Aim, const FVector& Forward)
@@ -96,32 +92,35 @@ struct FPressureGreatswordRules
 		const FVector Out = Flat(Aim);
 		return Out.IsNearlyZero() ? Flat(Forward) : Out;
 	}
-	/** Damage falloff for a victim at Offset from the middle of the slash (a cylinder); 0 = not cut. */
-	static float WhirlwindFalloff(const FVector& Offset)
+	/** Damage scale for a victim this far from your path; 0 = not cut. */
+	static float WhirlwindDamageScale(float DistanceFromPath)
 	{
-		const float Distance = Offset.Size2D();
-		if (Distance > WhirlwindRadius || FMath::Abs(Offset.Z) > WhirlwindHalfHeight) { return 0.f; }
-		return FMath::GetMappedRangeValueClamped(FVector2f(WhirlwindFullDamageTo, WhirlwindRadius), FVector2f(1.f, WhirlwindMinDamage), Distance);
+		if (DistanceFromPath > WhirlwindRadius) { return 0.f; }
+		if (DistanceFromPath <= WhirlwindFullDamageTo) { return 1.f; }
+		const float T = (DistanceFromPath - WhirlwindFullDamageTo) / (WhirlwindRadius - WhirlwindFullDamageTo);
+		return FMath::Lerp(1.f, WhirlwindMinDamage, T);
 	}
-	/** The enemy you ran into flies the way you rushed; the others are pushed out from the slash. */
-	static FVector WhirlwindKnockVelocity(const FVector& Offset, const FVector& RushDir, bool bImpact)
+	/** A cut victim is thrown out from the nearest point on your path, and a little up. Straight ahead if they stand on it. */
+	static FVector WhirlwindKnockVelocity(const FVector& Victim, const FVector& PathStart, const FVector& PathEnd)
 	{
-		const FVector Out = Flat(Offset);
-		const FVector Way = bImpact || Out.IsNearlyZero() ? Flat(RushDir) : Out;
-		return Way * (bImpact ? WhirlwindImpactKnock : WhirlwindKnock) + FVector::UpVector * WhirlwindKnockUp;
+		const FVector Nearest = FMath::ClosestPointOnSegment(Victim, PathStart, PathEnd);
+		FVector Out = Flat(Victim - Nearest);
+		if (Out.IsNearlyZero()) { Out = Flat(PathEnd - PathStart); }
+		return Out * WhirlwindKnock + FVector::UpVector * WhirlwindKnockUp;
 	}
 
-	// The spin everyone sees (ours): your body winds back during the startup, turns with the sword held out for as long as the rush
-	// lasts, then the last slash carries it round to face forward again.
+	// The spin everyone sees (ours): your body winds back as you set off, turns with the sword held out for as long as
+	// you hold it, then half a turn or more carries it round to face forward again.
 	static constexpr float SpinRate = 1200.f; // degrees a second
 	static constexpr float SpinWindBack = 50.f;
+	static constexpr float SpinWindUp = 0.1f;
 	static constexpr float SpinFinishTime = 0.35f;
-	/** Degrees the body is turned Since seconds after the start, when the rush stopped at StoppedAt (later than Since: not yet). */
+	/** Degrees the body is turned Since seconds after the start, when it stopped at StoppedAt (later than Since: not yet). */
 	static float WhirlwindSpin(float Since, float StoppedAt)
 	{
 		auto Turning = [](float T)
 		{
-			return T < WhirlwindStartup ? -SpinWindBack * FMath::SmoothStep(0.f, WhirlwindStartup, T) : SpinRate * (T - WhirlwindStartup) - SpinWindBack;
+			return T < SpinWindUp ? -SpinWindBack * FMath::SmoothStep(0.f, SpinWindUp, T) : SpinRate * (T - SpinWindUp) - SpinWindBack;
 		};
 		if (Since <= StoppedAt) { return Turning(FMath::Max(Since, 0.f)); }
 		const float From = Turning(StoppedAt);
