@@ -7,6 +7,13 @@
 
 void UPressureArsenalComponent::AltFireReleased()
 {
+	// The greatsword's whirlwind stops when you let go.
+	if (bWhirlHeld)
+	{
+		bWhirlHeld = false;
+		if (APressureCharacter* Owner = Character()) { Owner->EndAbilityCameraIn(FPressureGreatswordRules::SpinFinishTime + 0.15f); }
+		ServerStopWhirlwind();
+	}
 	if (bScopeUp)
 	{
 		SetScope(false);

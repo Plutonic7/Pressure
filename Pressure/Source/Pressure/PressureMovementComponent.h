@@ -209,11 +209,11 @@ public:
 
 	/** Gravity multiplier while moving up the wall, along it with input, and along it without input. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleRising = 0.74f; // 1.0 / 0.6 / 0.15 x (0.85 / 1.15): same wall runs under the heavier gravity (2026-12-11)
+	float WallRunGravityScaleRising = 0.68f; // 1.0 / 0.6 / 0.15 x (0.85 / 1.25): same wall runs under the heavier gravity (2026-12-21)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleHolding = 0.11f;
+	float WallRunGravityScaleHolding = 0.10f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleIdle = 0.44f;
+	float WallRunGravityScaleIdle = 0.41f;
 
 	/** Pushing away from the wall by more than this angle ends the run. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(Units="Degrees"))
@@ -231,12 +231,12 @@ public:
 	 *  650 -> 500 (2026-12-11, Quinn): bounce a bit softer.
 	 *  500 -> 400 (2026-12-21, Quinn): a softer wall bounce. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpOffSpeed = 400.f;
+	float WallJumpOffSpeed = 330.f;
 
 	/** Vertical speed of a wall bounce (vertical: not speed-scaled). 560 -> 450 (2026-12-11).
 	 *  450 -> 400 (2026-12-21, Quinn): a softer wall bounce. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpUpSpeed = 400.f;
+	float WallJumpUpSpeed = 540.f;
 
 	// ---------------------------------------------------------------- jump assists (2026-12-11)
 

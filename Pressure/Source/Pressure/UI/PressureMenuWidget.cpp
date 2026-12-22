@@ -72,8 +72,8 @@ namespace
 		return Block;
 	}
 
-	const FVector2D SlotCellSize(232.f, 150.f);
-	const FVector2D ArsenalCellSize(186.f, 134.f);
+	const FVector2D SlotCellSize(130.f, 118.f);
+	const FVector2D ArsenalCellSize(153.f, 124.f);
 	const FVector2D SummaryCellSize(220.f, 128.f);
 	const FVector2D DetailPictureSize(512.f, 288.f);
 
@@ -404,27 +404,22 @@ UWidget* UPressureMenuWidget::BuildLoadoutPage()
 	UVerticalBox* Left = WidgetTree->ConstructWidget<UVerticalBox>();
 	Page->AddChildToHorizontalBox(Left)->SetPadding(FMargin(0.f, 0.f, 40.f, 0.f));
 
-	// All seven slots are yours to choose: 1-4 light, 5 and 6 intermediate, 7 heavy (2026-12-21).
-	auto AddSlotRow = [this, Left](const FText& Header, int32 First, int32 End, float Top)
+	// Seven slots, any weapon in any of them (2026-12-22).
+	Left->AddChildToVerticalBox(MakeSectionLabel(LOCTEXT("SlotsHeader", "EQUIPPED  /  SLOTS 1-7")))->SetPadding(FMargin(0.f, 0.f, 0.f, 12.f));
+	UHorizontalBox* SlotRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+	Left->AddChildToVerticalBox(SlotRow);
+	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i)
 	{
-		Left->AddChildToVerticalBox(MakeSectionLabel(Header))->SetPadding(FMargin(0.f, Top, 0.f, 12.f));
-		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
-		Left->AddChildToVerticalBox(Row);
-		for (int32 i = First; i < End; ++i)
-		{
-			UPressureLoadoutCell* Cell = MakeCell(SlotCellSize, true);
-			Cell->SetCorner(FText::AsNumber(i + 1));
-			Cell->OnClick = [this, i]() { SelectSlot(i); };
-			Cell->OnHover = [this, Cell]() { ShowDetails(Cell->GetWeapon()); };
-			Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
-			Row->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
-			SlotCells.Add(Cell);
-		}
-	};
-	AddSlotRow(LOCTEXT("SlotsHeader", "EQUIPPED  /  SLOTS 1-4"), 0, FPressureLoadoutRules::LightSlots, 0.f);
-	AddSlotRow(LOCTEXT("ExtraHeader", "SLOTS 5-6 INTERMEDIATE  /  SLOT 7 HEAVY"), FPressureLoadoutRules::LightSlots, FPressureLoadoutRules::LoadoutSize, 22.f);
+		UPressureLoadoutCell* Cell = MakeCell(SlotCellSize, true);
+		Cell->SetCorner(FText::AsNumber(i + 1));
+		Cell->OnClick = [this, i]() { SelectSlot(i); };
+		Cell->OnHover = [this, Cell]() { ShowDetails(Cell->GetWeapon()); };
+		Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
+		SlotRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+		SlotCells.Add(Cell);
+	}
 
-	// Every light weapon: click one to put it in the picked slot.
+	// Every weapon: click one to put it in the picked slot. One you already carry trades places, so nothing is ever held twice.
 	UHorizontalBox* ArsenalLabel = WidgetTree->ConstructWidget<UHorizontalBox>();
 	ArsenalLabel->AddChildToHorizontalBox(MakeSectionLabel(LOCTEXT("ArsenalHeader", "ARSENAL")))->SetVerticalAlignment(VAlign_Center);
 	ArsenalHint = UPressureSettingRow::MakeText(WidgetTree, FText::GetEmpty(), 14, Accent);
@@ -433,31 +428,24 @@ UWidget* UPressureMenuWidget::BuildLoadoutPage()
 	HintSlot->SetPadding(FMargin(24.f, 0.f, 0.f, 0.f));
 	Left->AddChildToVerticalBox(ArsenalLabel)->SetPadding(FMargin(0.f, 22.f, 0.f, 12.f));
 
-	// One grid for each class of slot; RefreshLoadout shows the one the picked slot takes.
-	constexpr int32 Columns = 5; // 13 light weapons fit in three rows under the two rows of slots
-	for (const int32 PoolSlot : { 0, FPressureLoadoutRules::LightSlots, FPressureLoadoutRules::LoadoutSize - 1 })
+	constexpr int32 Columns = 6; // 24 weapons: four rows
+	const TArrayView<const EPressureWeapon> Pool = FPressureLoadoutRules::Weapons();
+	UHorizontalBox* GridRow = nullptr;
+	for (int32 i = 0; i < Pool.Num(); ++i)
 	{
-		UVerticalBox* Grid = WidgetTree->ConstructWidget<UVerticalBox>();
-		Left->AddChildToVerticalBox(Grid);
-		ArsenalGrids.Add(Grid);
-		const TArrayView<const EPressureWeapon> Pool = FPressureLoadoutRules::Choices(PoolSlot);
-		UHorizontalBox* GridRow = nullptr;
-		for (int32 i = 0; i < Pool.Num(); ++i)
+		if (i % Columns == 0)
 		{
-			if (i % Columns == 0)
-			{
-				GridRow = WidgetTree->ConstructWidget<UHorizontalBox>();
-				Grid->AddChildToVerticalBox(GridRow)->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
-			}
-			const EPressureWeapon W = Pool[i];
-			UPressureLoadoutCell* Cell = MakeCell(ArsenalCellSize, true);
-			Cell->SetWeapon(W);
-			Cell->OnClick = [this, W]() { EquipInSelectedSlot(W); };
-			Cell->OnHover = [this, W]() { ShowDetails(W); };
-			Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
-			GridRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
-			ArsenalCells.Add(Cell);
+			GridRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Left->AddChildToVerticalBox(GridRow)->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
 		}
+		const EPressureWeapon W = Pool[i];
+		UPressureLoadoutCell* Cell = MakeCell(ArsenalCellSize, true);
+		Cell->SetWeapon(W);
+		Cell->OnClick = [this, W]() { EquipInSelectedSlot(W); };
+		Cell->OnHover = [this, W]() { ShowDetails(W); };
+		Cell->OnUnhover = [this]() { ShowDetails(EPressureWeapon::Count); };
+		GridRow->AddChildToHorizontalBox(Cell)->SetPadding(FMargin(0.f, 0.f, 10.f, 0.f));
+		ArsenalCells.Add(Cell);
 	}
 
 	Page->AddChildToHorizontalBox(BuildDetailsPanel());
@@ -576,14 +564,6 @@ void UPressureMenuWidget::RefreshLoadout()
 		ArsenalHint->SetText(FText::Format(LOCTEXT("ArsenalHint", "CHOOSE A WEAPON FOR SLOT {0}"), SelectedSlot + 1));
 	}
 
-	const TArrayView<const EPressureWeapon> Pool = FPressureLoadoutRules::Choices(SelectedSlot);
-	for (int32 i = 0; i < ArsenalGrids.Num(); ++i)
-	{
-		const int32 PoolSlot = i == 0 ? 0 : i == 1 ? FPressureLoadoutRules::LightSlots : FPressureLoadoutRules::LoadoutSize - 1;
-		ArsenalGrids[i]->SetVisibility(Pool.GetData() == FPressureLoadoutRules::Choices(PoolSlot).GetData()
-			? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	}
-
 	// Server truth: the replicated slots say whether the pick is on yet.
 	const APressureCharacter* Pawn = Cast<APressureCharacter>(GetOwningPlayerPawn());
 	if (Pawn && Pawn->GetArsenal())
@@ -678,21 +658,19 @@ void UPressureMenuWidget::ShowDetails(EPressureWeapon W)
 
 	int32 Held = INDEX_NONE;
 	for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i) { if (Loadout[i] == W) { Held = i; } }
-	if (Held != INDEX_NONE)
-	{
-		DetailStatus->SetText(FText::Format(LOCTEXT("StatusHeld", "EQUIPPED IN SLOT {0}"), Held + 1));
-		DetailStatus->SetColorAndOpacity(FSlateColor(Accent));
-	}
-	else if (FPressureLoadoutRules::Choices(SelectedSlot).Contains(W))
+	if (Held == INDEX_NONE)
 	{
 		DetailStatus->SetText(FText::Format(LOCTEXT("StatusFree", "CLICK TO EQUIP IN SLOT {0}"), SelectedSlot + 1));
-		DetailStatus->SetColorAndOpacity(FSlateColor(TextDim));
+	}
+	else if (Held == SelectedSlot)
+	{
+		DetailStatus->SetText(FText::Format(LOCTEXT("StatusHeld", "EQUIPPED IN SLOT {0}"), Held + 1));
 	}
 	else
 	{
-		DetailStatus->SetText(LOCTEXT("StatusOtherSlot", "PICK A SLOT THAT TAKES IT"));
-		DetailStatus->SetColorAndOpacity(FSlateColor(TextDim));
+		DetailStatus->SetText(FText::Format(LOCTEXT("StatusSwap", "IN SLOT {0}  /  CLICK TO SWAP WITH SLOT {1}"), Held + 1, SelectedSlot + 1));
 	}
+	DetailStatus->SetColorAndOpacity(FSlateColor(Held == INDEX_NONE ? TextDim : Accent));
 }
 
 void UPressureMenuWidget::SetLoadoutNote(bool bEquipped)
@@ -811,6 +789,9 @@ UWidget* UPressureMenuWidget::BuildOptionsPage()
 		AddRow(P)->InitSlider(LOCTEXT("MouseSens", "Mouse sensitivity"), TEXT("MouseSensitivity"), 0.05f, 5.f, 0.05f, 2);
 		AddRow(P)->InitSlider(LOCTEXT("PadSens", "Controller sensitivity"), TEXT("ControllerSensitivity"), 0.1f, 5.f, 0.05f, 2);
 		AddRow(P)->InitCheck(LOCTEXT("InvertY", "Invert look up/down"), TEXT("bInvertLookY"));
+		AddSectionHeader(P, LOCTEXT("Scoped", "SCOPED SENSITIVITY  (1.00 = the same feel as unscoped)"));
+		AddRow(P)->InitSlider(LOCTEXT("ScopedMouseSens", "Scoped mouse sensitivity"), TEXT("ScopedMouseSensitivity"), 0.05f, 3.f, 0.05f, 2);
+		AddRow(P)->InitSlider(LOCTEXT("ScopedPadSens", "Scoped controller sensitivity"), TEXT("ScopedControllerSensitivity"), 0.05f, 3.f, 0.05f, 2);
 		AddSectionHeader(P, LOCTEXT("Keys", "KEY BINDINGS  (click, then press a key)"));
 		using S = UPressureGameUserSettings;
 		AddRow(P)->InitKey(LOCTEXT("KeyFwd", "Move forward"), S::ActionMoveForward);
@@ -821,20 +802,20 @@ UWidget* UPressureMenuWidget::BuildOptionsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeySlide", "Slide / crouch"), S::ActionSlide);
 		AddRow(P)->InitKey(LOCTEXT("KeyDash", "Dash"), S::ActionDash);
 		AddRow(P)->InitKey(LOCTEXT("KeyAttack", "Attack"), S::ActionAttack);
-		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Shoto / parry"), S::ActionMelee);
+		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Melee"), S::ActionMelee);
 		AddRow(P)->InitKey(LOCTEXT("KeyAltFire", "Alt fire (cleaver transform, shotgun core)"), S::ActionAltFire);
 		AddSectionHeader(P, LOCTEXT("Weapons", "WEAPONS"));
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon1", "Loadout weapon (1)"), S::ActionWeapon1);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon2", "Loadout weapon (2)"), S::ActionWeapon2);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon3", "Loadout weapon (3)"), S::ActionWeapon3);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon4", "Loadout weapon (4)"), S::ActionWeapon4);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon5", "Earned weapon (5)"), S::ActionWeapon5);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon6", "Earned weapon (6)"), S::ActionWeapon6);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon7", "Found weapon (7)"), S::ActionWeapon7);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon5", "Loadout weapon (5)"), S::ActionWeapon5);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon6", "Loadout weapon (6)"), S::ActionWeapon6);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon7", "Loadout weapon (7)"), S::ActionWeapon7);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeaponNext", "Next weapon"), S::ActionWeaponNext);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeaponPrev", "Previous weapon"), S::ActionWeaponPrev);
 		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
-			LOCTEXT("PadNote", "Controller: A jump, B slide, X dash, LB grapple, RT attack, R3 shoto, D-pad right reload, D-pad down drop, Start menu (not rebindable yet)"), 13, TextDim));
+			LOCTEXT("PadNote", "Controller: A jump, B slide, X dash, LB grapple, RT attack, R3 melee, D-pad right reload, D-pad down drop, Start menu (not rebindable yet)"), 13, TextDim));
 	}
 
 	// ---- Crosshair
@@ -1010,11 +991,16 @@ void UPressureMenuWidget::CaptureForReview(const FString& Folder)
 		if (UPressureLoadoutCell* Flame = CellFor(M.ArsenalCells, EPressureWeapon::FlameArm)) { Flame->OnClick(); }
 		if (UPressureLoadoutCell* Bolt = CellFor(M.ArsenalCells, EPressureWeapon::LightningGun)) { Bolt->OnHover(); }
 	} });
-	Steps.Add({ TEXT("06-loadout-slot5.png"), [](UPressureMenuWidget& M) { M.SelectSlot(4); } });
-	Steps.Add({ TEXT("07-loadout-slot7.png"), [](UPressureMenuWidget& M) { M.SelectSlot(6); } });
+	// The greatsword, carried in another slot, into slot 1: the two trade places.
+	Steps.Add({ TEXT("06-loadout-swap.png"), [CellFor](UPressureMenuWidget& M)
+	{
+		M.SelectSlot(0);
+		if (UPressureLoadoutCell* Sword = CellFor(M.ArsenalCells, EPressureWeapon::Greatsword)) { Sword->OnClick(); }
+	} });
 	Steps.Add({ TEXT("04-options.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); } });
 	Steps.Add({ TEXT("05-multiplayer.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabMultiplayer); } });
 	Steps.Add({ TEXT("06-maps.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabMaps); } });
+	Steps.Add({ TEXT("08-controls.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); M.SelectTab(1); } });
 
 	// Even ticks show a page, odd ticks shoot it, so the shot sees the laid-out page. Real time: the game is paused.
 	TWeakObjectPtr<UPressureMenuWidget> Weak(this);

@@ -1,11 +1,11 @@
-// PRESSURE - the greatsword's moves on UPressureArsenalComponent (split out 2026-12-21): the stab (the third attack of its
-// string; the two slashes before it are ordinary swings, ServerSwing) and the super jump after the dash. The whirlwind (alt fire) is in
-// PressureArsenalWhirlwind.cpp. Numbers: Weapons/PressureGreatsword.h.
+// PRESSURE - the greatsword's string on UPressureArsenalComponent: two swings (after Vendetta's Palatine Fang), then a
+// dash with a stab (2026-12-21). The whirlwind (alt fire) is in PressureArsenalWhirlwind.cpp.
+// Numbers: Weapons/PressureGreatsword.h.
 
 #include "Weapons/PressureArsenalComponent.h"
 #include "Combat/PressureComboComponent.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
-#include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
 #include "PressureCharacter.h"
 #include "PressureMovementComponent.h"
@@ -15,213 +15,144 @@
 
 using G = FPressureGreatswordRules;
 
-// Carries you Distance along Velocity at its speed: a launch on the ground lands at once and friction eats it, so it is
-// re-sent every 0.05 s, slowing on the last step so you end where you should (found in play on 2026-12-21: a stab at a
-// dummy 7 m away, timed instead of measured, stopped 2.6 m short). bFlat keeps your own Z (a dash slid along the floor).
-// bStop: stand still at the end (the stab in someone); otherwise the caller takes over (the miss's drain).
-void UPressureArsenalComponent::HoldDash(const FVector& Velocity, float Distance, bool bFlat, bool bStop)
+void UPressureArsenalComponent::ServerSwordAttack(const FVector& Aim, int32 Step)
 {
-	UWorld* World = GetWorld();
 	APressureCharacter* Owner = Character();
-	if (!World || !Owner || Distance <= 0.f || Velocity.IsNearlyZero())
-	{
-		return;
-	}
-	CarryDir = Velocity;
-	CarryFrom = Owner->GetActorLocation();
-	CarryDistance = Distance;
-	CarryStart = World->GetTimeSeconds();
-	CarryDrain = 2.f * Distance / Velocity.Size() + 0.2f; // give up after twice the time it should take
-	bCarryFlat = bFlat;
-	bCarryStop = bStop;
-	World->GetTimerManager().SetTimer(DashCarryTimer, FTimerDelegate::CreateWeakLambda(this, [this]
-		{
-			APressureCharacter* Who = Character();
-			if (!Who || Who->IsDead())
-			{
-				GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer);
-				return;
-			}
-			const FVector Unit = CarryDir.GetSafeNormal();
-			const float Left = CarryDistance - FVector::DotProduct(Who->GetActorLocation() - CarryFrom, Unit);
-			if (Left <= 5.f || GetWorld()->GetTimeSeconds() - CarryStart >= CarryDrain)
-			{
-				GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer);
-				if (bCarryStop)
-				{
-					const float Z = bCarryFlat ? Who->GetVelocity().Z : 0.f;
-					Who->ServerLaunch(FVector(0.f, 0.f, FMath::Abs(Z) > 1.f ? Z : 1.f)); // a zero launch is ignored by the engine
-				}
-				return;
-			}
-			FVector Hold = Unit * FMath::Min(CarryDir.Size(), Left / 0.05f); // the last step lands on the spot
-			if (bCarryFlat) { Hold.Z = Who->GetVelocity().Z; }
-			Who->ServerLaunch(Hold, 0.15f);
-		}), 0.05f, true);
+	SwordAttackStep = Step;
+	SwordAttackStart = GetWorld()->GetTimeSeconds();
+	SwordCut.Reset();
+	bSwordActive = false;
+	GetWorld()->GetTimerManager().SetTimer(SwordTimer, this, &UPressureArsenalComponent::ServerSwordTick, G::IsStab(Step) ? RushTick : 0.025f, true);
 }
 
-void UPressureArsenalComponent::ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W)
+float UPressureArsenalComponent::RushRoom(const FVector& Dir, float Max, FHitResult& Wall) const
 {
-	APressureCharacter* Owner = Character();
-	UWorld* World = GetWorld();
-	if (!Owner || !World)
-	{
-		return;
-	}
-	// Clear anything left over from a previous stab or miss.
-	FTimerManager& Timers = World->GetTimerManager();
-	Timers.ClearTimer(DashTimer);
-	Timers.ClearTimer(DashStuckTimer);
-	Timers.ClearTimer(DashCarryTimer);
+	// Only the level is a wall: enemies end a rush in its own tick.
+	const FVector From = GetOwner()->GetActorLocation();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureRushWall), false, GetOwner());
+	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Params.AddIgnoredActor(*It); }
+	for (TActorIterator<APressureCharacter> It(GetWorld()); It; ++It) { Params.AddIgnoredActor(*It); }
+	return GetWorld()->LineTraceSingleByChannel(Wall, From, From + Dir * Max, ECC_Visibility, Params) ? FMath::Max(0.f, Wall.Distance - 60.f) : Max;
+}
 
-	// The dash goes the way you look (pitch included). On the ground a stab aimed down slides along the floor instead of
-	// into it; the blade still sweeps along the aim.
-	const bool bSlide = Dir.Z < 0.f && Owner->GetCharacterMovement()->IsMovingOnGround() && !G::Flat(Dir).IsNearlyZero();
-	const FVector MoveDir = bSlide ? G::Flat(Dir) : Dir;
-	// It stops short of a wall.
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureDash), false, GetOwner());
-	FVector End = Origin + MoveDir * G::StabRange;
-	FHitResult Wall;
-	// Only the level stops the dash: enemies, dummies and their bodies are not walls.
-	FCollisionQueryParams WallParams = Params;
-	for (TActorIterator<APressureTarget> It(World); It; ++It) { WallParams.AddIgnoredActor(*It); }
-	for (TActorIterator<APressureCharacter> It(World); It; ++It) { WallParams.AddIgnoredActor(*It); }
-	if (World->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, WallParams))
-	{
-		MulticastWallHit(Wall.ImpactPoint, Wall.ImpactNormal, W);
-		End = Origin + MoveDir * FMath::Max(0.f, Wall.Distance - 60.f);
-	}
-	const float Distance = FMath::Max(0.f, FVector::Dist(Origin, End));
-
-	// A point, not a cut: only the first living enemy along the path is stabbed.
+AActor* UPressureArsenalComponent::EnemyAhead(const FVector& Dir, float Distance, float Radius) const
+{
+	const FVector From = GetOwner()->GetActorLocation();
 	TArray<FHitResult> Hits;
-	World->SweepMultiByObjectType(Hits, Origin, Origin + Dir * Distance, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
-		FCollisionShape::MakeSphere(G::StabRadius), Params);
-	AActor* Victim = nullptr;
-	FHitResult StabHit;
+	GetWorld()->SweepMultiByObjectType(Hits, From, From + Dir * Distance, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Radius), FCollisionQueryParams(SCENE_QUERY_STAT(PressureRush), false, GetOwner()));
 	for (const FHitResult& Hit : Hits)
 	{
-		AActor* Candidate = Hit.GetActor();
-		if (Candidate && PressureCombat::IsEnemy(Owner, Candidate) && PressureCombat::IsAlive(Candidate))
+		if (Hit.GetActor() && PressureCombat::IsEnemy(Character(), Hit.GetActor()) && PressureCombat::IsAlive(Hit.GetActor()))
 		{
-			Victim = Candidate;
-			StabHit = Hit;
-			break;
+			return Hit.GetActor();
 		}
 	}
-	if (Victim)
+	return nullptr;
+}
+
+void UPressureArsenalComponent::ServerStabTick(float T)
+{
+	APressureCharacter* Owner = Character();
+	const FVector Here = Owner->GetActorLocation();
+	if (!bSwordActive)
 	{
+		bSwordActive = true;
+		const FVector Aim = Owner->GetBaseAimRotation().Vector();
+		StabDir = Aim.Z < 0.f && Owner->GetPressureMovement()->IsMovingOnGround() ? G::WhirlwindDir(Aim, Owner->GetActorForwardVector()) : Aim;
+		StabFrom = Here;
+		FHitResult Wall;
+		StabLength = RushRoom(StabDir, G::StabRange, Wall);
+		if (Wall.bBlockingHit) { MulticastWallHit(Wall.ImpactPoint, Wall.ImpactNormal, EPressureWeapon::Greatsword); }
+	}
+	const float Speed = G::StabRange / G::StabTime;
+	const float Gone = FVector::DotProduct(Here - StabFrom, StabDir);
+	if (SwordCut.IsEmpty())
+	{
+		AActor* Victim = EnemyAhead(StabDir, FMath::Clamp(StabLength - Gone, 0.f, Speed * RushTick) + G::StabStopShort, G::StabRadius);
+		if (Victim && PressureCombat::CanSee(GetWorld(), Owner->GetPawnViewLocation(), Victim))
+		{
+			SwordCut.Add(Victim);
+			const FVector Body = UPressureMovementComponent::MeatHookPoint(Victim);
+			StabLength = FMath::Min<float>(StabLength, Gone + FMath::Max(0.0, FVector::DotProduct(Body - Here, StabDir) - G::StabStopShort));
+			FPressureStrike Strike;
+			Strike.Victim = Victim;
+			Strike.Attack = EPressureWeapon::Greatsword;
+			Strike.SourceRank = Owner->GetCombo()->GetRank();
+			Strike.Point = Body;
+			Strike.Dir = StabDir;
+			Strike.DamageScale = G::Attack(G::StabMove).DamageScale;
+			Owner->GetCombo()->ServerStrike(Strike);
+		}
+	}
+	const float Left = StabLength - Gone;
+	if (Left > 5.f && T < G::Attack(G::StabMove).Startup + G::StabTime + 0.15f)
+	{
+		// Re-sent every tick so friction and gravity do not cut the dash short.
+		Owner->ServerLaunch(StabDir * FMath::Min(Speed, Left / RushTick), 0.1f);
+		return;
+	}
+	GetWorld()->GetTimerManager().ClearTimer(SwordTimer);
+	// Stop in them; a miss keeps some speed. (A zero launch is ignored by the engine.)
+	Owner->ServerLaunch((SwordCut.IsEmpty() ? G::Flat(StabDir) * G::StabExitSpeed : FVector::ZeroVector) + FVector::UpVector);
+}
+
+void UPressureArsenalComponent::ServerSwordTick()
+{
+	APressureCharacter* Owner = Character();
+	UWorld* World = GetWorld();
+	if (!Owner || Owner->IsDead() || Current != EPressureWeapon::Greatsword)
+	{
+		World->GetTimerManager().ClearTimer(SwordTimer);
+		return;
+	}
+	const G::FAttack& Attack = G::Attack(SwordAttackStep);
+	const float T = World->GetTimeSeconds() - SwordAttackStart;
+	if (T < Attack.Startup)
+	{
+		return;
+	}
+	if (G::IsStab(SwordAttackStep))
+	{
+		ServerStabTick(T);
+		return;
+	}
+	const FVector Eye = Owner->GetPawnViewLocation();
+	const FRotator Aim = Owner->GetBaseAimRotation(); // now, not at the click: the blade follows your turn
+	if (!bSwordActive)
+	{
+		bSwordActive = true;
+		WallStrike(Eye, Aim.Vector(), Attack.Reach, EPressureWeapon::Greatsword);
+	}
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByObjectType(Overlaps, Eye, FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn),
+		FCollisionShape::MakeSphere(Attack.Reach), FCollisionQueryParams(SCENE_QUERY_STAT(PressureSword), false, Owner));
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		AActor* Victim = Overlap.GetActor();
+		if (!Victim || SwordCut.Contains(Victim) || !PressureCombat::IsEnemy(Owner, Victim) || !PressureCombat::IsAlive(Victim))
+		{
+			continue;
+		}
+		const FVector Body = UPressureMovementComponent::MeatHookPoint(Victim);
+		if (!G::InArc(Aim.UnrotateVector(Body - Eye)) || !PressureCombat::CanSee(World, Eye, Victim))
+		{
+			continue;
+		}
+		const bool bFirst = SwordCut.IsEmpty();
+		SwordCut.Add(Victim);
 		FPressureStrike Strike;
 		Strike.Victim = Victim;
-		Strike.Attack = W;
+		Strike.Attack = EPressureWeapon::Greatsword;
 		Strike.SourceRank = Owner->GetCombo()->GetRank();
-		Strike.Point = StabHit.ImpactPoint.IsZero() ? Victim->GetActorLocation() : FVector(StabHit.ImpactPoint);
-		Strike.Dir = Dir;
-		Strike.bCountHit = true;
+		Strike.Point = Body;
+		Strike.Dir = (Body - Eye).GetSafeNormal();
+		Strike.DamageScale = Attack.DamageScale;
+		Strike.bCountHit = bFirst; // one attack is one hit, however many it cuts
 		Owner->GetCombo()->ServerStrike(Strike);
-
-		// Stop StabStopShort before their centre (along the way you move) and hold there, blade in them; no tearing on, no drain.
-		const float Along = FVector::DotProduct(Victim->GetActorLocation() - Origin, MoveDir);
-		const float StopAt = FMath::Clamp(Along - G::StabStopShort, 0.f, Distance);
-		const float Speed = G::StabRange / G::StabTime;
-		const float TimeToHit = StopAt > 10.f ? StopAt / Speed : 0.f;
-		const float Now = World->GetTimeSeconds();
-		if (TimeToHit > 0.f)
-		{
-			Owner->ServerLaunch(MoveDir * Speed, TimeToHit + 0.15f);
-			HoldDash(MoveDir * Speed, StopAt, bSlide, true); // carries you there and stops you, blade in them
-			Timers.SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this, [this]
-				{
-					APressureCharacter* Me = Character();
-					if (!Me || Me->IsDead() || !GetWorld())
-					{
-						return;
-					}
-					ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + G::SuperJumpWindow + 0.3f;
-					ClientSuperJumpWindow(G::SuperJumpWindow); // press jump now for the super jump
-				}), TimeToHit, false);
-		}
-		else
-		{
-			ServerSuperJumpUntil = Now + G::SuperJumpWindow + 0.3f;
-			ClientSuperJumpWindow(G::SuperJumpWindow);
-		}
-		MulticastTracers(W, { FVector_NetQuantize(Origin + MoveDir * FMath::Clamp(Along, 0.f, Distance)) });
-		return;
 	}
-
-	if (Distance < 100.f)
+	if (T >= Attack.Startup + Attack.Active)
 	{
-		return; // nowhere to go
+		World->GetTimerManager().ClearTimer(SwordTimer);
 	}
-	// Miss: fly the full distance, then drain the speed away and open the super jump window.
-	const float Speed = Distance / G::StabTime;
-	const float Drain = FMath::Min(G::DrainTime, 3.f * G::DrainMaxDistance / Speed); // v = Speed * (1 - t/Drain)^2 travels Speed * Drain / 3
-	Owner->ServerLaunch(MoveDir * Speed, G::StabTime + Drain + 0.15f);
-	HoldDash(MoveDir * Speed, Distance, bSlide, false); // the drain below takes over at StabTime
-	Timers.SetTimer(DashTimer, FTimerDelegate::CreateWeakLambda(this,
-		[this, MoveDir, Speed, Drain]
-		{
-			if (!Character() || !GetWorld())
-			{
-				return;
-			}
-			ServerSuperJumpUntil = GetWorld()->GetTimeSeconds() + G::SuperJumpWindow + 0.3f;
-			CarryDir = MoveDir; // the drain (below) uses CarryDir as a direction, replacing the hold
-			CarrySpeed = Speed;
-			CarryDrain = Drain;
-			CarryStart = GetWorld()->GetTimeSeconds();
-			ClientSuperJumpWindow(G::SuperJumpWindow); // press jump now for the super jump
-			GetWorld()->GetTimerManager().SetTimer(DashCarryTimer, FTimerDelegate::CreateWeakLambda(this, [this]
-				{
-					APressureCharacter* Who = Character();
-					const float T = GetWorld()->GetTimeSeconds() - CarryStart;
-					if (!Who || Who->IsDead() || T >= CarryDrain)
-					{
-						GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer);
-						return;
-					}
-					FVector Hold = CarryDir * CarrySpeed * FMath::Square(1.f - T / CarryDrain);
-					Hold.Z = Who->GetVelocity().Z; // gravity and jumps stay yours
-					Who->ServerLaunch(Hold);
-				}), 0.05f, true);
-		}), G::StabTime, false);
-	MulticastTracers(W, { FVector_NetQuantize(End) });
-}
-
-float UPressureArsenalComponent::GetSuperJumpLeft() const
-{
-	return GetWorld() ? FMath::Max(0.f, SuperJumpUntil - GetWorld()->GetTimeSeconds()) : 0.f;
-}
-
-bool UPressureArsenalComponent::TrySuperJump()
-{
-	if (GetSuperJumpLeft() <= 0.f)
-	{
-		return false;
-	}
-	SuperJumpUntil = 0.f;
-	if (APressureCharacter* Jumper = Character()) { Jumper->GetPressureMovement()->ArmHoming(); } // the next dash homes
-	ServerSuperJump();
-	return true;
-}
-
-void UPressureArsenalComponent::ClientSuperJumpWindow_Implementation(float Seconds)
-{
-	SuperJumpUntil = GetWorld()->GetTimeSeconds() + Seconds;
-}
-
-void UPressureArsenalComponent::ServerSuperJump_Implementation()
-{
-	APressureCharacter* Me = Character();
-	if (!Me || Me->IsDead() || GetWorld()->GetTimeSeconds() > ServerSuperJumpUntil)
-	{
-		return;
-	}
-	ServerSuperJumpUntil = 0.f;
-	Me->GetPressureMovement()->ArmHoming();
-	GetWorld()->GetTimerManager().ClearTimer(DashCarryTimer); // the jump ends the carry
-	// Mostly straight up, keeping some of the dash's forward speed.
-	const FVector Flat = Me->GetVelocity() * FVector(0.4f, 0.4f, 0.f);
-	Me->ServerLaunch(Flat + FVector::UpVector * G::SuperJumpSpeed);
 }

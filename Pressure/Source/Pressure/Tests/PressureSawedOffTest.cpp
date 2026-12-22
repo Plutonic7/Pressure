@@ -26,7 +26,7 @@ bool FSawedOffDamageFalloffTest::RunTest(const FString&)
 	TestTrue(TEXT("a short reach: the table's range ends soon after the fall-off"), Spec.Range > R::FallOffEnd && Spec.Range <= 1500.f);
 	TestTrue(TEXT("a spread weapon"), Spec.Pellets > 1 && Spec.SpreadDeg > 0.f);
 	TestTrue(TEXT("one blast per click"), Spec.bPerPress);
-	TestTrue(TEXT("pickable in the loadout"), FPressureLoadoutRules::IsLight(EPressureWeapon::SawedOff));
+	TestTrue(TEXT("pickable in the loadout"), FPressureLoadoutRules::CanPick(EPressureWeapon::SawedOff));
 	return true;
 }
 

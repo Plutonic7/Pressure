@@ -35,13 +35,12 @@ struct FPressureStrike
 	int32 SourceRank = -1; // the rank when the shot was made; -1 = now
 	FVector Point = FVector::ZeroVector;
 	FVector Dir = FVector::ForwardVector;
-	bool bCountHit = true;   // a sequence step (false: extra victims, second coin)
-	bool bReturn = false;    // a parried shot coming back
-	bool bSmacked = false;   // the smacked axe
+	bool bCountHit = true;   // a sequence step (false: extra victims)
 	EPressureTrick Bonus = EPressureTrick::Count;
 	EPressureTrick Trick = EPressureTrick::Count;
 	float Volley = 1.f;
 	float DamageScale = 1.f;
+	float FlatDamage = 0.f;  // above 0: exactly this, whatever the rank (the melee attack)
 	int32 Landed = 1;        // for the feed counter
 };
 
@@ -75,10 +74,9 @@ public:
 	/** Server, testing only: jump straight to a rank with a running combo. 0 ends it. */
 	void DebugSetRank(int32 Rank);
 	void ServerStrike(const FPressureStrike& Strike);
-	/** Nails and coins: several projectiles, one hit. */
+	/** Nails: several projectiles, one hit. */
 	void ServerVolleyHit(int32 VolleyId, FPressureStrike Strike);
 	int32 ServerNewVolley(int32 Fired);
-	void ServerParried();
 	void ServerTookHit();
 	void ServerDied();
 

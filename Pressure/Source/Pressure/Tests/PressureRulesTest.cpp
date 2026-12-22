@@ -102,7 +102,7 @@ bool FRulesGuarantee::RunTest(const FString&)
 	int32 Expected = -1;
 	while (C.Rank < 4 && Hits < 200)
 	{
-		const EW Attack = Hits % 2 ? EW::Shoto : EW::AssaultRifle;
+		const EW Attack = Hits % 2 ? EW::Melee : EW::AssaultRifle;
 		Weight += FPressureArsenalRules::Spec(Attack).ComboScale;
 		if (Expected < 0 && Weight >= 17.f)
 		{
@@ -178,11 +178,14 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesTrickJumpOnce, "Pressure.Combo.TrickJumpO
 bool FRulesTrickJumpOnce::RunTest(const FString&)
 {
 	FPressureComboState C = RulesAtC();
-	C.Trick(EPressureTrick::PerfectParry, EW::Shoto);
-	TestEqual(TEXT("perfect parry at C jumps to B"), C.Rank, 2);
+	FPressureHitInfo Rocket = RulesHit(EW::RocketArm);
+	Rocket.Trick = EPressureTrick::Rocket;
+	C.Hit(Rocket);
+	TestEqual(TEXT("a rocket shot at C jumps to B"), C.Rank, 2);
 	TestEqual(TEXT("and sets the combo timer"), C.TimeLeft, FPressureRules::ComboTime, 0.001f);
-	C.Trick(EPressureTrick::PerfectParry, EW::Shoto);
+	C.Hit(Rocket);
 	TestEqual(TEXT("each trick jumps a rank only once per combo"), C.Rank, 2);
+	C = RulesAtC();
 	C.Hit(RulesHit(EW::Shotgun));
 	TestEqual(TEXT("the first hit at C or above sets the opening tier"), C.OpeningTier, FPressureRules::Tier(EW::Shotgun));
 	C.Hit(RulesHit(EW::Railcannon));
@@ -296,10 +299,10 @@ bool FRulesDropOneRank::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesParryTimeNeverRises, "Pressure.Parry.TimeToReachNeverRises", RulesFlags)
-bool FRulesParryTimeNeverRises::RunTest(const FString&)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesIncomingTimeNeverRises, "Pressure.Incoming.TimeToReachNeverRises", RulesFlags)
+bool FRulesIncomingTimeNeverRises::RunTest(const FString&)
 {
-	// A full-speed shot closing in from 12 m: the time left must only fall, even across the slow-down point (the parry bar reset).
+	// A full-speed shot closing in from 12 m: the time left must only fall, even across the slow-down point.
 	float Previous = 1000.f;
 	float Distance = 1200.f;
 	float Speed = 1500.f;
@@ -311,36 +314,6 @@ bool FRulesParryTimeNeverRises::RunTest(const FString&)
 		Speed = Distance <= FPressureRules::ShotSlowRange ? FPressureRules::ShotSlowSpeed : 1500.f; // what SlowNearTargets does
 		Distance -= Speed * 0.01f;
 	}
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesParryWindow, "Pressure.Parry.WindowIsHalfASecond", RulesFlags)
-bool FRulesParryWindow::RunTest(const FString&)
-{
-	TestEqual(TEXT("window"), FPressureRules::ParryPrompt, 0.5f);
-	// Slowed shot: 0.6 s out is outside the window, 0.4 s out is inside.
-	TestTrue(TEXT("0.6 s out: no prompt"), FPressureRules::SecondsToReach(60.f + 0.6f * FPressureRules::ShotSlowSpeed, FPressureRules::ShotSlowSpeed) >= FPressureRules::ParryPrompt);
-	TestTrue(TEXT("0.4 s out: prompt"), FPressureRules::SecondsToReach(60.f + 0.4f * FPressureRules::ShotSlowSpeed, FPressureRules::ShotSlowSpeed) < FPressureRules::ParryPrompt);
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRulesParryChain, "Pressure.Parry.ChainRisesAndBreaks", RulesFlags)
-bool FRulesParryChain::RunTest(const FString&)
-{
-	int32 Chain = FPressureRules::NextParryChain(true, -1, 100.f);
-	TestEqual(TEXT("first perfect parry"), Chain, 0);
-	Chain = FPressureRules::NextParryChain(true, Chain, 2.f);
-	TestEqual(TEXT("second in a row"), Chain, 1);
-	for (int32 i = 0; i < 10; ++i)
-	{
-		Chain = FPressureRules::NextParryChain(true, Chain, 1.f);
-	}
-	TestEqual(TEXT("capped at 5 steps"), Chain, FPressureRules::MaxParryChain);
-	TestEqual(TEXT("a normal parry breaks it"), FPressureRules::NextParryChain(false, Chain, 1.f), -1);
-	TestEqual(TEXT("then a perfect one starts over"), FPressureRules::NextParryChain(true, -1, 1.f), 0);
-	TestEqual(TEXT("6 s of quiet breaks it"), FPressureRules::NextParryChain(true, 3, 7.f), 0);
-	TestEqual(TEXT("step 0 is unshifted"), FPressureRules::ParryChainPitch(0), 1.f);
-	TestTrue(TEXT("each step is higher"), FPressureRules::ParryChainPitch(2) > FPressureRules::ParryChainPitch(1));
 	return true;
 }
 
