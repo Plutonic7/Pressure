@@ -443,7 +443,7 @@ public:
 	void AltFirePressed();
 	void AltFireReleased();
 	/** Look speed while the sniper's scope is up, as a share of the usual (1 otherwise): FPressureSniperRules::LookScale. */
-	float ScopeLookScale() const;
+	float ScopeLookScale(float ScopedSetting) const;
 	/** The scope's lens view has hidden the first-person hands and gun (restored as it comes down). */
 	bool bScopeHidHands = false;
 

@@ -356,6 +356,9 @@ struct PRESSURE_API FPressureArsenalRules
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Knives: a wrist flick
 		static const FFireKey Recoil[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-6, 0, 1}, {4, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
 		static const FFireKey Kick[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.2f, {-14, 0, 4}, {12, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} }; // heavy launchers buck harder
+		// The hand cannon: the muzzle flips high and comes down slowly, as the Deagle's does.
+		static const FFireKey Buck[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.1f, {-11, 0, 5}, {38, 0, 0}}, {0.35f, {-6, 0, 2}, {14, 0, 0}},
+			{0.65f, {1, 0, -1}, {-4, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
 		// The super shotgun (2026-12-20): a hard kick up, then the break-open reload. The barrels tip down and roll out to show
 		// the breech, hold while two shells go in, and snap shut with a flick back up before settling.
 		static const FFireKey Reload[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.08f, {-10, 0, 4}, {16, 0, 0}}, {0.25f, {-5, -2, -8}, {-25, 0, -20}},
@@ -382,6 +385,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::SniperRifle:
 		case EPressureWeapon::ReactorOrb:  return Kick;
 		case EPressureWeapon::SuperShotgun: return Reload;
+		case EPressureWeapon::HandCannon:  return Buck;
 		default:                           return Recoil;
 		}
 	}
@@ -417,6 +421,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::SawedOff:
 		case EPressureWeapon::SniperRifle:
 		case EPressureWeapon::ReactorOrb:  return 0.3f;
+		case EPressureWeapon::HandCannon:  return 0.55f;
 		case EPressureWeapon::SuperShotgun: return 0.95f; // kick and break-open reload, inside its 1.05 s between shots
 		default:                           return 0.14f;
 		}

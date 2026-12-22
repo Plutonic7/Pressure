@@ -782,6 +782,9 @@ UWidget* UPressureMenuWidget::BuildOptionsPage()
 		AddRow(P)->InitSlider(LOCTEXT("MouseSens", "Mouse sensitivity"), TEXT("MouseSensitivity"), 0.05f, 5.f, 0.05f, 2);
 		AddRow(P)->InitSlider(LOCTEXT("PadSens", "Controller sensitivity"), TEXT("ControllerSensitivity"), 0.1f, 5.f, 0.05f, 2);
 		AddRow(P)->InitCheck(LOCTEXT("InvertY", "Invert look up/down"), TEXT("bInvertLookY"));
+		AddSectionHeader(P, LOCTEXT("Scoped", "SCOPED SENSITIVITY  (1.00 = the same feel as unscoped)"));
+		AddRow(P)->InitSlider(LOCTEXT("ScopedMouseSens", "Scoped mouse sensitivity"), TEXT("ScopedMouseSensitivity"), 0.05f, 3.f, 0.05f, 2);
+		AddRow(P)->InitSlider(LOCTEXT("ScopedPadSens", "Scoped controller sensitivity"), TEXT("ScopedControllerSensitivity"), 0.05f, 3.f, 0.05f, 2);
 		AddSectionHeader(P, LOCTEXT("Keys", "KEY BINDINGS  (click, then press a key)"));
 		using S = UPressureGameUserSettings;
 		AddRow(P)->InitKey(LOCTEXT("KeyFwd", "Move forward"), S::ActionMoveForward);
@@ -799,9 +802,9 @@ UWidget* UPressureMenuWidget::BuildOptionsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon2", "Loadout weapon (2)"), S::ActionWeapon2);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon3", "Loadout weapon (3)"), S::ActionWeapon3);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon4", "Loadout weapon (4)"), S::ActionWeapon4);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon5", "Earned weapon (5)"), S::ActionWeapon5);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon6", "Earned weapon (6)"), S::ActionWeapon6);
-		AddRow(P)->InitKey(LOCTEXT("KeyWeapon7", "Found weapon (7)"), S::ActionWeapon7);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon5", "Loadout weapon (5)"), S::ActionWeapon5);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon6", "Loadout weapon (6)"), S::ActionWeapon6);
+		AddRow(P)->InitKey(LOCTEXT("KeyWeapon7", "Loadout weapon (7)"), S::ActionWeapon7);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeaponNext", "Next weapon"), S::ActionWeaponNext);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeaponPrev", "Previous weapon"), S::ActionWeaponPrev);
 		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
@@ -985,6 +988,7 @@ void UPressureMenuWidget::CaptureForReview(const FString& Folder)
 	} });
 	Steps.Add({ TEXT("04-options.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); } });
 	Steps.Add({ TEXT("05-multiplayer.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabMultiplayer); } });
+	Steps.Add({ TEXT("08-controls.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); M.SelectTab(1); } });
 
 	// Even ticks show a page, odd ticks shoot it, so the shot sees the laid-out page. Real time: the game is paused.
 	TWeakObjectPtr<UPressureMenuWidget> Weak(this);

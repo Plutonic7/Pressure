@@ -16,6 +16,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Weapons/PressureTarget.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -30,6 +31,7 @@
 #include "PressureHUD.h"
 #include "PressureCameraManager.h"
 #include "PressureShake.h"
+#include "Weapons/PressureHandCannon.h"
 #include "PressureTracer.h"
 #include "Components/PointLightComponent.h"
 #include "TimerManager.h"
@@ -364,7 +366,7 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 	FlashMuzzle(W);
 	{
 		struct FFireSound { const TCHAR* Name; float Pitch; };
-		static const FFireSound Sounds[] = { {TEXT("S_Shot"), 1.15f}, {TEXT("S_Shot"), 0.75f}, {TEXT("S_Blast"), 1.f}, {TEXT("S_Blast"), 0.75f}, {TEXT("S_Shot"), 1.5f}, {TEXT("S_Blast"), 0.6f},
+		static const FFireSound Sounds[] = { {TEXT("S_Shot"), 1.15f}, {TEXT("S_Shot"), 0.65f}, {TEXT("S_Blast"), 1.f}, {TEXT("S_Blast"), 0.75f}, {TEXT("S_Shot"), 1.5f}, {TEXT("S_Blast"), 0.6f},
 			{TEXT("S_Rail"), 1.f}, {TEXT("S_Throw"), 1.2f}, {TEXT("S_Whip"), 1.f}, {TEXT("S_Flame"), 1.f}, {TEXT("S_Throw"), 0.7f}, {TEXT("S_Throw"), 1.6f}, {TEXT("S_Heavy"), 1.f},
 			{nullptr, 1.f}, {nullptr, 1.f}, {nullptr, 1.f}, // Melee (ShowMelee), Grapple, LightningGun (Beam below)
 			{TEXT("S_Blast"), 1.35f}, {TEXT("S_Rail"), 1.6f}, {TEXT("S_Rail"), 0.55f}, {TEXT("S_Whip"), 0.7f}, // grenade thump, stake crack, orb roar, cleaver
@@ -1120,6 +1122,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			if (!bInsp) { SampleBlade(SickleView, EPressureWeapon::ChainWhip, Now); }
 		}
 	}
+	UpdateViewKick();
 	UpdateBeam(); // after the view attachments moved, so the bolt leaves the gun where it is drawn this frame
 	if (!Owner->IsLocallyControlled() || Owner->IsDead())
 	{
@@ -1183,6 +1186,7 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 		SwordEnd = GetWorld()->GetTimeSeconds() + SwordCycle(SwordStep);
 		NextShot[static_cast<int32>(W)] = SwordEnd;
 	}
+	if (W == EPressureWeapon::HandCannon) { StartViewKick(); }
 	if (Spec.Mode == EPressureFireMode::Harpoon)
 	{
 		Owner->GetHarpoon()->Throw();
@@ -1195,6 +1199,10 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 		bCoinGone = false;
 	}
 	ServerFire(Owner->GetControlRotation().Vector(), W, FMath::Rand());
+	if (W == EPressureWeapon::SniperRifle)
+	{
+		SetScope(false); // the shot drops the scope; sent after it, so the server still judges it scoped
+	}
 }
 
 // ---------------------------------------------------------------- server
@@ -1341,7 +1349,11 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	}
 	// The sniper: straight from a raised scope, a wandering cone from the hip (judged here, by the server's view of the scope).
 	const float SniperHeld = GetWorld()->GetTimeSeconds() - ServerScopeUpAt;
-	const float SpreadDeg = W == EPressureWeapon::SniperRifle ? FPressureSniperRules::ServerSpreadDeg(bServerScopeUp, SniperHeld) : Spec.SpreadDeg;
+	float SpreadDeg = W == EPressureWeapon::SniperRifle ? FPressureSniperRules::ServerSpreadDeg(bServerScopeUp, SniperHeld) : Spec.SpreadDeg;
+	if (W == EPressureWeapon::HandCannon) // as the Deagle: how you are moving decides how straight it goes
+	{
+		SpreadDeg = FPressureHandCannonRules::SpreadDeg(Owner->GetVelocity().Size2D(), Owner->GetCharacterMovement()->IsFalling());
+	}
 
 	// Pellets are added up per victim, so one trigger pull is one hit.
 	struct FTally { AActor* Victim; int32 Pellets; FHitResult Hit; FVector Dir; };

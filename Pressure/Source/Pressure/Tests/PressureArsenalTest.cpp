@@ -65,7 +65,7 @@ bool FArsenalSpecs::RunTest(const FString&)
 	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin, W::GrenadeLauncher, W::StakeGun })
 	{
 		// The super shotgun fires at Doom Eternal's pace instead, about 1.05 s a shot (Quinn 2026-12-20; Pressure.SuperShotgun.Pace).
-		if (Mid != W::SuperShotgun)
+		if (Mid != W::SuperShotgun && Mid != W::HandCannon) // the hand cannon: 0.8 s (Pressure.HandCannon)
 		{
 			TestEqual(TEXT("slots 4-5 cool down for 2 s"), R::Spec(Mid).Interval, 2.f);
 		}

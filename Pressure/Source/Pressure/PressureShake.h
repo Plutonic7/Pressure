@@ -23,7 +23,7 @@ struct FPressureShakeRules
 	{
 		static const float Kicks[] = {
 			0.05f, // AssaultRifle: 9 a second, so each is small
-			0.25f, // HandCannon
+			0.4f,  // HandCannon: a big bang for each slow shot
 			0.22f, // Shotgun
 			0.4f,  // SuperShotgun
 			0.1f,  // Nailgun
@@ -78,6 +78,7 @@ struct FPressureShakeRules
 		case EPressureWeapon::SuperShotgun: return 2.f;
 		case EPressureWeapon::SawedOff:     return 2.5f;
 		case EPressureWeapon::RocketArm:    return 1.5f;
+		case EPressureWeapon::HandCannon:   return 1.5f;
 		default:                            return 0.f;
 		}
 	}

@@ -59,7 +59,7 @@ namespace PressureWeaponCard
 		case EPressureWeapon::BoneDie: return NSLOCTEXT("PressureWeaponCard", "BoneDie",
 			"Throw a die. Odd face up and you swap places with it; even and it busts. Shoot it in the air to reroll it, once.");
 		case EPressureWeapon::SniperRifle: return NSLOCTEXT("PressureWeaponCard", "SniperRifle",
-			"Hold alt fire to raise the scope. A scoped shot goes dead straight, pierces and hits two and a half times as hard; from the hip it wanders.");
+			"Hold alt fire to raise the scope; each shot lowers it. A scoped shot goes dead straight, pierces and hits two and a half times as hard; from the hip it wanders.");
 		case EPressureWeapon::MachineGun: return NSLOCTEXT("PressureWeaponCard", "MachineGun",
 			"A belt-fed machine gun: hold the trigger for 12.5 rounds a second. Looser than the assault rifle, but it hits a little harder over time.");
 		case EPressureWeapon::ChainHook: return NSLOCTEXT("PressureWeaponCard", "ChainHook",
@@ -69,7 +69,7 @@ namespace PressureWeaponCard
 		case EPressureWeapon::RocketArm: return NSLOCTEXT("PressureWeaponCard", "RocketArm",
 			"Fires a rocket with a wide blast. Your own blast hurts a little and throws you, so it works as a rocket jump. Shoot your rocket in the air to send it where you aim.");
 		case EPressureWeapon::HandCannon: return NSLOCTEXT("PressureWeaponCard", "HandCannon",
-			"One heavy instant shot that pierces everyone in a line, every 2 s.");
+			"One heavy instant shot a click that pierces everyone in a line, every 0.8 s. Stand still to shoot straight: it sprays while you run or jump.");
 		case EPressureWeapon::Nailgun: return NSLOCTEXT("PressureWeaponCard", "Nailgun",
 			"A burst of five fast nails. Each one is its own projectile.");
 		case EPressureWeapon::Axe: return NSLOCTEXT("PressureWeaponCard", "Axe",
