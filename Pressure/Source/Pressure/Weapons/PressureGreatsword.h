@@ -4,6 +4,7 @@
 // - Primary fire is a string: two heavy slashes, then on the third attack a stab the way you look (pitch included) that
 //   dashes you forward. A stab that lands stops you at the victim with the blade in them. On the ground, a stab aimed down
 //   slides along the floor instead of into it. (A push off the stabbed victim was tried the same day and taken out.)
+// - Held since later that day: it spins while alt fire is down, for at most 3 s.
 // - Alt fire is a whirlwind, after Vendetta's Whirlwind Dash (Overwatch 2): a flat rush forward into a spinning slash
 //   that cuts everyone near your path, seen in third person while it lasts (as Vendetta's is). Vendetta's own numbers (fan wiki, 2025: 11.4 m, 0.6 s, damage 70 -> 35 from 3.5 m
 //   to 6.5 m, 10 s cooldown) are scaled down to Pressure's arenas below.
@@ -33,21 +34,23 @@ struct FPressureGreatswordRules
 	static bool IsStab(int32 Step) { return Step == StringLength - 1; }
 
 	// ---------------------------------------------------------------- the stab (the string's third attack)
-	static constexpr float StabRange = 1100.f;     // the most the dash carries you
-	static constexpr float StabTime = 0.35f;       // to cover the full range (0.4 s before the rework)
+	static constexpr float StabRange = 550.f;      // the most the dash carries you (1100 before 2026-12-21)
+	static constexpr float StabTime = 0.175f;      // to cover the full range: halved with it, so the dash is as fast as before
 	static constexpr float StabRadius = 70.f;      // the point's sweep: narrower than the old dash's 90 cm cut
 	static constexpr float StabStopShort = 90.f;   // you stop this far before the victim's centre, blade in them
 	static constexpr float StabCooldown = 3.f;     // after the stab, before the string can start again (6 s before the rework)
 
 	// The miss: as the old dash, the speed drains away at the end and the super jump is open for a moment.
-	static constexpr float DrainTime = 0.6f;
-	static constexpr float DrainMaxDistance = 800.f; // the drain never carries you further than this
+	static constexpr float DrainTime = 0.3f;       // halved with the range (2026-12-21), so a miss carries you half as far
+	static constexpr float DrainMaxDistance = 400.f; // the drain never carries you further than this
 	static constexpr float SuperJumpWindow = 1.4f;
 	static constexpr float SuperJumpSpeed = 1500.f;
 
 	// ---------------------------------------------------------------- the whirlwind (alt fire)
 	static constexpr float WhirlwindDistance = 900.f;
-	static constexpr float WhirlwindTime = 0.5f;
+	static constexpr float WhirlwindTime = 0.5f;          // the opening rush
+	static constexpr float WhirlwindMaxTime = 3.f;        // you spin while alt fire is held, at most this long
+	static constexpr float WhirlwindRingEvery = 0.5f;     // the ring is drawn again this often
 	static constexpr float WhirlwindRadius = 350.f;       // from your path: nobody further is cut
 	static constexpr float WhirlwindFullDamageTo = 200.f; // full damage this close to your path, falling to Min at the radius
 	static constexpr float WhirlwindMinDamage = 0.5f;
@@ -55,6 +58,11 @@ struct FPressureGreatswordRules
 	static constexpr float WhirlwindKnockUp = 200.f;
 	static constexpr float WhirlwindCooldown = 8.f;
 	static constexpr float WhirlwindSpins = 2.f;          // turns of the blade on screen during the rush
+
+	/** The whirlwind ends when you let go, or by itself after WhirlwindMaxTime. */
+	static bool IsWhirlwindOver(float Elapsed, bool bHeld) { return !bHeld || Elapsed >= WhirlwindMaxTime; }
+	/** The swing pose's alpha while spinning: past the wind-up it goes round the one full turn in the keys (0.1 to 0.6). */
+	static float WhirlwindPoseAlpha(float Alpha) { return Alpha < 0.1f ? Alpha : 0.1f + FMath::Fmod(Alpha - 0.1f, 0.5f); }
 
 	/** The whirlwind rushes flat: the aim with its pitch taken out (forward if you look straight up or down). */
 	static FVector WhirlwindDir(const FVector& Aim, const FVector& Forward)

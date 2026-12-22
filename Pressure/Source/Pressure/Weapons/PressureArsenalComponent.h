@@ -12,6 +12,7 @@
 class APressureCharacter;
 class APressureProjectile;
 class USkeletalMeshComponent;
+class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
@@ -49,6 +50,8 @@ public:
 	bool TrySuperJump();
 	/** Owner: 1 just used, 0 ready: the greatsword's whirlwind (alt fire). For the HUD. */
 	float GetWhirlwindCooldown() const;
+	/** True on every machine while this character is spinning. */
+	bool IsWhirling() const { return bWhirling; }
 	/** Owner: the shot V would parry now, with the seconds until it lands. */
 	APressureProjectile* FindParryable(float& OutSeconds) const;
 	/** Owner: your returning axe, if V would smack it now. */
@@ -129,15 +132,13 @@ private:
 	void ServerBeam(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
 	float ServerBeamCounted = -100.f; // server: when a beam tick last counted as a combo hit
 	float LastBeamSound = -100.f;     // every machine: when the beam last crackled
-	/** The lightning gun's beam on this machine: a glow and a bright core stretched from the weapon to where the last tick ended.
-	 *  Shown while ticks keep arriving, it follows the weapon every frame. */
-	void UpdateBeam(float DeltaTime);
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BeamGlow;
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BeamCore;
-	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BeamGlowPaint;
-	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BeamCorePaint;
-	FVector BeamEnd = FVector::ZeroVector; // where the last tick ended (eased toward on each machine)
-	FVector BeamTarget = FVector::ZeroVector;
+	/** Where a beam from Origin along Dir ends: the first enemy or wall within range. True when it lands on one; OutVictim
+	 *  is filled only for an enemy. The server's damage and the picture both use this. */
+	bool TraceBeam(const FVector& Origin, const FVector& Dir, FVector& OutEnd, FHitResult& OutVictim) const;
+	/** The lightning gun's bolt on this machine, traced and reshaped every frame (PressureArsenalBeam.cpp). */
+	void UpdateBeam();
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> BeamGlow;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> BeamCore;
 	float BeamSeenAt = -100.f;             // when the last tick arrived
 	/** A melee swing that reaches a wall: the weapon stops there (never passes through). Tells every machine to thud, kick back and dent the wall. */
 	void WallStrike(const FVector& Origin, const FVector& Dir, float Reach, EPressureWeapon W);
@@ -200,6 +201,13 @@ private:
 	void FireWhirlwind();
 	UFUNCTION(Server, Reliable)
 	void ServerWhirlwind(FVector_NetQuantizeNormal Dir);
+	/** Owner let go of alt fire. */
+	UFUNCTION(Server, Reliable)
+	void ServerStopWhirlwind();
+	void EndWhirlwind();      // server
+	void StopWhirlwindRush(); // server
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastWhirlwindEnd();
 	/** Every machine: the whirlwind's slash, a ring of radius WhirlwindRadius around Center. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastWhirlwindRing(FVector_NetQuantize Center);
@@ -218,6 +226,11 @@ private:
 	FVector WhirlwindFrom = FVector::ZeroVector;  // server: where the rush started
 	FVector WhirlwindDirection = FVector::ForwardVector;
 	float WhirlwindStart = 0.f;
+	float WhirlwindSpeed = 0.f;                   // server: the opening rush's speed
+	float NextWhirlwindRing = 0.f;                // server: seconds into the spin
+	bool bWhirlRushing = false;                   // server
+	bool bWhirling = false;                       // every machine
+	bool bWhirlHeld = false;                      // owner: alt fire still down
 	TArray<TWeakObjectPtr<AActor>> WhirlwindCut;  // server: each victim is cut once per whirlwind
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
 	void ServerNail();
@@ -243,7 +256,7 @@ private:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastCoinGone();
 	/** Bullet tracers: one streak per pellet from the weapon to where it ended (every hitscan shot has them). The lightning gun's
-	 *  ticks instead move the end of its continuous beam (UpdateBeam). Cosmetic. */
+	 *  ticks only say its beam is still on (UpdateBeam). Cosmetic. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastTracers(EPressureWeapon W, const TArray<FVector_NetQuantize>& Ends);
 	/** The parry cue: heard flat by the parrier (rising with a chain of perfect ones), from the shot by everyone else. */

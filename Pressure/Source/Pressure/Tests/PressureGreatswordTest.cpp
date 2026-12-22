@@ -31,6 +31,37 @@ bool FGreatswordStringTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordWhirlwindHoldTest, "Pressure.Greatsword.WhirlwindHold", GreatswordFlags)
+bool FGreatswordWhirlwindHoldTest::RunTest(const FString&)
+{
+	using G = FPressureGreatswordRules;
+	TestFalse(TEXT("held: still spinning"), G::IsWhirlwindOver(1.f, true));
+	TestTrue(TEXT("letting go ends it at once"), G::IsWhirlwindOver(0.1f, false));
+	TestTrue(TEXT("it ends by itself at 3 s"), G::IsWhirlwindOver(3.f, true));
+	TestEqual(TEXT("the longest spin"), G::WhirlwindMaxTime, 3.f);
+	TestEqual(TEXT("the wind-up plays once"), G::WhirlwindPoseAlpha(0.05f), 0.05f);
+	TestEqual(TEXT("then the pose goes round"), G::WhirlwindPoseAlpha(0.8f), 0.3f, 1e-4f);
+	for (float A = 0.1f; A < 5.f; A += 0.13f)
+	{
+		const float P = G::WhirlwindPoseAlpha(A);
+		TestTrue(TEXT("stays inside the full turn"), P >= 0.1f - 1e-4f && P <= 0.6f + 1e-4f);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordStabReachTest, "Pressure.Greatsword.StabReach", GreatswordFlags)
+bool FGreatswordStabReachTest::RunTest(const FString&)
+{
+	using G = FPressureGreatswordRules;
+	TestEqual(TEXT("stab dash (1100 -> 550, 2026-12-21)"), G::StabRange, 550.f);
+	TestEqual(TEXT("as fast as before"), G::StabRange / G::StabTime, 1100.f / 0.35f, 0.1f);
+	// A miss: the dash, then the drain, which travels Speed * Drain / 3.
+	const float Speed = G::StabRange / G::StabTime;
+	const float Drain = FMath::Min(G::DrainTime, 3.f * G::DrainMaxDistance / Speed);
+	TestEqual(TEXT("a miss carries half as far as it did (about 17.3 m)"), G::StabRange + Speed * Drain / 3.f, 864.3f, 1.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordWhirlwindDirTest, "Pressure.Greatsword.WhirlwindDir", GreatswordFlags)
 bool FGreatswordWhirlwindDirTest::RunTest(const FString&)
 {

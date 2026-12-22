@@ -187,8 +187,8 @@ UPressureMovementComponent::UPressureMovementComponent()
 	// Distances (ranges, reach, heights) and vertical speeds are not scaled.
 	MaxWalkSpeed = 325.f;
 	MaxAcceleration = 1800.f;          // 1024 -> 1536 -> 1800 (2026-12-21): walk speed in about 0.18 s, was 0.21. Wall runs keep WallRunAcceleration
-	JumpZVelocity = 600.f;             // 520 -> 600 (2026-12-11): ~160 cm jumps kept under the heavier gravity
-	GravityScale = 1.15f;             // 1.4 -> 1.0 -> 0.65 (2026-12-09) -> 0.85 (2026-12-10) -> 1.15 (2026-12-11): less floaty
+	JumpZVelocity = 690.f;             // 520 -> 600 (2026-12-11) -> 690 (2026-12-21): ~195 cm jumps, was ~160
+	GravityScale = 1.25f;             // 1.4 -> 1.0 -> 0.65 (2026-12-09) -> 0.85 (2026-12-10) -> 1.15 (2026-12-11) -> 1.25 (2026-12-21)
 
 	// Ground grip. Engine defaults were 8 / 2 / 2048 (~0.05 s stop, "way too high" on 2026-12-10),
 	// then 3 / 1 / 512 (~0.36 s, too slippery on 2026-12-19), then 5 / 1 / 768 (~0.23 s), then 5.5 / 1 / 832. Now (5 / 1 / 832) a stop from

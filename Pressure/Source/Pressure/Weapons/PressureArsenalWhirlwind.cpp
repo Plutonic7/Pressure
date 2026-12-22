@@ -95,7 +95,8 @@ void UPressureArsenalComponent::FireWhirlwind()
 	NextWhirlwind = Now + G::WhirlwindCooldown;
 	CancelInspect();
 	// You see yourself spin from behind while it lasts, as Vendetta's camera pulls out for hers (Quinn 2026-12-21).
-	Owner->StartAbilityCamera(G::WhirlwindTime + 0.3f);
+	bWhirlHeld = true;
+	Owner->StartAbilityCamera(G::WhirlwindMaxTime + 0.3f);
 	ServerWhirlwind(Owner->GetControlRotation().Vector());
 }
 
@@ -144,56 +145,102 @@ void UPressureArsenalComponent::ServerWhirlwind_Implementation(FVector_NetQuanti
 
 	MulticastGreatswordMove(G::WhirlwindMove);
 
-	// The slash, drawn as a ring around where the rush ends (chest height). Not tracers: those start at the blade, and from
-	// your own view twelve of them fanned across the whole screen (seen in play, 2026-12-21).
-	MulticastWhirlwindRing(FVector_NetQuantize(End + FVector(0.f, 0.f, 40.f)));
-
-	const float Speed = Distance / G::WhirlwindTime;
-	if (Distance > 1.f)
+	WhirlwindSpeed = Distance > 1.f ? Distance / G::WhirlwindTime : 0.f;
+	bWhirlRushing = Distance > 1.f;
+	NextWhirlwindRing = G::WhirlwindTime;
+	if (bWhirlRushing)
 	{
 		// Keep your own Z; the tick refreshes the flat speed so ground friction does not cut the rush short.
-		FVector LaunchVel = RushDir * Speed;
+		FVector LaunchVel = RushDir * WhirlwindSpeed;
 		LaunchVel.Z = Owner->GetVelocity().Z;
 		Owner->ServerLaunch(LaunchVel, G::WhirlwindTime + 0.05f);
 	}
 
 	// Cut anyone already in reach before the first tick (e.g. against a wall with nowhere to rush).
-	CutWhirlwind(Owner, World, WhirlwindFrom, Origin, RushDir, WhirlwindCut);
+	CutWhirlwind(Owner, World, Origin, Origin, RushDir, WhirlwindCut);
 
-	World->GetTimerManager().SetTimer(WhirlwindTimer, FTimerDelegate::CreateWeakLambda(this,
-		[this, Speed, Distance]
+	// The rush, then you spin where you steer until you let go (ServerStopWhirlwind) or the time is up. The slash is drawn
+	// as a ring, not tracers: those start at the blade, and from your own view twelve of them fanned across the whole
+	// screen (seen in play, 2026-12-21).
+	World->GetTimerManager().SetTimer(WhirlwindTimer, FTimerDelegate::CreateWeakLambda(this, [this]
 		{
 			APressureCharacter* Who = Character();
 			UWorld* W = GetWorld();
-			if (!Who || !W || Who->IsDead() || Current != EPressureWeapon::Greatsword)
+			const float T = W ? W->GetTimeSeconds() - WhirlwindStart : 0.f;
+			if (!Who || !W || Who->IsDead() || Current != EPressureWeapon::Greatsword || G::IsWhirlwindOver(T, true))
 			{
-				if (W) { W->GetTimerManager().ClearTimer(WhirlwindTimer); }
-				if (Who && !Who->IsDead() && Distance > 1.f)
-				{
-					const float Z = Who->GetVelocity().Z;
-					Who->ServerLaunch(FVector(0.f, 0.f, FMath::Abs(Z) > 1.f ? Z : 1.f)); // a zero launch is ignored by the engine
-				}
+				EndWhirlwind();
 				return;
 			}
-			const float T = W->GetTimeSeconds() - WhirlwindStart;
-			CutWhirlwind(Who, W, WhirlwindFrom, Who->GetActorLocation(), WhirlwindDirection, WhirlwindCut);
-			if (T >= G::WhirlwindTime)
+			const FVector Here = Who->GetActorLocation();
+			CutWhirlwind(Who, W, WhirlwindFrom, Here, WhirlwindDirection, WhirlwindCut);
+			WhirlwindFrom = Here; // each step cuts around the ground covered since the last
+			if (T >= NextWhirlwindRing)
 			{
-				W->GetTimerManager().ClearTimer(WhirlwindTimer);
-				if (Distance > 1.f)
-				{
-					const float Z = Who->GetVelocity().Z;
-					Who->ServerLaunch(FVector(0.f, 0.f, FMath::Abs(Z) > 1.f ? Z : 1.f)); // a zero launch is ignored by the engine
-				}
-				return;
+				NextWhirlwindRing += G::WhirlwindRingEvery;
+				MulticastWhirlwindRing(FVector_NetQuantize(Here + FVector(0.f, 0.f, 40.f)));
 			}
-			if (Distance > 1.f)
+			if (bWhirlRushing && T >= G::WhirlwindTime)
 			{
-				FVector Hold = WhirlwindDirection * Speed;
+				StopWhirlwindRush();
+			}
+			else if (bWhirlRushing)
+			{
+				FVector Hold = WhirlwindDirection * WhirlwindSpeed;
 				Hold.Z = Who->GetVelocity().Z;
 				Who->ServerLaunch(Hold, FMath::Max(0.05f, G::WhirlwindTime - T + 0.05f));
 			}
 		}), 0.05f, true);
+}
+
+void UPressureArsenalComponent::StopWhirlwindRush()
+{
+	APressureCharacter* Who = Character();
+	if (bWhirlRushing && Who && !Who->IsDead())
+	{
+		const float Z = Who->GetVelocity().Z;
+		Who->ServerLaunch(FVector(0.f, 0.f, FMath::Abs(Z) > 1.f ? Z : 1.f)); // a zero launch is ignored by the engine
+	}
+	bWhirlRushing = false;
+}
+
+void UPressureArsenalComponent::EndWhirlwind()
+{
+	UWorld* World = GetWorld();
+	if (!World || !World->GetTimerManager().IsTimerActive(WhirlwindTimer))
+	{
+		return;
+	}
+	World->GetTimerManager().ClearTimer(WhirlwindTimer);
+	StopWhirlwindRush();
+	const APressureCharacter* Who = Character();
+	if (Who && NextWhirlwindRing <= G::WhirlwindTime) // let go before the first ring: still show the slash
+	{
+		MulticastWhirlwindRing(FVector_NetQuantize(Who->GetActorLocation() + FVector(0.f, 0.f, 40.f)));
+	}
+	MulticastWhirlwindEnd();
+}
+
+void UPressureArsenalComponent::ServerStopWhirlwind_Implementation()
+{
+	EndWhirlwind();
+}
+
+void UPressureArsenalComponent::MulticastWhirlwindEnd_Implementation()
+{
+	bWhirling = false;
+	const UWorld* World = GetWorld();
+	if (World && FireVariant == G::WhirlwindMove)
+	{
+		// Jump to the end of the motion, so the blade comes back to rest.
+		FireSwingStart = World->GetTimeSeconds() - 0.85f * FPressureArsenalRules::FireSwingTime(EPressureWeapon::Greatsword, G::WhirlwindMove);
+	}
+	APressureCharacter* Owner = Character();
+	if (Owner && Owner->IsLocallyControlled())
+	{
+		bWhirlHeld = false;
+		Owner->StopAbilityCamera();
+	}
 }
 
 void UPressureArsenalComponent::MulticastWhirlwindRing_Implementation(FVector_NetQuantize Center)
@@ -210,6 +257,6 @@ void UPressureArsenalComponent::MulticastWhirlwindRing_Implementation(FVector_Ne
 		const float A = UE_TWO_PI * i / Segments, B = UE_TWO_PI * (i + 1) / Segments;
 		const FVector From = FVector(Center) + FVector(FMath::Cos(A), FMath::Sin(A), 0.f) * G::WhirlwindRadius;
 		const FVector To = FVector(Center) + FVector(FMath::Cos(B), FMath::Sin(B), 0.f) * G::WhirlwindRadius;
-		APressureTracer::Spawn(World, From, To, Red, 5.f, G::WhirlwindTime + 0.2f);
+		APressureTracer::Spawn(World, From, To, Red, 5.f, G::WhirlwindRingEvery + 0.2f);
 	}
 }

@@ -410,6 +410,14 @@ void APressureCharacter::StartAbilityCamera(float Seconds)
 	SetThirdPersonView(true);
 }
 
+void APressureCharacter::StopAbilityCamera()
+{
+	if (bAbilityCamera && GetWorld())
+	{
+		AbilityCameraEnd = FMath::Min(AbilityCameraEnd, GetWorld()->GetTimeSeconds() + AbilityCameraBlendTime);
+	}
+}
+
 FVector APressureCharacter::ThirdPersonEyeLocation(const FVector& Pivot, const FRotator& Look, float Distance) const
 {
 	FVector Eye = Pivot - Look.Vector() * Distance + FRotationMatrix(Look).GetScaledAxis(EAxis::Y) * (40.f * Distance / 260.f);
