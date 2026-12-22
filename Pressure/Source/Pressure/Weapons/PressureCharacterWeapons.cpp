@@ -62,7 +62,7 @@ void APressureCharacter::SetAdvanced(EPressureWeapon W)
 	}
 	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
 	Arsenal->GetSlots(Slots);
-	Slots[FPressureArsenalRules::NumSlots - 1] = W;
+	FPressureLoadoutRules::Assign(Slots, FPressureArsenalRules::NumSlots - 1, W); // carried in another slot: the two trade, never twice
 	Arsenal->ServerSetSlots(Slots);
 }
 

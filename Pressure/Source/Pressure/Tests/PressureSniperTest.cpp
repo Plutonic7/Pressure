@@ -45,7 +45,7 @@ bool FSniperShotTest::RunTest(const FString&)
 	TestTrue(TEXT("one bullet per click"), Spec.Pellets == 1 && Spec.bPerPress);
 	TestTrue(TEXT("a long reach"), Spec.Range >= 15000.f);
 	TestTrue(TEXT("a slow bolt"), Spec.Interval >= 1.f);
-	TestTrue(TEXT("pickable in the loadout"), FPressureLoadoutRules::IsLight(EPressureWeapon::SniperRifle));
+	TestTrue(TEXT("pickable in the loadout"), FPressureLoadoutRules::CanPick(EPressureWeapon::SniperRifle));
 	return true;
 }
 

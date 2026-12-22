@@ -11,6 +11,7 @@
 #include "PressureMovementComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureArsenalSockets.h"
+#include "Weapons/PressureLoadout.h"
 #include "Weapons/PressureTarget.h"
 
 namespace
@@ -346,7 +347,9 @@ void UPressureHarpoonComponent::Draw()
 	const bool bStuck = Phase() == EHarpoonPhase::Attached && IsValid(Net.Target);
 	const bool bOut = bFlying || bStuck;
 	Cable->SetHiddenInGame(!bOut);
-	Blade->SetHiddenInGame(Owner->GetArsenal()->GetSlot(FPressureArsenalRules::NumSlots - 1) != EPressureWeapon::Greatsword && !bOut);
+	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+	Owner->GetArsenal()->GetSlots(Slots);
+	Blade->SetHiddenInGame(!FPressureLoadoutRules::Holds(Slots, EPressureWeapon::Greatsword) && !bOut);
 	if (!bOut)
 	{
 		// Strapped across the back. Your own body is hidden from you, so you don't see it.

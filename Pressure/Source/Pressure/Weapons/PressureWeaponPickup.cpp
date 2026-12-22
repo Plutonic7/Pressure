@@ -13,6 +13,7 @@
 #include "PressureCharacter.h"
 #include "TimerManager.h"
 #include "Weapons/PressureArsenalComponent.h"
+#include "Weapons/PressureLoadout.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -115,40 +116,44 @@ FString APressureWeaponPickup::Prompt(const APressureCharacter& Character) const
 	{
 		return FString();
 	}
+	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+	Character.GetArsenal()->GetSlots(Slots);
+	if (FPressureLoadoutRules::Holds(Slots, Weapon)) // in any slot: a weapon is never carried twice
+	{
+		return TEXT("ALREADY CARRIED");
+	}
 	if (FPressureRules::IsIntermediate(Weapon))
 	{
-		const EPressureWeapon First = Character.GetArsenal()->GetSlot(4), Second = Character.GetArsenal()->GetSlot(5);
-		if (First == Weapon || Second == Weapon)
-		{
-			return TEXT("ALREADY CARRIED");
-		}
+		const EPressureWeapon First = Slots[4], Second = Slots[5];
 		const FString Take = FString::Printf(TEXT("[E]  TAKE %s"), FPressureArsenalRules::Spec(Weapon).Name);
 		return First < EPressureWeapon::Count && Second < EPressureWeapon::Count
 			? Take + FString::Printf(TEXT("  (REPLACES %s)"), FPressureArsenalRules::Spec(First).Name) : Take;
 	}
-	return Character.GetAdvanced() == Weapon ? FString(TEXT("ALREADY CARRIED"))
-		: FString::Printf(TEXT("[E]  TAKE %s"), FPressureArsenalRules::Spec(Weapon).Name);
+	const EPressureWeapon Last = Character.GetAdvanced();
+	const FString Take = FString::Printf(TEXT("[E]  TAKE %s"), FPressureArsenalRules::Spec(Weapon).Name);
+	return Last < EPressureWeapon::Count ? Take + FString::Printf(TEXT("  (REPLACES %s)"), FPressureArsenalRules::Spec(Last).Name) : Take;
 }
 
 void APressureWeaponPickup::Use(APressureCharacter& Character)
 {
 	// A weapon taken from the rack or the map stays until you respawn or pick a new loadout.
-	if (Character.HasAuthority() && FPressureRules::IsIntermediate(Weapon))
+	if (!Character.HasAuthority() || bTaken || Weapon >= EPressureWeapon::Count)
 	{
-		EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
-		Character.GetArsenal()->GetSlots(Slots);
-		if (Slots[4] != Weapon && Slots[5] != Weapon)
-		{
-			EPressureWeapon Pair[2] = { Slots[4], Slots[5] };
-			FPressureRules::TakePick(Pair, Weapon);
-			Slots[4] = Pair[0];
-			Slots[5] = Pair[1];
-			Character.GetArsenal()->ServerSetSlots(Slots);
-		}
 		return;
 	}
-	if (!Character.HasAuthority() || bTaken || Weapon >= EPressureWeapon::Count || Character.GetAdvanced() == Weapon)
+	EPressureWeapon Slots[FPressureArsenalRules::NumSlots];
+	Character.GetArsenal()->GetSlots(Slots);
+	if (FPressureLoadoutRules::Holds(Slots, Weapon))
 	{
+		return;
+	}
+	if (FPressureRules::IsIntermediate(Weapon))
+	{
+		EPressureWeapon Pair[2] = { Slots[4], Slots[5] };
+		FPressureRules::TakePick(Pair, Weapon);
+		Slots[4] = Pair[0];
+		Slots[5] = Pair[1];
+		Character.GetArsenal()->ServerSetSlots(Slots);
 		return;
 	}
 	Character.SetAdvanced(Weapon);
