@@ -24,9 +24,6 @@ namespace
 	constexpr float RocketSelfKnockback = 900.f;
 	constexpr float AxeOutTime = 0.4f;      // about 10 m before it turns back
 	constexpr float AxeCatchRange = 150.f;
-	constexpr float SmackSpeedScale = 2.2f;
-	constexpr float RallySpeedStep = 1.35f;
-	constexpr float RallySpeedCap = 2.5f;
 	constexpr float HomingDegrees = 90.f;   // "homes gently": degrees it can turn per second
 	constexpr float ProjectileLife = 5.f;
 	constexpr float SlowRange = FPressureRules::ShotSlowRange;
@@ -76,7 +73,6 @@ void APressureProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(APressureProjectile, HomingTarget);
 	DOREPLIFETIME(APressureProjectile, Rally);
 	DOREPLIFETIME(APressureProjectile, bReturning);
-	DOREPLIFETIME(APressureProjectile, bSmackUsed);
 	DOREPLIFETIME(APressureProjectile, bShuriken);
 }
 
@@ -135,7 +131,7 @@ void APressureProjectile::OnRep_Look()
 	{
 		Size = FVector(0.1f, 0.1f, 0.1f); // a small glowing ball
 	}
-	Movement->ProjectileGravityScale = bCore ? FPressureArsenalRules::CoreGravity : bGrenade && !bParried ? FPressureArsenalRules::GrenadeGravity : 0.f;
+	Movement->ProjectileGravityScale = bCore ? FPressureArsenalRules::CoreGravity : bGrenade ? FPressureArsenalRules::GrenadeGravity : 0.f;
 	Movement->bShouldBounce = bGrenade;
 	Movement->Bounciness = FPressureArsenalRules::GrenadeBounciness;
 	Movement->bRotationFollowsVelocity = !bGrenade && !bCore;
@@ -243,7 +239,7 @@ void APressureProjectile::Tick(float DeltaSeconds)
 			return;
 		}
 	}
-	if (Weapon == EPressureWeapon::ReactorOrb && !bSpent && !bParried)
+	if (Weapon == EPressureWeapon::ReactorOrb && !bSpent)
 	{
 		NextZap -= DeltaSeconds;
 		if (NextZap <= 0.f)
@@ -260,9 +256,9 @@ void APressureProjectile::Tick(float DeltaSeconds)
 	{
 		Age += DeltaSeconds; // a slowed axe must not turn back before it arrives
 	}
-	if (Weapon == EPressureWeapon::Axe && !bParried)
+	if (Weapon == EPressureWeapon::Axe)
 	{
-		if (!bReturning && !bSmacked && Age >= AxeOutTime)
+		if (!bReturning && Age >= AxeOutTime)
 		{
 			StartReturn();
 		}
@@ -322,9 +318,8 @@ void APressureProjectile::StartReturn()
 	SetLifeSpan(ProjectileLife);
 }
 
-bool APressureProjectile::CanBeParriedBy(const APressureCharacter* Who) const
+bool APressureProjectile::IsEnemyShotFor(const APressureCharacter* Who) const
 {
-	// Everything that flies can be parried.
 	return !bReturning && Who && Source != Who && PressureCombat::IsEnemy(Who, Source);
 }
 
@@ -341,65 +336,17 @@ float APressureProjectile::SecondsToHit(const AActor* Who) const
 	return FPressureRules::SecondsToReach(To.Size(), Speed);
 }
 
-bool APressureProjectile::CanBeSmackedBy(const APressureCharacter* Who) const
-{
-	return Weapon == EPressureWeapon::Axe && bReturning && !bSmackUsed && Who && Source == Who;
-}
-
-void APressureProjectile::Reflect(APressureCharacter* By, bool bIsPerfect, int32 InRank)
-{
-	AActor* Sender = Source;
-	if (Source)
-	{
-		Sphere->IgnoreActorWhenMoving(Source, false);
-	}
-	Source = By;
-	Sphere->IgnoreActorWhenMoving(By, true);
-	HomingTarget = Sender;
-	Rally = static_cast<uint8>(FMath::Min(Rally + 1, 250));
-	bParried = true;
-	bPerfect = bIsPerfect;
-	bSmacked = false;
-	bTrickShot = false;
-	SourceRank = InRank;
-	VolleyId = 0;
-	DamageScale = 1.f;
-	AlreadyHit.Reset();
-	const float Base = FMath::Max(FPressureArsenalRules::Spec(Weapon).ProjectileSpeed, 1500.f);
-	const float Speed = FMath::Min((CruiseSpeed > 0.f ? CruiseSpeed : GetSpeed()) * RallySpeedStep, Base * RallySpeedCap);
-	CruiseSpeed = 0.f;
-	const FVector Back = Sender ? Sender->GetActorLocation() + FVector(0.f, 0.f, Sender->IsA<APawn>() ? 0.f : 100.f) - GetActorLocation()
-		: -GetVelocity();
-	SetLifeSpan(ProjectileLife);
-	OnRep_Look();
-	Fly(Back, Speed);
-}
-
-void APressureProjectile::Smack(const FVector& Dir, AActor* Target, int32 InRank)
-{
-	bSmackUsed = true; // one smack per throw
-	bSmacked = true;
-	bReturning = false;
-	CruiseSpeed = 0.f;
-	HomingTarget = Target;
-	SourceRank = InRank;
-	AlreadyHit.Reset();
-	SetLifeSpan(ProjectileLife);
-	OnRep_Look();
-	Fly(Dir, FPressureArsenalRules::Spec(Weapon).ProjectileSpeed * SmackSpeedScale);
-}
-
 void APressureProjectile::TryTrickShot(APressureCharacter* By, const FVector& Origin, const FVector& Dir, float Range)
 {
 	// Your own grenade or reactor orb, shot out of the air: it goes off at once, half as wide again (Quake / ULTRAKILL).
-	if ((IsFused() || Weapon == EPressureWeapon::ReactorOrb) && Source == By && !bParried && !bSpent
+	if ((IsFused() || Weapon == EPressureWeapon::ReactorOrb) && Source == By && !bSpent
 		&& FMath::PointDistToSegment(GetActorLocation(), Origin, Origin + Dir * Range) <= FPressureArsenalRules::ShotDetonationReach)
 	{
 		SourceRank = -1; // judged at your rank as it goes off
 		Detonate(FPressureArsenalRules::ShotDetonationRadius, IsFused() ? EPressureTrick::Grenade : EPressureTrick::Orb);
 		return;
 	}
-	if (Weapon != EPressureWeapon::RocketArm || Source != By || bTrickShot || bParried
+	if (Weapon != EPressureWeapon::RocketArm || Source != By || bTrickShot
 		|| FMath::PointDistToSegment(GetActorLocation(), Origin, Origin + Dir * Range) > 70.f)
 	{
 		return;
@@ -435,12 +382,12 @@ void APressureProjectile::OnWorld(const FHitResult& Hit)
 	{
 		return;
 	}
-	if (Weapon == EPressureWeapon::Axe && !bParried)
+	if (Weapon == EPressureWeapon::Axe)
 	{
 		StartReturn();
 		return;
 	}
-	if (Weapon == EPressureWeapon::GrenadeLauncher && !bParried)
+	if (Weapon == EPressureWeapon::GrenadeLauncher)
 	{
 		return; // came to rest: it waits for its fuse
 	}
@@ -471,12 +418,8 @@ void APressureProjectile::Impact(AActor* Direct, const FHitResult& Hit)
 	{
 		if (const APressureCharacter* Shooter = Cast<APressureCharacter>(Source)) { if (UPressureArsenalComponent* Arsenal = Shooter->GetArsenal()) { Arsenal->ShowBulletHoles({ FVector_NetQuantize(Hit.ImpactPoint) }, { FVector_NetQuantizeNormal(Hit.ImpactNormal) }); } }
 	}
-	if (Weapon == EPressureWeapon::Axe && !bParried)
+	if (Weapon == EPressureWeapon::Axe)
 	{
-		if (bSmacked)
-		{
-			StartReturn(); // it comes home to be caught
-		}
 		return; // thrown out: flies on and returns
 	}
 	bSpent = true;
@@ -555,12 +498,7 @@ void APressureProjectile::Deal(AActor* Victim, const FVector& Dir, const FVector
 	Strike.Dir = Dir;
 	Strike.bCountHit = bCountHit;
 	Strike.DamageScale = DamageScale;
-	Strike.bReturn = bParried;
-	if (bParried && bPerfect)
-	{
-		Strike.Trick = EPressureTrick::PerfectParry;
-	}
-	else if (bTrickShot)
+	if (bTrickShot)
 	{
 		Strike.Trick = EPressureTrick::Rocket;
 	}
@@ -571,11 +509,6 @@ void APressureProjectile::Deal(AActor* Victim, const FVector& Dir, const FVector
 	if (HitBonus != EPressureTrick::Count)
 	{
 		Strike.Bonus = HitBonus; // the stake's pin
-	}
-	if (bSmacked)
-	{
-		Strike.bSmacked = true;
-		Strike.Bonus = EPressureTrick::AxeSmack;
 	}
 	if (Weapon == EPressureWeapon::Coin)
 	{

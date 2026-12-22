@@ -1,4 +1,4 @@
-// PRESSURE - the sniper rifle (2026-12-20): hold the alt-fire button to raise the scope. A shot from a raised scope goes dead
+// PRESSURE - the sniper rifle (2026-12-20): hold the alt-fire button to raise the scope; a shot lowers it again (2026-12-21). A shot from a raised scope goes dead
 // straight and hits hard; a shot from the hip wanders and hits like any other gun. Pure rules, unit-tested (Tests/PressureSniperTest.cpp).
 
 #pragma once
@@ -8,7 +8,7 @@
 struct FPressureSniperRules
 {
 	/** Seconds to raise the scope fully. */
-	static constexpr float ScopeInTime = 0.22f;
+	static constexpr float ScopeInTime = 0.08f;           // 0.22 before 2026-12-21 (Quinn): fast enough to quickscope
 	/** Degrees of view through the raised scope (about 4x on a 90 degree view). */
 	static constexpr float ScopedFOV = 22.f;
 	/** Cone half angle of a shot from the hip; a fully raised scope has none. */
@@ -17,7 +17,7 @@ struct FPressureSniperRules
 	static constexpr float ScopedDamage = 2.5f;
 	static constexpr float HipDamage = 1.f;
 	/** The server hears of the scope one trip late, so it counts it as raised this much early. */
-	static constexpr float ServerSlack = 0.15f;
+	static constexpr float ServerSlack = 0.05f;           // below ScopeInTime, or a shot on the same instant would count as scoped
 	/** From this far raised the scope's own view takes over: the gun and hands hide behind the lens. */
 	static constexpr float LensAlpha = 0.85f;
 
@@ -39,6 +39,12 @@ struct FPressureSniperRules
 		const float Base = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(BaseFOV, 1.f, 170.f)) * 0.5f);
 		const float Now = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(CurrentFOV, 1.f, 170.f)) * 0.5f);
 		return FMath::Min(1.f, Now / Base);
+	}
+
+	/** Your own "scoped sensitivity" setting on top of LookScale, coming in as the scope rises. */
+	static float ScopedSensitivity(float Setting, float Alpha)
+	{
+		return FMath::Lerp(1.f, Setting, FMath::Clamp(Alpha, 0.f, 1.f));
 	}
 
 	/** Cone half angle of a shot at this much raised. */

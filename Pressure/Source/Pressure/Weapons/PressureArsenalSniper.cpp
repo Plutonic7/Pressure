@@ -11,7 +11,7 @@ void UPressureArsenalComponent::AltFireReleased()
 	if (bWhirlHeld)
 	{
 		bWhirlHeld = false;
-		if (APressureCharacter* Owner = Character()) { Owner->StopAbilityCamera(); }
+		if (APressureCharacter* Owner = Character()) { Owner->EndAbilityCameraIn(FPressureGreatswordRules::SpinFinishTime + 0.15f); }
 		ServerStopWhirlwind();
 	}
 	if (bScopeUp)

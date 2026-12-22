@@ -1,4 +1,4 @@
-// PRESSURE - the universal loadout (4 light weapons, 2 intermediates, 1 heavy) and the punch chain. Pure rules, unit-tested.
+// PRESSURE - the universal loadout: any seven different weapons, in any slots. Pure rules, unit-tested.
 
 #pragma once
 
@@ -8,31 +8,29 @@
 struct PRESSURE_API FPressureLoadoutRules
 {
 
-	// ---- universal loadout (2026-12-11): any 4 of the light weapons, no duplicates. Seven since 2026-12-16 (Saw -> Assault Rifle, + Lightning Gun, + Trick Cleaver),
-	// twelve since 2026-12-20 (+ Grapple, which left the Q key to become a weapon, + Sawed-Off, Bone Die, Sniper Rifle, Chain Hook).
-	// Seven slots since 2026-12-21: 5 and 6 (intermediates, once earned) and 7 (a heavy, once found) are chosen like the rest.
-	static constexpr int32 LightSlots = 4;
+	// Any weapon goes in any slot, never twice (2026-12-22). Until then slots 1-4 took light weapons, 5 and 6 intermediates and 7 a heavy.
 	static constexpr int32 LoadoutSize = FPressureArsenalRules::NumSlots;
-	/** The weapons that may go in this slot (0-based): light in 0-3, intermediates in 4 and 5, heavies in 6. */
-	static TArrayView<const EPressureWeapon> Choices(int32 SlotIndex);
-	/** Assault Rifle, Shotgun, Knives, Chain Whip, Flame Arm, Lightning Gun, Trick Cleaver, Grapple, Sawed-Off, Bone Die, Sniper Rifle or Chain Hook. */
-	static bool IsLight(EPressureWeapon W);
+	/** Loadouts saved before 2026-12-21 hold this many weapons. */
+	static constexpr int32 OldLoadoutSize = 4;
+	/** Every weapon you can pick, in the order of the LOADOUT grid. Not the melee attack: everyone has it on its own key. */
+	static TArrayView<const EPressureWeapon> Weapons();
+	static bool CanPick(EPressureWeapon W) { return Weapons().Contains(W); }
+	/** Whether one of the slots holds W. */
+	static bool Holds(const EPressureWeapon (&Slots)[LoadoutSize], EPressureWeapon W) { return MakeArrayView(Slots).Contains(W); }
 	/** Assault Rifle, Shotgun, Knives, Chain Whip, Super Shotgun, Rocket Arm, Greatsword. */
 	static void DefaultLoadout(EPressureWeapon (&Out)[LoadoutSize]);
-	/** Every weapon fits its slot, no duplicates. */
+	/** Seven weapons you can pick, no duplicates. */
 	static bool IsValidLoadout(const EPressureWeapon (&In)[LoadoutSize]);
 	/** Anything invalid becomes the default. */
 	static void Sanitize(EPressureWeapon (&InOut)[LoadoutSize]);
 	/** For the RPC and the config: a 4-weapon list (saved before slots 5-7) gets the default 5-7, any other wrong count
 	 *  becomes the default, then Sanitize. */
 	static void FromArray(const TArray<EPressureWeapon>& In, EPressureWeapon (&Out)[LoadoutSize]);
-	/** The next of the slot's Choices after Loadout[SlotIndex], wrapping, skipping those in the other slots. */
+	/** The next of Weapons() after Loadout[SlotIndex], wrapping, skipping those in the other slots. */
 	static EPressureWeapon NextChoice(const EPressureWeapon (&Loadout)[LoadoutSize], int32 SlotIndex);
-	/** Every light weapon in pick order (the pause menu's LOADOUT grid). The first LoadoutSize are the default. */
-	static TArrayView<const EPressureWeapon> LightWeapons();
 	/**
 	 *  Puts W in Loadout[SlotIndex]. If another slot already holds W, the two slots swap, so the loadout stays valid.
-	 *  Returns false, changing nothing, for a weapon the slot can't hold or a slot out of range.
+	 *  Returns false, changing nothing, for a weapon you can't pick or a slot out of range.
 	 */
 	static bool Assign(EPressureWeapon (&Loadout)[LoadoutSize], int32 SlotIndex, EPressureWeapon W);
 	/** A new loadout applies at once only outside a combo: rank D. Otherwise at respawn or when the combo ends. */

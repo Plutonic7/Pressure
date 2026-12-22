@@ -59,6 +59,8 @@ void UPressureGameUserSettings::ResetPressureSettings()
 
 	MouseSensitivity = 1.f;
 	ControllerSensitivity = 1.f;
+	ScopedMouseSensitivity = 1.f;
+	ScopedControllerSensitivity = 1.f;
 	bInvertLookY = false;
 	KeyBindings.Reset();
 	for (const FName& Action : GetRebindableActions())

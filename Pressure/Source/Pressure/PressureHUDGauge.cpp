@@ -110,7 +110,7 @@ void APressureHUD::GaugeLabel(const FString& Label, float X, float Y, float Size
 	}
 }
 
-void APressureHUD::DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Shoto)
+void APressureHUD::DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Melee)
 {
 	constexpr float Tilt = -2.00535f;
 	const FVector2D O = GaugeOrigin();
@@ -127,7 +127,7 @@ void APressureHUD::DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, floa
 	Strip(76, -27, 400.f * Value, 15);
 	Strip(64, 1, 202.f * Dash / MaxDash, 22);
 	Strip(281, 4, 107.f * Grapple, 11);
-	Strip(403, 4, 99.f * Shoto, 11);
+	Strip(403, 4, 99.f * Melee, 11);
 	for (int32 I = 1; I < MaxDash; ++I)
 	{
 		const float X = 64.f + 195.f * I / MaxDash;

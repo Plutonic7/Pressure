@@ -15,7 +15,7 @@
 
 **Genre:** Competitive combat / movement shooter *(from Plan.md)*
 
-**Controls:** First-person, keyboard and mouse. Shoto on V and Grapple on Q, always carried. *(from Plan.md; code: PressureViewArms, PressureMovementComponent)*
+**Controls:** First-person, keyboard and mouse. A basic melee attack on V, always available, with the same damage at every rank. *(code: PressureMelee, PressureViewArms, PressureMovementComponent)*
 
 **Question:** Is a combo-and-ultimate loop with fast movement fun for 15 to 25 minutes, and can a new player land an S kill in their first match? *(provisional: from Plan.md goals)*
 
@@ -51,7 +51,7 @@ Plan.md target: close-range readability, with danger signals (crosshair change a
 <!-- Marks come from the code. Items marked [x] have code and, where noted, unit tests. -->
 - [x] Movement: wall run, slide, double jump, dash, mantle, wall bounce, slide hop, momentum, jump pad, grapple, ladders, monkey bars (PressureMovementComponent, PressureLadder, PressureMonkeyBar; movement tuning test)
 - [x] Combo rank system C to SSS with decay, damage by rank, and the lit-weapon bonus. S does not end the combo, each combo has one S finisher, and running out of time costs one rank (PressureComboComponent, PressureRules; rules test)
-- [x] Parry system with perfect parry and a chain of up to five parries (PressureRules; rules test)
+- [x] Basic melee attack on V: flat damage at every rank (PressureMelee; melee test). Replaced the Shoto, and with it the parry, axe smack and coin split (Quinn, 2026-12-21)
 - [x] Light weapon arsenal: 20 weapon kinds across melee, hitscan, projectile, burst, axe, coin, harpoon, dash and beam fire modes (PressureArsenal; arsenal test)
 - [x] Universal loadout: any 4 of 7 light weapons, no duplicates (PressureLoadout; loadout test)
 - [x] Advanced weapon: thrown greatsword with its own phase machine (PressureHarpoon; harpoon test)

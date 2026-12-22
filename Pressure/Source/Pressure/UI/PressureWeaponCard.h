@@ -43,7 +43,7 @@ namespace PressureWeaponCard
 		case EPressureWeapon::Shotgun: return NSLOCTEXT("PressureWeaponCard", "Shotgun",
 			"Ten instant pellets in a narrow cone: keep the group tight for more combo score. Alt fire lobs a core that bursts on contact. Shoot it in the air for a wider blast.");
 		case EPressureWeapon::Knives: return NSLOCTEXT("PressureWeaponCard", "Knives",
-			"Thrown from the left hand, one per click. Every knife is its own parryable projectile, and counts as a ranged hit even at arm's length.");
+			"Thrown from the left hand, one per click. Every knife is its own projectile, and counts as a ranged hit even at arm's length.");
 		case EPressureWeapon::ChainWhip: return NSLOCTEXT("PressureWeaponCard", "ChainWhip",
 			"Casts the sickle out to 5 m. Click again within 0.9 s for a right cut, a left cut and a rising backhand. The third hit deals double damage, then cools down.");
 		case EPressureWeapon::FlameArm: return NSLOCTEXT("PressureWeaponCard", "FlameArm",
@@ -59,7 +59,7 @@ namespace PressureWeaponCard
 		case EPressureWeapon::BoneDie: return NSLOCTEXT("PressureWeaponCard", "BoneDie",
 			"Throw a die. Odd face up and you swap places with it; even and it busts. Shoot it in the air to reroll it, once.");
 		case EPressureWeapon::SniperRifle: return NSLOCTEXT("PressureWeaponCard", "SniperRifle",
-			"Hold alt fire to raise the scope. A scoped shot goes dead straight, pierces and hits two and a half times as hard; from the hip it wanders.");
+			"Hold alt fire to raise the scope; each shot lowers it. A scoped shot goes dead straight, pierces and hits two and a half times as hard; from the hip it wanders.");
 		case EPressureWeapon::MachineGun: return NSLOCTEXT("PressureWeaponCard", "MachineGun",
 			"A belt-fed machine gun: hold the trigger for 12.5 rounds a second. Looser than the assault rifle, but it hits a little harder over time.");
 		case EPressureWeapon::ChainHook: return NSLOCTEXT("PressureWeaponCard", "ChainHook",
@@ -69,19 +69,19 @@ namespace PressureWeaponCard
 		case EPressureWeapon::RocketArm: return NSLOCTEXT("PressureWeaponCard", "RocketArm",
 			"Fires a rocket with a wide blast. Your own blast hurts a little and throws you, so it works as a rocket jump. Shoot your rocket in the air to send it where you aim.");
 		case EPressureWeapon::HandCannon: return NSLOCTEXT("PressureWeaponCard", "HandCannon",
-			"One heavy instant shot that pierces everyone in a line, every 2 s.");
+			"One heavy instant shot a click that pierces everyone in a line, every 0.8 s. Stand still to shoot straight: it sprays while you run or jump.");
 		case EPressureWeapon::Nailgun: return NSLOCTEXT("PressureWeaponCard", "Nailgun",
 			"A burst of five fast nails. Each one is its own projectile.");
 		case EPressureWeapon::Axe: return NSLOCTEXT("PressureWeaponCard", "Axe",
 			"Thrown, then comes back to you, passing through walls on the way.");
 		case EPressureWeapon::Coin: return NSLOCTEXT("PressureWeaponCard", "Coin",
-			"Flick a coin into the air, then shoot it or parry it.");
+			"Flick a coin into the air, then shoot it.");
 		case EPressureWeapon::GrenadeLauncher: return NSLOCTEXT("PressureWeaponCard", "GrenadeLauncher",
 			"A grenade that bounces and goes off after its fuse. Shoot it in the air for an early, wider blast.");
 		case EPressureWeapon::StakeGun: return NSLOCTEXT("PressureWeaponCard", "StakeGun",
 			"A fast, heavy stake that knocks back. With a wall close behind them, it pins them to it.");
 		case EPressureWeapon::Greatsword: return NSLOCTEXT("PressureWeaponCard", "Greatsword",
-			"Slash, backslash, then a stab that dashes you the way you look. Alt fire: a whirlwind rush.");
+			"Hold to swing twice, then dash forward with a stab. Hold alt fire for a whirlwind you can steer, up to 3 s.");
 		case EPressureWeapon::Railcannon: return NSLOCTEXT("PressureWeaponCard", "Railcannon",
 			"One charge. A short wind-up, then a shot that pierces everything in its line.");
 		case EPressureWeapon::ReactorOrb: return NSLOCTEXT("PressureWeaponCard", "ReactorOrb",

@@ -1,4 +1,4 @@
-// The greatsword (Weapons/PressureGreatsword.h): the string (slash, slash, stab) and the whirlwind's pure rules.
+// The greatsword (Weapons/PressureGreatsword.h): the string (swing, swing, stab) and the whirlwind.
 
 #include "Misc/AutomationTest.h"
 #include "Weapons/PressureGreatsword.h"
@@ -14,20 +14,32 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordStringTest, "Pressure.Greatsword.Str
 bool FGreatswordStringTest::RunTest(const FString&)
 {
 	using G = FPressureGreatswordRules;
-	// Slash, slash, stab, then round again, as long as each attack comes inside the window.
+	// Swing, swing, stab, then round again, as long as each attack starts inside the window.
 	int32 Step = G::NextStep(0, 100.f);
-	TestEqual(TEXT("a fresh string opens with a slash"), Step, 0);
-	TestFalse(TEXT("the first attack is not the stab"), G::IsStab(Step));
-	Step = G::NextStep(Step, G::SlashInterval);
-	TestEqual(TEXT("second attack: the backslash"), Step, 1);
-	TestFalse(TEXT("the second attack is not the stab"), G::IsStab(Step));
-	Step = G::NextStep(Step, G::SlashInterval);
-	TestEqual(TEXT("third attack: the stab"), Step, 2);
-	TestTrue(TEXT("the third attack stabs"), G::IsStab(Step));
-	TestEqual(TEXT("after the stab the string starts over"), G::NextStep(Step, G::StabCooldown), 0);
+	TestEqual(TEXT("a fresh string opens with a swing"), Step, 0);
+	Step = G::NextStep(Step, 0.f);
+	TestEqual(TEXT("then the swing back"), Step, 1);
+	TestFalse(TEXT("the first two are not stabs"), G::IsStab(0) || G::IsStab(1));
+	Step = G::NextStep(Step, G::StringWindow - 0.01f);
+	TestTrue(TEXT("the third is the stab"), G::IsStab(Step));
+	TestEqual(TEXT("after it the string starts over"), G::NextStep(Step, 0.f), 0);
 	TestEqual(TEXT("waiting too long starts over"), G::NextStep(1, G::StringWindow + 0.01f), 0);
-	TestTrue(TEXT("the slashes come faster than the window closes"), G::SlashInterval < G::StringWindow);
-	TestEqual(TEXT("the moves match the steps"), static_cast<int32>(G::StabMove), G::StringLength - 1);
+	// Her numbers.
+	TestTrue(TEXT("first swing: 0.5 s"), FMath::IsNearlyEqual(G::Attack(0).Cycle(), 0.5f, 1e-4f));
+	TestTrue(TEXT("second swing: 0.4 s"), FMath::IsNearlyEqual(G::Attack(1).Cycle(), 0.4f, 1e-4f));
+	TestTrue(TEXT("the stab hits 120 / 45 as hard"), FMath::IsNearlyEqual(G::Attack(2).DamageScale, 120.f / 45.f, 1e-4f));
+	TestTrue(TEXT("and carries you further than a swing reaches"), G::StabRange > G::Attack(0).Reach);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordArcTest, "Pressure.Greatsword.Arc", GreatswordFlags)
+bool FGreatswordArcTest::RunTest(const FString&)
+{
+	using G = FPressureGreatswordRules;
+	TestTrue(TEXT("straight ahead is cut"), G::InArc(FVector(300.f, 0.f, -30.f)));
+	TestFalse(TEXT("behind is not"), G::InArc(FVector(-200.f, 0.f, 0.f)));
+	TestTrue(TEXT("it is wide, both ways"), G::InArc(FVector(250.f, 250.f, 0.f)) && G::InArc(FVector(250.f, -250.f, 0.f)));
+	TestFalse(TEXT("and flat"), G::InArc(FVector(250.f, 0.f, -350.f)));
 	return true;
 }
 
@@ -55,10 +67,6 @@ bool FGreatswordStabReachTest::RunTest(const FString&)
 	using G = FPressureGreatswordRules;
 	TestEqual(TEXT("stab dash (1100 -> 550, 2026-12-21)"), G::StabRange, 550.f);
 	TestEqual(TEXT("as fast as before"), G::StabRange / G::StabTime, 1100.f / 0.35f, 0.1f);
-	// A miss: the dash, then the drain, which travels Speed * Drain / 3.
-	const float Speed = G::StabRange / G::StabTime;
-	const float Drain = FMath::Min(G::DrainTime, 3.f * G::DrainMaxDistance / Speed);
-	TestEqual(TEXT("a miss carries half as far as it did (about 17.3 m)"), G::StabRange + Speed * Drain / 3.f, 864.3f, 1.f);
 	return true;
 }
 
@@ -123,6 +131,23 @@ bool FGreatswordWhirlwindKnockTest::RunTest(const FString&)
 
 	const FVector OnPath = G::WhirlwindKnockVelocity(FVector(450.f, 0.f, 0.f), Start, End);
 	TestTrue(TEXT("victim on the path is thrown straight ahead and up"), OnPath.Equals(FVector(G::WhirlwindKnock, 0.f, G::WhirlwindKnockUp), 1e-3));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordWhirlwindSpinTest, "Pressure.Greatsword.WhirlwindSpin", GreatswordFlags)
+bool FGreatswordWhirlwindSpinTest::RunTest(const FString&)
+{
+	using G = FPressureGreatswordRules;
+	TestEqual(TEXT("starts facing forward"), G::WhirlwindSpin(0.f, 10.f), 0.f);
+	TestTrue(TEXT("winds back first"), FMath::IsNearlyEqual(G::WhirlwindSpin(G::SpinWindUp, 10.f), -G::SpinWindBack, 0.01f));
+	// Whenever you let go, it goes on from there without a jump, the same way round, and ends facing forward.
+	for (float Stop = 0.f; Stop <= G::SpinWindUp + G::WhirlwindMaxTime; Stop += 0.03f)
+	{
+		const float Before = G::WhirlwindSpin(Stop, Stop), End = G::WhirlwindSpin(Stop + G::SpinFinishTime, Stop);
+		TestTrue(TEXT("no jump"), FMath::IsNearlyEqual(G::WhirlwindSpin(Stop + 1e-4f, Stop), Before, 1.f));
+		TestTrue(TEXT("at least half a turn more"), End - Before >= 179.9f);
+		TestTrue(TEXT("ends facing forward"), FMath::IsNearlyZero(FRotator::NormalizeAxis(End), 0.1f));
+	}
 	return true;
 }
 
