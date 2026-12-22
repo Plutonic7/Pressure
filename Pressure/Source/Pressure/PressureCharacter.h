@@ -363,6 +363,8 @@ public:
 	/** Owner only: show yourself from behind for Seconds (an ability's camera, e.g. the greatsword's whirlwind), then return
 	 *  to first person. Does nothing if the debug third person (F3) is already on. A second call extends it. */
 	void StartAbilityCamera(float Seconds);
+	/** Owner only: bring the ability camera back to first person now (the blend still plays). */
+	void StopAbilityCamera();
 	/** Your own heavy shot: the FOV punches out this many degrees, then settles (local only). */
 	void AddFOVPunch(float Degrees) { FOVPunch = FMath::Max(FOVPunch, Degrees); }
 
@@ -481,7 +483,7 @@ protected:
 	/** Console test command "PressureWeaponShots": plays the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook on the dummies,
 	 *  logging WEAPONSHOTS lines and saving screenshots to Saved/WeaponShots, then quits. "PressureWeaponShots 1": the scope only;
 	 *  "PressureWeaponShots 2": the greatsword's string (slash, slash, stab) and whirlwind;
-	 *  "PressureWeaponShots 3": the machine gun. */
+	 *  "PressureWeaponShots 3": the machine gun; "PressureWeaponShots 4": the lightning gun. */
 	UFUNCTION(Exec)
 	void PressureWeaponShots(int32 Mode = 0);
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */

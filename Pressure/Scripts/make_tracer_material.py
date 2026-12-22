@@ -36,6 +36,8 @@ lib.connect_material_expressions(mul, "", mul2, "A")
 lib.connect_material_expressions(glow, "", mul2, "B")
 lib.connect_material_property(mul2, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
+# The lightning gun's bolt draws it instanced (PressureArsenalBeam.cpp); without the flag it falls back to the default material.
+mat.set_editor_property("used_with_instanced_static_meshes", True)
 lib.recompile_material(mat)
 unreal.EditorAssetLibrary.save_asset(path)
 unreal.log_warning("Created {}".format(path))
