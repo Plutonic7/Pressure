@@ -137,6 +137,12 @@ private:
 	bool TraceBeam(const FVector& Origin, const FVector& Dir, FVector& OutEnd, FHitResult& OutVictim) const;
 	/** The lightning gun's bolt on this machine, traced and reshaped every frame (PressureArsenalBeam.cpp). */
 	void UpdateBeam();
+	/** Owner: the hand cannon's kick of the view (PressureArsenalHandCannon.cpp). */
+	void StartViewKick();
+	void UpdateViewKick();
+	float ViewKickStart = -10.f;
+	float ViewKick = 0.f;   // how much of it is in the aim now
+	float ViewKickSide = 1.f;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> BeamGlow;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> BeamCore;
 	float BeamSeenAt = -100.f;             // when the last tick arrived

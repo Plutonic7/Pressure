@@ -69,7 +69,7 @@ namespace PressureWeaponCard
 		case EPressureWeapon::RocketArm: return NSLOCTEXT("PressureWeaponCard", "RocketArm",
 			"Fires a rocket with a wide blast. Your own blast hurts a little and throws you, so it works as a rocket jump. Shoot your rocket in the air to send it where you aim.");
 		case EPressureWeapon::HandCannon: return NSLOCTEXT("PressureWeaponCard", "HandCannon",
-			"One heavy instant shot that pierces everyone in a line, every 2 s.");
+			"One heavy instant shot a click that pierces everyone in a line, every 0.8 s. Stand still to shoot straight: it sprays while you run or jump.");
 		case EPressureWeapon::Nailgun: return NSLOCTEXT("PressureWeaponCard", "Nailgun",
 			"A burst of five fast nails. Each one is its own projectile.");
 		case EPressureWeapon::Axe: return NSLOCTEXT("PressureWeaponCard", "Axe",
