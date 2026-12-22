@@ -123,7 +123,6 @@ private:
 	// ---- loadout
 	UPROPERTY() TArray<TObjectPtr<UPressureLoadoutCell>> SlotCells;    // all seven slots
 	UPROPERTY() TArray<TObjectPtr<UPressureLoadoutCell>> ArsenalCells; // every weapon a slot can take
-	UPROPERTY() TArray<TObjectPtr<UWidget>> ArsenalGrids;               // light, intermediate, heavy
 	UPROPERTY() TArray<TObjectPtr<UPressureLoadoutCell>> SummaryCells; // SYSTEM page: what is equipped
 	UPROPERTY() TObjectPtr<UTextBlock> ArsenalHint;
 	UPROPERTY() TObjectPtr<UImage> DetailPicture;

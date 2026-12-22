@@ -1,4 +1,4 @@
-// The universal loadout: 4 light weapons (2026-12-11), 2 intermediates and a heavy (all chosen since 2026-12-21).
+// The universal loadout: seven slots, any weapon in any of them, never twice (2026-12-22).
 
 #include "Misc/AutomationTest.h"
 #include "Combat/PressureRules.h"
@@ -10,8 +10,6 @@ namespace
 {
 	constexpr EAutomationTestFlags LoadoutFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
 }
-
-// ---- universal loadout (2026-12-11): any 4 of the five light weapons.
 
 namespace
 {
@@ -33,9 +31,6 @@ bool FLoadoutDefault::RunTest(const FString&)
 	const LW Expected[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainWhip, LW::SuperShotgun, LW::RocketArm, LW::Greatsword };
 	TestTrue(TEXT("Assault Rifle, Shotgun, Knives, Chain Whip, Super Shotgun, Rocket Arm, Greatsword"), SameLoadout(D, Expected));
 	TestTrue(TEXT("the default is valid"), LR::IsValidLoadout(D));
-	// The grapple is a light weapon since 2026-12-20: it left the Q key for a loadout slot.
-	for (const LW W : { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainWhip, LW::FlameArm, LW::LightningGun, LW::TrickCleaver, LW::Grapple, LW::SawedOff, LW::BoneDie, LW::SniperRifle, LW::ChainHook, LW::MachineGun }) { TestTrue(TEXT("light"), LR::IsLight(W)); }
-	for (const LW W : { LW::HandCannon, LW::Railcannon, LW::Shoto, LW::GrenadeLauncher, LW::StakeGun, LW::ReactorOrb, LW::Count }) { TestFalse(TEXT("not light"), LR::IsLight(W)); }
 	const LW WithGrapple[] = { LW::AssaultRifle, LW::Shotgun, LW::Grapple, LW::Knives, LW::SuperShotgun, LW::RocketArm, LW::Greatsword };
 	LW G[LR::LoadoutSize] = { WithGrapple[0], WithGrapple[1], WithGrapple[2], WithGrapple[3], WithGrapple[4], WithGrapple[5], WithGrapple[6] };
 	TestTrue(TEXT("a loadout can carry the grapple"), LR::IsValidLoadout(G));
@@ -50,7 +45,7 @@ bool FLoadoutSanitize::RunTest(const FString&)
 	const LW Junk = static_cast<LW>(200);
 	const LW Bad[][LR::LoadoutSize] = {
 		{ LW::AssaultRifle, LW::AssaultRifle, LW::Knives, LW::ChainWhip, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },          // duplicate
-		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::HandCannon, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },     // heavy weapon
+		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::Greatsword, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },     // the same weapon in slots 4 and 7
 		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::Shoto, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },          // shoto
 		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, Junk, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },               // junk byte
 		{ LW::Count, LW::Count, LW::Count, LW::Count, LW::SuperShotgun, LW::RocketArm, LW::Greatsword } };         // empty
@@ -97,28 +92,30 @@ bool FLoadoutNextChoice::RunTest(const FString&)
 	const LW L[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainHook, LW::SuperShotgun, LW::RocketArm, LW::Greatsword };
 	TestTrue(TEXT("Chain Hook -> Machine Gun"), LR::NextChoice(L, 3) == LW::MachineGun);
 	const LW M[] = { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::MachineGun, LW::SuperShotgun, LW::RocketArm, LW::Greatsword };
-	TestTrue(TEXT("Machine Gun wraps round, past the held Assault Rifle, Shotgun and Knives, to Chain Whip"), LR::NextChoice(M, 3) == LW::ChainWhip);
-	for (int32 Slot = 0; Slot < 4; ++Slot)
+	TestTrue(TEXT("Machine Gun -> Hand Cannon, past the Super Shotgun and Rocket Arm held in 5 and 6"), LR::NextChoice(M, 3) == LW::HandCannon);
+	for (int32 Slot = 0; Slot < LR::LoadoutSize; ++Slot)
 	{
 		const LW Next = LR::NextChoice(D, Slot);
 		bool bHeldElsewhere = false;
 		for (int32 i = 0; i < LR::LoadoutSize; ++i) { bHeldElsewhere |= i != Slot && D[i] == Next; }
 		TestFalse(TEXT("never a weapon held in another slot"), bHeldElsewhere);
-		TestTrue(TEXT("always light"), LR::IsLight(Next));
 	}
 	return true;
 }
 
-// The pause menu's LOADOUT tab (2026-12-17): pick a slot, then click any light weapon to put it there.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutLightWeapons, "Pressure.Loadout.LightWeapons", LoadoutFlags)
-bool FLoadoutLightWeapons::RunTest(const FString&)
+// The pause menu's LOADOUT grid: pick a slot, then click any weapon to put it there.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutWeapons, "Pressure.Loadout.Weapons", LoadoutFlags)
+bool FLoadoutWeapons::RunTest(const FString&)
 {
-	const TArrayView<const LW> All = LR::LightWeapons();
-	TestEqual(TEXT("thirteen light weapons (the Machine Gun joined on 2026-12-21)"), All.Num(), 13);
-	for (const LW W : All) { TestTrue(TEXT("every listed weapon is light"), LR::IsLight(W)); }
-	LW D[LR::LoadoutSize];
-	LR::DefaultLoadout(D);
-	for (int32 i = 0; i < 4; ++i) { TestTrue(TEXT("the first four are the default"), All[i] == D[i]); }
+	// Every weapon in the game is in the grid once, except the Shoto (it has its own key).
+	for (int32 i = 0; i < static_cast<int32>(LW::Count); ++i)
+	{
+		const LW W = static_cast<LW>(i);
+		int32 Times = 0;
+		for (const LW Listed : LR::Weapons()) { Times += Listed == W; }
+		TestEqual(FString::Printf(TEXT("%s is listed"), FPressureArsenalRules::Spec(W).Name), Times, W == LW::Shoto ? 0 : 1);
+	}
+	TestFalse(TEXT("no weapon is not a pick"), LR::CanPick(LW::Count));
 	return true;
 }
 
@@ -143,7 +140,6 @@ bool FLoadoutAssign::RunTest(const FString&)
 	TestTrue(TEXT("and changes nothing"), SameLoadout(C, D));
 
 	LW E[] = { D[0], D[1], D[2], D[3], LW::SuperShotgun, LW::RocketArm, LW::Greatsword };
-	TestFalse(TEXT("a heavy weapon is refused"), LR::Assign(E, 0, LW::Railcannon));
 	TestFalse(TEXT("the shoto is refused"), LR::Assign(E, 0, LW::Shoto));
 	TestFalse(TEXT("a slot below 0 is refused"), LR::Assign(E, -1, LW::FlameArm));
 	TestFalse(TEXT("a slot past 7 is refused"), LR::Assign(E, LR::LoadoutSize, LW::FlameArm));
@@ -151,30 +147,26 @@ bool FLoadoutAssign::RunTest(const FString&)
 	return true;
 }
 
-// 2026-12-21: slots 5-7 are chosen like 1-4, each from its own class; nothing has to be earned or found.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutSlotChoices, "Pressure.Loadout.SlotChoices", LoadoutFlags)
-bool FLoadoutSlotChoices::RunTest(const FString&)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutAnySlot, "Pressure.Loadout.AnySlot", LoadoutFlags)
+bool FLoadoutAnySlot::RunTest(const FString&)
 {
-	for (int32 i = 0; i < 4; ++i) { TestEqual(TEXT("slots 1-4: every light weapon"), LR::Choices(i).Num(), 13); }
-	for (int32 i = 4; i < 6; ++i)
+	for (int32 Slot = 0; Slot < LR::LoadoutSize; ++Slot)
 	{
-		TestEqual(TEXT("slots 5 and 6: every intermediate"), LR::Choices(i).Num(), 8);
-		for (const LW W : LR::Choices(i)) { TestTrue(TEXT("intermediate"), FPressureRules::IsIntermediate(W)); }
+		for (const LW W : LR::Weapons())
+		{
+			LW L[LR::LoadoutSize];
+			LR::DefaultLoadout(L);
+			const bool bCarried = LR::Holds(L, W);
+			const LW Was = L[Slot];
+			TestTrue(TEXT("any weapon goes in any slot"), LR::Assign(L, Slot, W) && L[Slot] == W);
+			TestTrue(TEXT("and there are never two of it"), LR::IsValidLoadout(L));
+			TestEqual(TEXT("one carried elsewhere trades places, so the old weapon stays"), LR::Holds(L, Was), bCarried);
+		}
 	}
-	TestEqual(TEXT("slot 7: the three heavies"), LR::Choices(6).Num(), 3);
-	for (const LW W : LR::Choices(6)) { TestEqual(TEXT("heavy"), FPressureRules::Tier(W), 6); }
 	LW L[LR::LoadoutSize];
 	LR::DefaultLoadout(L);
-	TestTrue(TEXT("an intermediate goes in slot 5"), LR::Assign(L, 4, LW::Coin));
-	TestTrue(TEXT("held in slot 6: they trade"), LR::Assign(L, 4, LW::RocketArm));
-	TestTrue(TEXT("traded"), L[4] == LW::RocketArm && L[5] == LW::Coin);
-	TestTrue(TEXT("a heavy goes in slot 7"), LR::Assign(L, 6, LW::Railcannon));
-	TestFalse(TEXT("no intermediate in slot 7"), LR::Assign(L, 6, LW::Axe));
-	TestFalse(TEXT("no light weapon in slot 5"), LR::Assign(L, 4, LW::Shotgun));
-	TestFalse(TEXT("no heavy in slot 1"), LR::Assign(L, 0, LW::Railcannon));
-	TestTrue(TEXT("still valid"), LR::IsValidLoadout(L));
-	L[5] = L[4];
-	TestFalse(TEXT("a duplicate intermediate is invalid"), LR::IsValidLoadout(L));
+	L[0] = L[6];
+	TestFalse(TEXT("a duplicate is invalid, whatever the slots"), LR::IsValidLoadout(L));
 	return true;
 }
 
