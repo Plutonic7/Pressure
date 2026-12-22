@@ -420,7 +420,7 @@ void APressureCharacter::AltFireReleased()
 	Arsenal->AltFireReleased();
 }
 
-float APressureCharacter::ScopeLookScale() const
+float APressureCharacter::ScopeLookScale(float ScopedSetting) const
 {
 	const float Scope = Arsenal ? Arsenal->GetScopeAlpha() : 0.f;
 	if (Scope <= 0.f || !FirstPersonCameraComponent)
@@ -428,7 +428,8 @@ float APressureCharacter::ScopeLookScale() const
 		return 1.f;
 	}
 	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
-	return FPressureSniperRules::LookScale(Settings ? Settings->FieldOfView : 90.f, FirstPersonCameraComponent->FieldOfView);
+	return FPressureSniperRules::LookScale(Settings ? Settings->FieldOfView : 90.f, FirstPersonCameraComponent->FieldOfView)
+		* FPressureSniperRules::ScopedSensitivity(ScopedSetting, Scope);
 }
 
 

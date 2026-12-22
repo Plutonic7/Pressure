@@ -26,6 +26,10 @@ bool FSniperScopeTest::RunTest(const FString&)
 	TestEqual(TEXT("look speed unchanged at your own FOV"), R::LookScale(90.f, 90.f), 1.f);
 	TestTrue(TEXT("slower through the scope"), R::LookScale(90.f, R::ScopedFOV) < 0.3f);
 	TestTrue(TEXT("never faster than at the hip"), R::LookScale(60.f, 90.f) <= 1.f);
+	TestTrue(TEXT("quick enough to quickscope"), R::ScopeInTime <= 0.1f);
+	TestTrue(TEXT("the server's slack never makes an instant shot a scoped one"), !R::IsFullyScoped(true, 0.f));
+	TestEqual(TEXT("scoped sensitivity does nothing at the hip"), R::ScopedSensitivity(0.5f, 0.f), 1.f);
+	TestEqual(TEXT("and applies in full through the scope"), R::ScopedSensitivity(0.5f, 1.f), 0.5f);
 	return true;
 }
 

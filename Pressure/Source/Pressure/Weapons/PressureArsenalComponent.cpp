@@ -1444,6 +1444,10 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 		bCoinGone = false;
 	}
 	ServerFire(Owner->GetControlRotation().Vector(), W, FMath::Rand());
+	if (W == EPressureWeapon::SniperRifle)
+	{
+		SetScope(false); // the shot drops the scope; sent after it, so the server still judges it scoped
+	}
 }
 
 // ---------------------------------------------------------------- server

@@ -200,7 +200,8 @@ void APressureCharacter::LookInput(const FInputActionValue& Value)
 	const float InvertY = (Settings && Settings->bInvertLookY) ? -1.f : 1.f;
 
 	// pass the axis values to the aim input
-	DoAim(LookAxisVector.X * Sensitivity * ScopeLookScale(), LookAxisVector.Y * Sensitivity * InvertY * ScopeLookScale());
+	const float Scoped = ScopeLookScale(Settings ? Settings->ScopedControllerSensitivity : 1.f);
+	DoAim(LookAxisVector.X * Sensitivity * Scoped, LookAxisVector.Y * Sensitivity * InvertY * Scoped);
 }
 
 void APressureCharacter::MouseLookInput(const FInputActionValue& Value)
@@ -211,7 +212,8 @@ void APressureCharacter::MouseLookInput(const FInputActionValue& Value)
 	const float Sensitivity = Settings ? Settings->MouseSensitivity : 1.f;
 	const float InvertY = (Settings && Settings->bInvertLookY) ? -1.f : 1.f;
 
-	DoAim(LookAxisVector.X * Sensitivity * ScopeLookScale(), LookAxisVector.Y * Sensitivity * InvertY * ScopeLookScale()); // slower through the scope
+	const float Scoped = ScopeLookScale(Settings ? Settings->ScopedMouseSensitivity : 1.f); // slower through the scope
+	DoAim(LookAxisVector.X * Sensitivity * Scoped, LookAxisVector.Y * Sensitivity * InvertY * Scoped);
 }
 
 void APressureCharacter::SlidePressed()

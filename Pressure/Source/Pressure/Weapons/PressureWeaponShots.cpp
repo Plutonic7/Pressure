@@ -336,7 +336,17 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		*Before = Near->GetHits();
 		Click();
 	});
-	At(Clock += 0.3f, [this, Near, Before] { if (Near.IsValid()) { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS sniper scoped shot: dummy hits %d -> %d, last damage %.1f"), *Before, Near->GetHits(), Near->GetLastDamage()); } Arsenal->AltFireReleased(); });
+	At(Clock += 0.3f, [this, Near, Before] { if (Near.IsValid()) { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS sniper scoped shot: dummy hits %d -> %d, last damage %.1f"), *Before, Near->GetHits(), Near->GetLastDamage()); } UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS sniper after the shot: scope alpha %.2f"), Arsenal->GetScopeAlpha()); Arsenal->AltFireReleased(); });
+	// A quickscope: fire a tenth of a second after raising it.
+	At(Clock += 1.6f, [this] { Arsenal->AltFirePressed(); });
+	At(Clock += 0.1f, [this, Look, Click, Near, Before]
+	{
+		if (!Near.IsValid()) { return; }
+		Look(UPressureMovementComponent::MeatHookPoint(Near.Get()));
+		*Before = Near->GetHits();
+		Click();
+	});
+	At(Clock += 0.3f, [this, Near, Before] { if (Near.IsValid()) { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS sniper quickscope: dummy hits %d -> %d, last damage %.1f"), *Before, Near->GetHits(), Near->GetLastDamage()); } Arsenal->AltFireReleased(); });
 
 	// 4. Chain Hook: throw at the farthest dummy in sight; it should be dragged to about 2.5 m.
 	At(Clock += 1.f, [this, GoHome] { GoHome(); Arsenal->RequestSlot(3); });
