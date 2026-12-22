@@ -36,6 +36,7 @@
 #include "UI/PressureFont.h"
 #include "UI/PressureLoadoutCell.h"
 #include "UI/PressureMenuStyle.h"
+#include "UI/PressureMapPicker.h"
 #include "UI/PressureSettingRow.h"
 #include "UI/PressureWeaponCard.h"
 #include "Weapons/PressureArsenalComponent.h"
@@ -47,7 +48,7 @@ using namespace PressureMenuStyle;
 namespace
 {
 	TAutoConsoleVariable<int32> CVarMenuStartTab(TEXT("pressure.MenuStartTab"), 0,
-		TEXT("Testing aid: opens the pause menu straight on a page. 1-5 an OPTIONS sub-tab (1 Gameplay ... 5 Audio), 6 LOADOUT, 7 MULTIPLAYER. 0 = SYSTEM."));
+		TEXT("Testing aid: opens the pause menu straight on a page. 1-5 an OPTIONS sub-tab (1 Gameplay ... 5 Audio), 6 LOADOUT, 7 MULTIPLAYER, 8 MAPS. 0 = SYSTEM."));
 
 	/** A solid strip (rules, underlines, bars). */
 	UWidget* MakeStrip(UWidgetTree* Tree, const FLinearColor& Color, float Width, float Height)
@@ -153,6 +154,8 @@ void UPressureMenuWidget::Build()
 	TopSwitcher->AddChild(BuildLoadoutPage());
 	TopSwitcher->AddChild(BuildOptionsPage());
 	TopSwitcher->AddChild(BuildMultiplayerPage());
+	MapPicker = CreateWidget<UPressureMapPicker>(this, UPressureMapPicker::StaticClass());
+	TopSwitcher->AddChild(MapPicker);
 	for (UWidget* Page : TopSwitcher->GetAllChildren())
 	{
 		if (UWidgetSwitcherSlot* PageSlot = Cast<UWidgetSwitcherSlot>(Page->Slot))
@@ -229,7 +232,7 @@ UWidget* UPressureMenuWidget::BuildHeader()
 	// Q [tabs] E, like a pair of shoulder buttons.
 	Header->AddChildToHorizontalBox(MakeKeyGlyph(LOCTEXT("PrevTabKey", "Q")))->SetVerticalAlignment(VAlign_Center);
 	const FText Names[TabCount] = { LOCTEXT("TopSystem", "SYSTEM"), LOCTEXT("TopLoadout", "LOADOUT"),
-		LOCTEXT("TopOptions", "OPTIONS"), LOCTEXT("TopMultiplayer", "MULTIPLAYER") };
+		LOCTEXT("TopOptions", "OPTIONS"), LOCTEXT("TopMultiplayer", "MULTIPLAYER"), LOCTEXT("TopMaps", "MAPS") };
 	for (int32 i = 0; i < TabCount; ++i)
 	{
 		UButton* Tab = WidgetTree->ConstructWidget<UButton>();
@@ -241,7 +244,7 @@ UWidget* UPressureMenuWidget::BuildHeader()
 		Content->AddChildToVerticalBox(Mark)->SetPadding(FMargin(0.f, 8.f, 0.f, 0.f));
 		if (UButtonSlot* ContentSlot = Cast<UButtonSlot>(Tab->AddChild(Content)))
 		{
-			ContentSlot->SetPadding(FMargin(26.f, 10.f, 26.f, 0.f));
+			ContentSlot->SetPadding(FMargin(17.f, 10.f, 17.f, 0.f));
 		}
 		Header->AddChildToHorizontalBox(Tab)->SetPadding(FMargin(i == 0 ? 14.f : 2.f, 0.f, i == TabCount - 1 ? 14.f : 2.f, 0.f));
 		TopTabLabels.Add(Label);
@@ -251,7 +254,8 @@ UWidget* UPressureMenuWidget::BuildHeader()
 		case TabSystem:  Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTopTab0); break;
 		case TabLoadout: Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTopTab1); break;
 		case TabOptions: Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTopTab2); break;
-		default:         Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTopTab3); break;
+		case TabMultiplayer: Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnTopTab3); break;
+		case TabMaps:    Tab->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnMapsClicked); break;
 		}
 	}
 	Header->AddChildToHorizontalBox(MakeKeyGlyph(LOCTEXT("NextTabKey", "E")))->SetVerticalAlignment(VAlign_Center);
@@ -298,6 +302,7 @@ void UPressureMenuWidget::SelectTopTab(int32 Index)
 		}
 	}
 	TopSwitcher->SetActiveWidgetIndex(Index);
+	if (Index == TabMaps) { MapPicker->ShowMaps(); }
 	for (int32 i = 0; i < TopTabLabels.Num(); ++i)
 	{
 		TopTabLabels[i]->SetColorAndOpacity(FSlateColor(i == Index ? TextMain : TextDim));
@@ -344,6 +349,8 @@ UWidget* UPressureMenuWidget::BuildSystemPage()
 
 	UButton* Button = AddCommand(Left, LOCTEXT("Resume", "RESUME"));
 	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnResumeClicked);
+	Button = AddCommand(Left, LOCTEXT("CmdMaps", "MAPS"));
+	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnMapsClicked);
 	Button = AddCommand(Left, LOCTEXT("CmdLoadout", "LOADOUT"));
 	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnLoadoutClicked);
 	Button = AddCommand(Left, LOCTEXT("CmdOptions", "OPTIONS"));
@@ -978,6 +985,10 @@ void UPressureMenuWidget::ShowPauseMenu()
 	{
 		SelectTopTab(TabMultiplayer);
 	}
+	else if (StartTab == TabButtons.Num() + 3)
+	{
+		SelectTopTab(TabMaps);
+	}
 }
 
 void UPressureMenuWidget::CaptureForReview(const FString& Folder)
@@ -1003,6 +1014,7 @@ void UPressureMenuWidget::CaptureForReview(const FString& Folder)
 	Steps.Add({ TEXT("07-loadout-slot7.png"), [](UPressureMenuWidget& M) { M.SelectSlot(6); } });
 	Steps.Add({ TEXT("04-options.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); } });
 	Steps.Add({ TEXT("05-multiplayer.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabMultiplayer); } });
+	Steps.Add({ TEXT("06-maps.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabMaps); } });
 
 	// Even ticks show a page, odd ticks shoot it, so the shot sees the laid-out page. Real time: the game is paused.
 	TWeakObjectPtr<UPressureMenuWidget> Weak(this);
@@ -1106,6 +1118,10 @@ FReply UPressureMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const F
 			SelectTopTab(TopSwitcher->GetActiveWidgetIndex() + 1);
 			return FReply::Handled();
 		}
+		if (TopSwitcher->GetActiveWidgetIndex() == TabMaps && !InKeyEvent.IsRepeat() && MapPicker->HandleShortcut(Key))
+		{
+			return FReply::Handled();
+		}
 		// 1-4 pick a slot on the LOADOUT page.
 		const FKey SlotKeys[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
 		for (int32 i = 0; i < UE_ARRAY_COUNT(SlotKeys); ++i)
@@ -1131,6 +1147,7 @@ void UPressureMenuWidget::OnResumeClicked()
 void UPressureMenuWidget::OnLoadoutClicked() { SelectTopTab(TabLoadout); }
 void UPressureMenuWidget::OnSettingsClicked() { SelectTopTab(TabOptions); }
 void UPressureMenuWidget::OnMultiplayerClicked() { SelectTopTab(TabMultiplayer); }
+void UPressureMenuWidget::OnMapsClicked() { SelectTopTab(TabMaps); }
 
 void UPressureMenuWidget::OnQuitClicked()
 {
