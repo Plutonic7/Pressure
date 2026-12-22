@@ -25,7 +25,7 @@ namespace PressureHUDStyle
 	inline const FLinearColor HudGold(1.f, 0.72f, 0.18f, 1.f);
 	inline const FLinearColor HudHostile(1.f, 0.2f, 0.16f, 1.f);
 	inline const FLinearColor HudCyan(0.35f, 0.85f, 1.f, 1.f);
-	inline const FLinearColor HudParryGreen(0.2f, 1.f, 0.4f, 1.f);
+	inline const FLinearColor HudGreen(0.2f, 1.f, 0.4f, 1.f);
 	inline const FLinearColor HudReserve(0.3f, 0.65f, 1.f, 1.f);
 	inline const FLinearColor HudPurple(0.72f, 0.35f, 1.f, 1.f);
 

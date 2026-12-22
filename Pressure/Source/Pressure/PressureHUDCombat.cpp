@@ -1,4 +1,4 @@
-// PRESSURE - the combat HUD: combat events, weapon slots and the pressure gauge, enemy bar, parry prompt, homing brackets,
+// PRESSURE - the combat HUD: combat events, weapon slots and the pressure gauge, enemy bar, coin prompt, homing brackets,
 // the earned-weapon choice. Every word goes through Text/BigText (PressureTech).
 
 #include "PressureHUD.h"
@@ -102,7 +102,7 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 	}
 	const EPressureWeapon W = Character->GetArsenal()->GetTrailWeapon();
 	const FLinearColor Color = W == EPressureWeapon::ChainWhip ? FLinearColor(1.f, 0.62f, 0.08f) : // the kusarigama's trail is all gold
-		 W == EPressureWeapon::Greatsword ? HudRed : W == EPressureWeapon::Axe ? HudCyan : HudParryGreen;
+		 W == EPressureWeapon::Greatsword ? HudRed : W == EPressureWeapon::Axe ? HudCyan : HudGreen;
 	const float Life = W == EPressureWeapon::Greatsword ? 0.5f : 0.35f;
 	const float Now = GetWorld()->GetTimeSeconds();
 	const float Focal = Canvas->ClipX * 0.5f / FMath::Tan(FMath::DegreesToRadians(Character->GetFirstPersonCameraComponent()->FirstPersonFieldOfView * 0.5f));
@@ -204,12 +204,11 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 	if (Combo.Rank > ShownRank)
 	{
 		static const TCHAR* RankSounds[] = { TEXT(""), TEXT("S_RankUp_C"), TEXT("S_RankUp_B"), TEXT("S_RankUp_A"), TEXT("S_RankUp_S"), TEXT("S_RankUp_S"), TEXT("S_RankUp_S") };
-		const float Duck = Character->GetArsenal() && Character->GetArsenal()->SecondsSincePerfectCue() < 0.35f ? 0.5f : 1.f; // under a perfect parry
 		const TCHAR* RankSound = RankSounds[FMath::Clamp<int32>(Combo.Rank, 0, FPressureRules::MaxRank)];
 		if (*RankSound)
 		{
 			USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/")) + RankSound));
-			UGameplayStatics::PlaySound2D(this, Sound, Duck, Combo.Rank >= FPressureRules::RankSSS ? 1.19f : 1.f); // SSS: the same chime three semitones up
+			UGameplayStatics::PlaySound2D(this, Sound, 1.f, Combo.Rank >= FPressureRules::RankSSS ? 1.19f : 1.f); // SSS: the same chime three semitones up
 		}
 	}
 	ShownRank = Combo.Rank;
@@ -228,12 +227,12 @@ void APressureHUD::UpdateCombat(float DeltaTime)
 		FeedOut.Reset();
 	}
 
-	// A beep as each enemy shot closes in. One that turns away and comes back (a rally) beeps again.
+	// A beep as each enemy shot closes in.
 	TArray<TWeakObjectPtr<APressureProjectile>> Incoming;
 	bool bNewShot = false;
 	for (APressureProjectile* It : FrameProjectiles)
 	{
-		if (!Character->IsDead() && It->CanBeParriedBy(Character) && It->SecondsToHit(Character) < 100.f
+		if (!Character->IsDead() && It->IsEnemyShotFor(Character) && It->SecondsToHit(Character) < 100.f
 			&& FVector::Dist(It->GetActorLocation(), Character->GetActorLocation()) <= IncomingCueRange)
 		{
 			bNewShot |= !CuedShots.Contains(TWeakObjectPtr<APressureProjectile>(It));
@@ -332,28 +331,13 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		DrawRect(Ink, bWallRight ? WX : WX - S(120.f), Center.Y + S(22.f), S(120.f) * WallClose, S(5.f));
 	}
 
-	// What V would do, left of and below the crosshair.
-	const float PromptX = Center.X - S(90.f);
-	const float PromptY = Center.Y + S(50.f);
-	float Seconds = 0.f;
-	if (Arsenal->FindParryable(Seconds))
-	{
-		const bool bNow = Seconds <= FPressureRules::PerfectParry;
-		Text(FString::Printf(TEXT("[%s]  %s"), *KeyName(S_::ActionMelee), bNow ? TEXT("NOW!") : TEXT("PARRY")),
-			PromptX, PromptY, S(bNow ? 30.f : 22.f), bNow ? HudWhite : HudHeatOrange, 2, true);
-		DrawRect(HudHeatOrange, PromptX - S(120.f), PromptY + S(36.f), S(120.f) * FMath::Clamp(Seconds / FPressureRules::ParryPrompt, 0.f, 1.f), S(5.f));
-	}
-	else if (Arsenal->FindSmackable())
-	{
-		Text(FString::Printf(TEXT("[%s]  SMACK THE AXE"), *KeyName(S_::ActionMelee)), PromptX, PromptY, S(22.f), HudHeatOrange, 2, true);
-	}
 	const float Coin = Arsenal->GetCoinHover();
 	if (Coin > 0.f)
 	{
 		const FVector2D At(Canvas->ClipX * 0.33f, Center.Y);
 		Diamond(At, S(22.f), HudGold, HudWhite);
 		DrawRect(HudGold, At.X - S(30.f), At.Y + S(30.f), S(60.f) * FMath::Min(Coin, 1.f), S(4.f));
-		Text(FString::Printf(TEXT("[FIRE] SHOOT   [%s] SPLIT"), *KeyName(S_::ActionMelee)), At.X, At.Y + S(40.f), S(15.f), HudWhite, 1);
+		Text(TEXT("[FIRE] SHOOT"), At.X, At.Y + S(40.f), S(15.f), HudWhite, 1);
 	}
 }
 
@@ -436,7 +420,7 @@ void APressureHUD::DrawDashHoming(const APressureCharacter& Me)
 			// Three quick pulses in the last second before it expires.
 			const float Left = Move->HomingRemaining();
 			const float Beat = Left < 1.f ? FMath::Pow(FMath::Abs(FMath::Sin(Left * UE_PI * 3.f)), 2.f) : 0.f;
-			Text(TEXT("DASH"), P.X, P.Y + R + S(6.f), S(11.f + 5.f * Beat), HudWithAlpha(HudParryGreen, Alpha * (0.7f + 0.3f * Beat)), 1);
+			Text(TEXT("DASH"), P.X, P.Y + R + S(6.f), S(11.f + 5.f * Beat), HudWithAlpha(HudGreen, Alpha * (0.7f + 0.3f * Beat)), 1);
 		}
 	};
 	if (bActive)
@@ -576,16 +560,15 @@ void APressureHUD::DrawVitals()
 	const float Dash = Move ? FMath::Clamp(Move->GetDashCharges(), 0.f, float(MaxDash)) : 0.f;
 	const float Grapple = !Move ? 0.f : Move->GrappleCooldown <= 0.f ? 1.f :
 		1.f - FMath::Clamp(Move->GetGrappleCooldownRemaining() / Move->GrappleCooldown, 0.f, 1.f);
-	const float Armed = Arsenal->GetShotoArmed();
-	DrawGaugeFace(Pressure, Dash, MaxDash, Grapple, Armed);
+	const float Melee = Arsenal->GetMeleeReady();
+	DrawGaugeFace(Pressure, Dash, MaxDash, Grapple, Melee);
 
 	const FString DashLabel = FString::Printf(TEXT("%s  DASH  %d/%d"), *KeyName(Settings::ActionDash), FMath::FloorToInt(Dash), MaxDash);
 	GaugeLabel(DashLabel, 172, 39, 22, 183, -2.f);
 	const FString GrappleKey = GrappleSlotKey(*Arsenal);
 	GaugeLabel(GrappleKey.IsEmpty() ? FString(TEXT("GRAPPLE")) : GrappleKey + TEXT("  GRAPPLE"), 335, 30, 21, 112, -2.f,
 		HudWithAlpha(HudWhite, GrappleKey.IsEmpty() ? .45f : 1.f)); // dim when the grapple is not in the loadout
-	GaugeLabel(KeyName(Settings::ActionMelee) + TEXT("  SHOTO 1/1"), 452, 26, 21, 105, -2.f,
-		HudWithAlpha(HudWhite, Armed > 0.f ? 1.f : .68f));
+	GaugeLabel(KeyName(Settings::ActionMelee) + TEXT("  MELEE"), 452, 26, 21, 105, -2.f);
 
 	// The selected plate is 100 px wider. Keep the seven keys in their bound order.
 	const FVector2D Origin = GaugeOrigin();

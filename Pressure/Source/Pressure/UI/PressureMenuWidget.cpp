@@ -814,7 +814,7 @@ UWidget* UPressureMenuWidget::BuildOptionsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeySlide", "Slide / crouch"), S::ActionSlide);
 		AddRow(P)->InitKey(LOCTEXT("KeyDash", "Dash"), S::ActionDash);
 		AddRow(P)->InitKey(LOCTEXT("KeyAttack", "Attack"), S::ActionAttack);
-		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Shoto / parry"), S::ActionMelee);
+		AddRow(P)->InitKey(LOCTEXT("KeyMelee", "Melee"), S::ActionMelee);
 		AddRow(P)->InitKey(LOCTEXT("KeyAltFire", "Alt fire (cleaver transform, shotgun core)"), S::ActionAltFire);
 		AddSectionHeader(P, LOCTEXT("Weapons", "WEAPONS"));
 		AddRow(P)->InitKey(LOCTEXT("KeyWeapon1", "Loadout weapon (1)"), S::ActionWeapon1);
@@ -827,7 +827,7 @@ UWidget* UPressureMenuWidget::BuildOptionsPage()
 		AddRow(P)->InitKey(LOCTEXT("KeyWeaponNext", "Next weapon"), S::ActionWeaponNext);
 		AddRow(P)->InitKey(LOCTEXT("KeyWeaponPrev", "Previous weapon"), S::ActionWeaponPrev);
 		P->AddChild(UPressureSettingRow::MakeText(WidgetTree,
-			LOCTEXT("PadNote", "Controller: A jump, B slide, X dash, LB grapple, RT attack, R3 shoto, D-pad right reload, D-pad down drop, Start menu (not rebindable yet)"), 13, TextDim));
+			LOCTEXT("PadNote", "Controller: A jump, B slide, X dash, LB grapple, RT attack, R3 melee, D-pad right reload, D-pad down drop, Start menu (not rebindable yet)"), 13, TextDim));
 	}
 
 	// ---- Crosshair

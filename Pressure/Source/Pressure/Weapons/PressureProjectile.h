@@ -1,5 +1,5 @@
 // PRESSURE - everything that flies: blades, knives, nails, rockets, the axe, coins, grenades, stakes and the reactor orb. Spawned and judged by the
-// server; clients watch them fly. Parrying turns one round, faster each time.
+// server; clients watch them fly.
 
 #pragma once
 
@@ -37,14 +37,12 @@ public:
 	AActor* GetHomingTarget() const { return HomingTarget; }
 	float GetSpeed() const;
 
-	bool CanBeParriedBy(const APressureCharacter* Who) const;
+	/** An enemy shot in flight, as Who sees it (the HUD's warning beep). */
+	bool IsEnemyShotFor(const APressureCharacter* Who) const;
 	/** Seconds until it reaches them, or a big number if it will miss. */
 	float SecondsToHit(const AActor* Who) const;
-	bool CanBeSmackedBy(const APressureCharacter* Who) const;
 
 	// ---- server
-	void Reflect(APressureCharacter* By, bool bIsPerfect, int32 InRank);
-	void Smack(const FVector& Dir, AActor* Target, int32 InRank);
 	/** A hitscan shot from your own gun passing through your rocket (redirects it), or your grenade or reactor orb (sets it off). */
 	void TryTrickShot(APressureCharacter* By, const FVector& Origin, const FVector& Dir, float Range);
 
@@ -62,7 +60,7 @@ private:
 	/** Damage on the source's behalf, so the combo counts it. */
 	void Deal(AActor* Victim, const FVector& Dir, const FVector& Point, bool bCountHit);
 	void Fly(const FVector& Dir, float Speed);
-	/** Slows while closing on an enemy player, so there is time to parry; speeds up again once past. */
+	/** Slows while closing on an enemy player, so there is time to dodge; speeds up again once past. */
 	void SlowNearTargets(float DeltaSeconds);
 	void StartReturn();
 	/** Grenade and reactor orb: blow up here, RadiusScale times the usual blast. Trick: what it counts as (Count = an ordinary blast). */
@@ -97,16 +95,12 @@ private:
 	UPROPERTY(Replicated) TObjectPtr<AActor> HomingTarget;
 	UPROPERTY(ReplicatedUsing=OnRep_Look) uint8 Rally = 0;
 	UPROPERTY(ReplicatedUsing=OnRep_Look) bool bReturning = false; // the axe on its way back
-	UPROPERTY(Replicated) bool bSmackUsed = false;
 
 	int32 SourceRank = 0;
 	int32 VolleyId = 0;
 	float DamageScale = 1.f;
 	float Age = 0.f;
 	float CruiseSpeed = 0.f; // the full speed, while slowed (0 = not slowed)
-	bool bParried = false;
-	bool bPerfect = false;
-	bool bSmacked = false;
 	bool bTrickShot = false;
 	bool bSpent = false;
 	float FuseLeft = 0.f;                  // grenade

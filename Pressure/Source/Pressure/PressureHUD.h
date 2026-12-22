@@ -25,8 +25,8 @@ class UTextureRenderTarget2D;
  *
  *   top right      combo meter: a steel letter in broken glass, its heat the charge and time left; title, feed of hits
  *   top centre     the enemy in front of you: name and pressure
- *   bottom left    seven weapon slots, pressure valve, dash charges, grapple, Shoto
- *   centre         crosshair with hit marker, parry prompt lower left
+ *   bottom left    seven weapon slots, pressure valve, dash charges, grapple, melee
+ *   centre         crosshair with hit marker
  *   top left       speedometer and FPS, small, both toggled in Settings > Gameplay (testing aids)
  *   screen edges   red flash when you take damage, pulsing when your pressure is critical
  *
@@ -45,7 +45,6 @@ public:
 
 	/** Flashes the hit marker. Call when one of your attacks damages something; bKill for the killing blow. */
 	void ShowHitMarker(bool bKill = false);
-	/** One green swipe across the view: you pressed the parry. */
 	/** Play a sound under /Game/Pressure/Audio, e.g. "Combat/S_Kill". */
 	void PlayCombatSound(const TCHAR* Name, float Volume = 1.f);
 	/** A line in the combo feed; the same label again ticks its counter. */
@@ -88,7 +87,7 @@ protected:
 	void DrawReadouts(const UPressureGameUserSettings& Settings);
 	/** The combo meter. bAlwaysShow: draw it even with no combo yet (at the training dummy). */
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
-	/** Parry prompt, enemy bar, homing brackets, warnings, weapon choice. */
+	/** Coin prompt, enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
 	/** YOU DIED at full pressure, unless this death has a weapon choice. Call it last in DrawHUD, so it sits in front of every other element. */
@@ -162,7 +161,7 @@ private:
 	void DrawGaugeGlass();
 	/** YOU DIED is up. */
 	bool IsTitleUp() const;
-	void DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Shoto);
+	void DrawGaugeFace(float Pressure, float Dash, int32 MaxDash, float Grapple, float Melee);
 	void GaugeSprite(float X, float Y, float W, float H, float U, float V, float UW, float VH, float Degrees, FLinearColor Ink = FLinearColor::White);
 	void GaugeLabel(const FString& Label, float X, float Y, float Size, float Width, float Degrees, FLinearColor Ink = FLinearColor::White);
 

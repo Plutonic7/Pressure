@@ -25,7 +25,7 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("AXE"),             TEXT("AXE"),  M::Axe,         1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  2600.f },
 		{ TEXT("COIN"),            TEXT("COIN"), M::Coin,        1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  3000.f },
 		{ TEXT("GREATSWORD"),      TEXT("SWRD"), M::Melee,       1,  0.f,  0.5f,   430.f, false, false, 0, 0.f,   0.f,   0.f,     0.f },
-		{ TEXT("SHOTO"),           TEXT("SHTO"), M::Melee,       1,  0.f, 0.45f,   250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
+		{ TEXT("MELEE"),           TEXT("MELE"), M::Melee,       1,  0.f, 0.5f,    250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		// A weapon in its own slot since 2026-12-20: the attack button fires it (and lets go). The firing is the movement
 		// component's grapple; Interval and Range here only repeat its GrappleCooldown and GrappleRange for the LOADOUT card.
 		{ TEXT("GRAPPLE"),         TEXT("HOOK"), M::None,        0,  0.f,   6.f,  2200.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },

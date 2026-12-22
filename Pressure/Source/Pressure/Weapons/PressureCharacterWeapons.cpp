@@ -1,4 +1,4 @@
-// PRESSURE - your class loadout and six weapon slots, the shoto swing, keys, death and the harpoon plumbing.
+// PRESSURE - your class loadout and six weapon slots, keys, death and the harpoon plumbing.
 //
 // - On the ship you start with nothing; stations hand things out (Weapons/PressureStation.cpp).
 // - Your own machine remembers what you wear on the ship and asks the server for it again in the match.
@@ -407,7 +407,7 @@ void APressureCharacter::Respawn()
 
 void APressureCharacter::MeleePressed()
 {
-	Arsenal->ShotoPressed();
+	Arsenal->MeleePressed();
 }
 
 void APressureCharacter::AltFirePressed()
@@ -429,23 +429,4 @@ float APressureCharacter::ScopeLookScale() const
 	}
 	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
 	return FPressureSniperRules::LookScale(Settings ? Settings->FieldOfView : 90.f, FirstPersonCameraComponent->FieldOfView);
-}
-
-
-void APressureCharacter::PressureShotoShots()
-{
-	// A look at the Shoto sequence without needing a person at the keys: V now, then a screenshot at four moments of it.
-	APlayerController* PC = Cast<APlayerController>(GetController());
-	if (!PC) { return; }
-	PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); // look level, like a player
-	// Whip twice, then the Shoto twice; each swing is photographed a moment after it starts, so the trail has had time to grow.
-	Arsenal->RequestSlot(0);
-	const float Delays[] = { 0.1f, 0.18f, 0.26f, 0.34f };
-	for (int32 i = 0; i < 4; ++i)
-	{
-		FTimerHandle Fire, Shoot;
-		const float At = i < 2 ? 2.f : 6.f;
-		GetWorldTimerManager().SetTimer(Fire, FTimerDelegate::CreateWeakLambda(this, [this, i] { Arsenal->FirePressed(); Arsenal->FireReleased(); }), At, false);
-		GetWorldTimerManager().SetTimer(Shoot, FTimerDelegate::CreateWeakLambda(this, [PC, i] { PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1280x720 filename=shoto_%d"), i)); }), At + Delays[i], false);
-	}
 }

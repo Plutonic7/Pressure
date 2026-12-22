@@ -1,5 +1,5 @@
 // PRESSURE - a training target: a player's pressure gauge, shows the last number, gets up again, and throws
-// slow blades at whoever stands near so the parry can be practised (console: pressure.DummyShoots 0).
+// slow blades at whoever stands near so dodging can be practised (console: pressure.DummyShoots 0).
 
 #pragma once
 

@@ -381,7 +381,7 @@ bool FArsenalInspectFreeHandTest::RunTest(const FString&)
 	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i)
 	{
 		const W Weapon = static_cast<W>(i);
-		if (Weapon == W::ChainWhip || Weapon == W::Shoto || Weapon == W::Grapple) { continue; }
+		if (Weapon == W::ChainWhip || Weapon == W::Melee || Weapon == W::Grapple) { continue; }
 		const bool bHandComesUp = R::InspectPose(Weapon, 0.5f).Hand > 0.5f;
 		TestTrue(FString::Printf(TEXT("%s: a free hand that comes up has a grip on the weapon"), R::Spec(Weapon).Name),
 			!bHandComesUp || R::InspectGrip(Weapon).HalfDepth > 0.f);

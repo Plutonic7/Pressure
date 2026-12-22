@@ -1,9 +1,10 @@
 // PRESSURE - console test command "PressureWeaponShots" (2026-12-20): plays the 2026-12-20 weapons without a person at the
-// keys, like PressureShotoShots. It equips the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook, uses each on the training
+// keys, so it can be checked on its own. It equips the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook, uses each on the training
 // dummies, saves screenshots with the HUD to Saved/WeaponShots/ and logs before-and-after numbers (lines start "WEAPONSHOTS"),
 // then quits. "PressureWeaponShots 1" only raises the sniper's scope and photographs it (run it at each aspect ratio).
 // "PressureWeaponShots 2" plays the reworked greatsword (2026-12-21): its string (slash, slash, stab) on a dummy, then the whirlwind.
 // "PressureWeaponShots 4" holds the lightning gun on a dummy, sweeps it off, and lets go (2026-12-21).
+// "PressureWeaponShots 5" punches a dummy (V) at ranks D, B and S, with weapons in either hand and both, and flicks and shoots a coin (2026-12-21).
 // Host only; it does nothing in shipping builds (Exec commands are compiled out).
 #include "PressureCharacter.h"
 #include "Camera/CameraComponent.h"
@@ -18,6 +19,7 @@
 #include "UnrealClient.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureTarget.h"
+#include "Combat/PressureComboComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPressureWeaponShots, Display, All);
 
@@ -274,6 +276,64 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		At(18.7f, [this] { Arsenal->AltFireReleased(); });
 		At(19.6f, [Report] { Report(TEXT("whirlwind let go after 0.3 s")); });
 		At(20.f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 5)
+	{
+		auto DummyAt = [this, PC, Near, Home](float Distance)
+		{
+			if (!Near.IsValid()) { return; }
+			const FVector Away = (Home - Near->GetActorLocation()).GetSafeNormal2D();
+			TeleportTo(FVector(Near->GetActorLocation().X, Near->GetActorLocation().Y, Home.Z) + Away * Distance, GetActorRotation());
+			GetCharacterMovement()->StopMovementImmediately();
+			PC->SetControlRotation((UPressureMovementComponent::MeatHookPoint(Near.Get()) - GetPawnViewLocation()).Rotation());
+		};
+		TSharedRef<int32> Before = MakeShared<int32>(0);
+		auto Mark = [Near, Before] { *Before = Near.IsValid() ? Near->GetHits() : 0; };
+		auto Report = [this, Near, Before](const FString& What)
+		{
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS melee %s: holding %s, rank %d, %d hits, last damage %.2f, coins %d"), *What, FPressureArsenalRules::Spec(Arsenal->GetCurrent()).Name,
+				GetCombo()->GetRank(), Near.IsValid() ? Near->GetHits() - *Before : -1, Near.IsValid() ? Near->GetLastDamage() : 0.f, Arsenal->GetCharges().Get(EPressureWeapon::Coin));
+		};
+		At(1.5f, [this]
+		{
+			const EPressureWeapon Kit[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Knives, EPressureWeapon::HandCannon, EPressureWeapon::SniperRifle, EPressureWeapon::Coin,
+				EPressureWeapon::SuperShotgun, EPressureWeapon::ChainWhip, EPressureWeapon::Greatsword };
+			Arsenal->ServerSetSlots(Kit);
+		});
+		// One punch at 1.8 m per weapon, at a different rank each time.
+		const int32 Slots[] = { 0, 1, 2, 5, 6 };
+		const int32 Ranks[] = { 0, 2, 4, 0, 2 };
+		for (int32 i = 0; i < 5; ++i)
+		{
+			const float T = 2.f + i * 1.6f;
+			const int32 Slot = Slots[i], Rank = Ranks[i];
+			At(T, [this, Slot] { Arsenal->RequestSlot(Slot); });
+			At(T + 0.9f, [this, DummyAt, Mark, Rank] { DummyAt(180.f); GetCombo()->DebugSetRank(Rank); Mark(); Arsenal->MeleePressed(); });
+			At(T + 1.f, [Shot, Slot] { Shot(FString::Printf(TEXT("melee_slot%d"), Slot)); });
+			At(T + 1.4f, [Report] { Report(TEXT("one punch")); });
+		}
+		At(10.4f, [this, DummyAt, Mark] { DummyAt(420.f); Mark(); Arsenal->MeleePressed(); });
+		At(10.8f, [Report] { Report(TEXT("from 4.2 m")); });
+		At(11.f, [DummyAt, Mark] { DummyAt(180.f); Mark(); });
+		for (int32 i = 0; i < 20; ++i) { At(11.1f + i * 0.05f, [this] { Arsenal->MeleePressed(); }); }
+		At(12.4f, [Report] { Report(TEXT("mashed for 1 s")); });
+		// The coin: V while it is in the air punches and leaves it alone; fire still shoots it.
+		At(12.6f, [this] { Arsenal->RequestSlot(3); });
+		At(13.6f, [this, DummyAt, Mark, Report, Click] { DummyAt(800.f); Mark(); Report(TEXT("coin before")); Click(); });
+		At(13.9f, [this] { Arsenal->MeleePressed(); });
+		At(13.97f, [Shot, Report] { Shot(TEXT("melee_coin")); Report(TEXT("coin after V")); });
+		At(14.1f, [this] { Arsenal->FirePressed(); Arsenal->FireReleased(); });
+		At(14.7f, [Report] { Report(TEXT("coin after fire")); });
+		// As others see it.
+		At(14.9f, [this, DummyAt] { DummyAt(180.f); Arsenal->RequestSlot(1); PressureThirdPerson(); OrbitOffset = FRotator(-5.f, 115.f, 0.f); });
+		At(16.f, [this] { Arsenal->MeleePressed(); });
+		At(16.1f, [Shot] { Shot(TEXT("melee_body")); });
+		At(16.4f, [this] { Arsenal->RequestSlot(2); });
+		At(17.4f, [this] { Arsenal->MeleePressed(); });
+		At(17.5f, [Shot] { Shot(TEXT("melee_body_two_hands")); });
+		At(18.2f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
 		return;
 	}
 

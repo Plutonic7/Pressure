@@ -35,7 +35,7 @@ bool FLoadoutDefault::RunTest(const FString&)
 	TestTrue(TEXT("the default is valid"), LR::IsValidLoadout(D));
 	// The grapple is a light weapon since 2026-12-20: it left the Q key for a loadout slot.
 	for (const LW W : { LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::ChainWhip, LW::FlameArm, LW::LightningGun, LW::TrickCleaver, LW::Grapple, LW::SawedOff, LW::BoneDie, LW::SniperRifle, LW::ChainHook, LW::MachineGun }) { TestTrue(TEXT("light"), LR::IsLight(W)); }
-	for (const LW W : { LW::HandCannon, LW::Railcannon, LW::Shoto, LW::GrenadeLauncher, LW::StakeGun, LW::ReactorOrb, LW::Count }) { TestFalse(TEXT("not light"), LR::IsLight(W)); }
+	for (const LW W : { LW::HandCannon, LW::Railcannon, LW::Melee, LW::GrenadeLauncher, LW::StakeGun, LW::ReactorOrb, LW::Count }) { TestFalse(TEXT("not light"), LR::IsLight(W)); }
 	const LW WithGrapple[] = { LW::AssaultRifle, LW::Shotgun, LW::Grapple, LW::Knives, LW::SuperShotgun, LW::RocketArm, LW::Greatsword };
 	LW G[LR::LoadoutSize] = { WithGrapple[0], WithGrapple[1], WithGrapple[2], WithGrapple[3], WithGrapple[4], WithGrapple[5], WithGrapple[6] };
 	TestTrue(TEXT("a loadout can carry the grapple"), LR::IsValidLoadout(G));
@@ -51,7 +51,7 @@ bool FLoadoutSanitize::RunTest(const FString&)
 	const LW Bad[][LR::LoadoutSize] = {
 		{ LW::AssaultRifle, LW::AssaultRifle, LW::Knives, LW::ChainWhip, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },          // duplicate
 		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::HandCannon, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },     // heavy weapon
-		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::Shoto, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },          // shoto
+		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, LW::Melee, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },          // the melee attack
 		{ LW::AssaultRifle, LW::Shotgun, LW::Knives, Junk, LW::SuperShotgun, LW::RocketArm, LW::Greatsword },               // junk byte
 		{ LW::Count, LW::Count, LW::Count, LW::Count, LW::SuperShotgun, LW::RocketArm, LW::Greatsword } };         // empty
 	for (const auto& Row : Bad)
@@ -144,7 +144,7 @@ bool FLoadoutAssign::RunTest(const FString&)
 
 	LW E[] = { D[0], D[1], D[2], D[3], LW::SuperShotgun, LW::RocketArm, LW::Greatsword };
 	TestFalse(TEXT("a heavy weapon is refused"), LR::Assign(E, 0, LW::Railcannon));
-	TestFalse(TEXT("the shoto is refused"), LR::Assign(E, 0, LW::Shoto));
+	TestFalse(TEXT("the melee attack is refused"), LR::Assign(E, 0, LW::Melee));
 	TestFalse(TEXT("a slot below 0 is refused"), LR::Assign(E, -1, LW::FlameArm));
 	TestFalse(TEXT("a slot past 7 is refused"), LR::Assign(E, LR::LoadoutSize, LW::FlameArm));
 	TestTrue(TEXT("refusals change nothing"), SameLoadout(E, D));

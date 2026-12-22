@@ -9,14 +9,14 @@
 #include "PressureArsenal.generated.h"
 
 /**
- *  Every attack in the game. The first seven keep their old values (the Assault Rifle took the Saw's, 2026-12-16); Shoto (V)
+ *  Every attack in the game. The first seven keep their old values (the Assault Rifle took the Saw's, 2026-12-16); Melee (V)
  *  and Grapple (Q) use no slot but are attacks for the combo. New weapons go on the end, before Count.
  */
 UENUM(BlueprintType)
 enum class EPressureWeapon : uint8
 {
 	AssaultRifle, HandCannon, Shotgun, SuperShotgun, Nailgun, RocketArm, Railcannon,
-	Knives, ChainWhip, FlameArm, Axe, Coin, Greatsword, Shoto, Grapple, LightningGun,
+	Knives, ChainWhip, FlameArm, Axe, Coin, Greatsword, Melee, Grapple, LightningGun,
 	GrenadeLauncher, StakeGun, ReactorOrb, TrickCleaver, // 2026-12-16: Quake's grenades, Painkiller's stakes, DOOM's BFG, Bloodborne's trick weapons
 	SawedOff, // 2026-12-20: huge point-blank damage and a shove back along your aim (Weapons/PressureSawedOff.h)
 	BoneDie, // 2026-12-20: a thrown die; land odd and you swap places with it (Weapons/PressureBoneDie.h, PressureBoneDieActor)
@@ -64,10 +64,10 @@ struct PRESSURE_API FPressureArsenalRules
 	static const TCHAR* HitWord(EPressureWeapon W, int32 Rank)
 	{
 		static const TCHAR* Plain[] = { TEXT("RIDDLED"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
-			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("SLICED"), TEXT("HOOKED"), TEXT("SHOCKED"),
+			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("PUNCHED"), TEXT("HOOKED"), TEXT("SHOCKED"),
 			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED"), TEXT("PEPPERED"), TEXT("ROLLED"), TEXT("SNIPED"), TEXT("HOOKED"), TEXT("MOWED") };
 		static const TCHAR* Hot[] = { TEXT("SWISS CHEESED"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
-			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("OPENED UP"), TEXT("YANKED"), TEXT("FRIED"),
+			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("DECKED"), TEXT("YANKED"), TEXT("FRIED"),
 			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP"), TEXT("SPLATTERED"), TEXT("SNAKE-EYED"), TEXT("DROPPED"), TEXT("REELED IN"), TEXT("MOWED DOWN") };
 		static_assert(UE_ARRAY_COUNT(Plain) == static_cast<int32>(EPressureWeapon::Count) && UE_ARRAY_COUNT(Hot) == UE_ARRAY_COUNT(Plain), "one word per weapon");
 		const int32 I = FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1);
@@ -79,7 +79,7 @@ struct PRESSURE_API FPressureArsenalRules
 	 *  forward, so little of the screen is covered and every swing starts from a wind-up. A pitch past 90 leans the blade back
 	 *  (the models run along X with the edge on -Z, so the edge then faces forward); a swing's pitch adds to it, so a chop
 	 *  goes from over the shoulder down to the front. The greatsword is the same in both hands, its flat edges turned to
-	 *  front and back. The Shoto has no held pose: it stays in its sheath until V draws it. */
+	 *  front and back. */
 	static FPulloutPose HeldPose(EPressureWeapon W)
 	{
 		switch (W)
@@ -150,7 +150,6 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::TrickCleaver:    return { {-3, 0, 0}, Down, Along, 2.35f, 2.35f };
 		case EPressureWeapon::Axe:             return { {3, 0, 0}, Down, Along, 1.8f, 1.8f };
 		case EPressureWeapon::ChainWhip:       return { {-3, 0, 0}, {0, 0, 1}, Along, 2.5f, 2.5f };
-		case EPressureWeapon::Shoto:           return { {-3, 0, 0}, {0, -0.6, 1}, {1, 0, 0}, 1.6f, 1.5f };
 		case EPressureWeapon::Coin:
 		case EPressureWeapon::BoneDie:         return { FVector::ZeroVector, {1, -0.3, 0}, Down, 0.f, 0.f }; // the die sits on the fingers like the coin
 		default:                               return { FVector::ZeroVector, FVector::ForwardVector, Down, 0.f, 0.f };
@@ -237,7 +236,7 @@ struct PRESSURE_API FPressureArsenalRules
 		return W == EPressureWeapon::TrickCleaver || W == EPressureWeapon::Axe || W == EPressureWeapon::Greatsword ? 15.f : 0.f;
 	}
 	/** How a blade is held on the body others see, turned in the player's aim (2026-12-17): the same vom Tag (or upright sickle) as in
-	 *  your own view (HeldPose), instead of pointing it like a gun barrel. Guns, the coin and the Shoto: zero, along the aim. */
+	 *  your own view (HeldPose), instead of pointing it like a gun barrel. Guns and the coin: zero, along the aim. */
 	static FRotator BodyHold(EPressureWeapon W)
 	{
 		switch (W)
@@ -251,7 +250,7 @@ struct PRESSURE_API FPressureArsenalRules
 	}
 	/** The coin (2026-12-17). It rests flat on the curled index finger, CoinSeat cm above the middle of the fist. A click flicks it:
 	 *  the thumb strikes its near edge so it tumbles end over end, rises and drops back onto the finger CoinAirTime later
-	 *  (the window to shoot or parry it). A real toss tumbles 20+ times a second, too fast to read at 60 fps, so it turns
+	 *  (the window to shoot it). A real toss tumbles 20+ times a second, too fast to read at 60 fps, so it turns
 	 *  CoinFlips times over the flight, a whole number so it lands flat, and wobbles a little like a real coin. */
 	static constexpr float CoinAirTime = 1.f;
 	static constexpr float CoinSeat = 5.5f;
@@ -287,7 +286,7 @@ struct PRESSURE_API FPressureArsenalRules
 			{ {-20, 30, -30}, {0, 0, 0}, 0.f, 0.5f, 1.8f },      // Axe: half flip up into the hand
 			{ {0, 10, -60}, {0, 0, 0}, 0.f, 2.f, 1.0f },         // Coin: tossed up, spinning
 			{ {-40, 50, -50}, {-20, -70, 40}, 0.25f, 0.f, 1.5f },// Greatsword: a wide sweep
-			{ {-10, 15, -50}, {0, -30, 0}, 1.f, 0.f, 1.5f },     // Shoto: a quick flick
+			{ {-10, 15, -50}, {0, -30, 0}, 1.f, 0.f, 1.5f },     // Melee: never held
 			{ {0, 40, -30}, {0, -60, 0}, 0.5f, 0.f, 1.8f },      // Grapple: thrown in with a half turn
 			{ {-25, 0, -55}, {-70, 0, 0}, 0.f, 0.f, 1.2f },      // LightningGun: hoisted up from below, heavy
 			{ {-15, 20, -50}, {-60, 0, -20}, 0.f, 0.f, 2.0f },   // GrenadeLauncher: snapped shut, a hard click
@@ -329,8 +328,6 @@ struct PRESSURE_API FPressureArsenalRules
 		if (W == EPressureWeapon::ChainWhip && Variant == 2) { return WhipBackhand; }
 		static const FFireKey Whip[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.22f, {-15, 45, 30}, {25, -60, 35}}, {0.45f, {50, -10, 5}, {-10, 25, -35}},
 			{0.65f, {65, -50, -10}, {0, 70, -50}}, {1.f, {0, 0, 0}, {0, 0, 0}} };                    // a flail: wound up high, cracked out, swept across
-		static const FFireKey Slash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {-10, 35, 15}, {10, -45, 25}}, {0.5f, {40, -30, -5}, {-5, 60, -40}},
-			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Shoto: a cross-body cut
 		// The greatsword (after Vendetta, 2026-12-21): a swing right to left, a swing back, then the stab: drawn back to
 		// the shoulder and driven straight out along the view, held through the dash. The beats follow FPressureGreatswordRules::Attack: a landed hit freezes the motion for
 		// a moment, so the blade is mid-view when it can first hit. The whirlwind: laid
@@ -377,7 +374,6 @@ struct PRESSURE_API FPressureArsenalRules
 		switch (W)
 		{
 		case EPressureWeapon::ChainWhip:   return Whip;
-		case EPressureWeapon::Shoto:       return Slash;
 		case EPressureWeapon::Axe:         return Chop;
 		case EPressureWeapon::Knives:      return Flick;
 		case EPressureWeapon::GrenadeLauncher:
@@ -412,7 +408,6 @@ struct PRESSURE_API FPressureArsenalRules
 		{
 		case EPressureWeapon::ChainWhip:   return Variant == 2 ? 0.5f : 0.34f; // quick swings, a longer finisher
 		case EPressureWeapon::Axe:         return 0.5f;
-		case EPressureWeapon::Shoto:       return 0.32f;
 		case EPressureWeapon::Greatsword:  return Variant == FPressureGreatswordRules::WhirlwindMove ? FPressureGreatswordRules::SpinWindUp + FPressureGreatswordRules::WhirlwindTime + 0.1f
 			: FPressureGreatswordRules::Attack(Variant).Cycle();
 		case EPressureWeapon::Knives:      return 0.22f;
@@ -574,10 +569,6 @@ struct PRESSURE_API FPressureArsenalRules
 		default:                            return 0.f;
 		}
 	}
-	/** The V cut: the blade in your view and the HUD's green slash both last this long, and start together. */
-	static constexpr float ShotoSwipeTime = 0.22f;
-	static constexpr float ShotoDrawTime = 0.12f;    // the left hand reaches the right hip and draws the blade
-	static constexpr float ShotoSheatheTime = 0.16f; // the blade goes back in the right hip and the hand withdraws
 	static constexpr float FireAllowedAfter = 0.12f;
 	/** The lightning gun's beam deals damage every Interval, but counts as a combo hit only this often (Quinn 2026-12-16). */
 	static constexpr float BeamHitEvery = 0.5f;
