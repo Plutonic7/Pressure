@@ -80,6 +80,8 @@ namespace PressureWeaponCard
 			"A grenade that bounces and goes off after its fuse. Shoot it in the air for an early, wider blast.");
 		case EPressureWeapon::StakeGun: return NSLOCTEXT("PressureWeaponCard", "StakeGun",
 			"A fast, heavy stake that knocks back. With a wall close behind them, it pins them to it.");
+		case EPressureWeapon::FreezeRay: return NSLOCTEXT("PressureWeaponCard", "FreezeRay",
+			"A held beam that chills: targets slow down, up to half speed. On the floor it leaves ice that keeps your speed.");
 		case EPressureWeapon::Greatsword: return NSLOCTEXT("PressureWeaponCard", "Greatsword",
 			"Slash, backslash, then a stab that dashes you the way you look. Alt fire: a whirlwind rush.");
 		case EPressureWeapon::Railcannon: return NSLOCTEXT("PressureWeaponCard", "Railcannon",

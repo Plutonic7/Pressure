@@ -3,6 +3,7 @@
 #include "Misc/AutomationTest.h"
 #include "Combat/PressureRules.h"
 #include "Weapons/PressureLoadout.h"
+#include "UI/PressureWeaponCard.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -158,8 +159,16 @@ bool FLoadoutSlotChoices::RunTest(const FString&)
 	for (int32 i = 0; i < 4; ++i) { TestEqual(TEXT("slots 1-4: every light weapon"), LR::Choices(i).Num(), 13); }
 	for (int32 i = 4; i < 6; ++i)
 	{
-		TestEqual(TEXT("slots 5 and 6: every intermediate"), LR::Choices(i).Num(), 8);
+		TestEqual(TEXT("slots 5 and 6: every intermediate"), LR::Choices(i).Num(), 9);
 		for (const LW W : LR::Choices(i)) { TestTrue(TEXT("intermediate"), FPressureRules::IsIntermediate(W)); }
+		// Every intermediate in the game is offered, with a line on its card (the freeze ray, 2026-12-21, was nearly left out).
+		for (int32 w = 0; w < static_cast<int32>(LW::Count); ++w)
+		{
+			const LW W = static_cast<LW>(w);
+			if (!FPressureRules::IsIntermediate(W)) { continue; }
+			TestTrue(FString::Printf(TEXT("%s offered"), FPressureArsenalRules::Spec(W).Name), LR::Choices(i).Contains(W));
+			TestFalse(FString::Printf(TEXT("%s has card text"), FPressureArsenalRules::Spec(W).Name), PressureWeaponCard::Blurb(W).IsEmpty());
+		}
 	}
 	TestEqual(TEXT("slot 7: the three heavies"), LR::Choices(6).Num(), 3);
 	for (const LW W : LR::Choices(6)) { TestEqual(TEXT("heavy"), FPressureRules::Tier(W), 6); }

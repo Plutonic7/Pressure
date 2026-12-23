@@ -5,6 +5,7 @@
 #include "UI/PressureCrosshairShape.h"
 #include "Combat/PressureComboComponent.h"
 #include "Combat/PressurePlayerState.h"
+#include "Combat/PressureChillComponent.h"
 #include "CanvasItem.h"
 #include "CanvasTypes.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -498,7 +499,31 @@ void APressureHUD::DrawNameplates()
 		const float Frac = FMath::Clamp(It->GetPressure() / FPressureGauge::Full, 0.f, 1.f);
 		DrawRect(HudWithAlpha(FLinearColor::Black, 0.7f), P.X - S(31.f), P.Y - S(13.f), S(62.f), S(6.f));
 		DrawRect(HudRed, P.X - S(30.f), P.Y - S(12.f), S(60.f) * Frac, S(4.f));
+		DrawChillBar(P, It->GetChill() ? It->GetChill()->GetChill() : 0.f);
 	}
+	// The dummies show their own pressure; only the Chill bar is drawn over them, so the Freeze Ray can be tried on them.
+	for (const APressureTarget* It : FrameTargets)
+	{
+		const float Chill = UPressureChillComponent::ChillOf(It);
+		const FVector Head = It->GetActorLocation() + FVector(0.f, 0.f, 230.f);
+		if (!FPressureChillRules::ShowsBar(Chill) || FVector::DotProduct(Head - ViewLoc, ViewDir) <= 0.f || FVector::Dist(Head, ViewLoc) > 6000.f)
+		{
+			continue;
+		}
+		DrawChillBar(Project(Head, false), Chill);
+	}
+}
+
+void APressureHUD::DrawChillBar(const FVector& P, float Chill)
+{
+	if (!FPressureChillRules::ShowsBar(Chill))
+	{
+		return;
+	}
+	// Directly under the red strip, the same width: empty on the left at no Chill, full on the right at the cap.
+	static const FLinearColor ChillBlue(0.55f, 0.85f, 1.f, 1.f);
+	DrawRect(HudWithAlpha(FLinearColor::Black, 0.7f), P.X - S(31.f), P.Y - S(6.f), S(62.f), S(6.f));
+	DrawRect(ChillBlue, P.X - S(30.f), P.Y - S(5.f), S(60.f) * FPressureChillRules::BarFraction(Chill), S(4.f));
 }
 
 void APressureHUD::DrawWaypoints()

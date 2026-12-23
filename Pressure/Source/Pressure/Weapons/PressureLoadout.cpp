@@ -12,7 +12,8 @@ namespace
 		EPressureWeapon::ChainHook, // 2026-12-20
 		EPressureWeapon::MachineGun }; // 2026-12-21
 	constexpr EPressureWeapon IntermediatePicks[] = { EPressureWeapon::SuperShotgun, EPressureWeapon::RocketArm, EPressureWeapon::HandCannon,
-		EPressureWeapon::Nailgun, EPressureWeapon::Axe, EPressureWeapon::Coin, EPressureWeapon::GrenadeLauncher, EPressureWeapon::StakeGun };
+		EPressureWeapon::Nailgun, EPressureWeapon::Axe, EPressureWeapon::Coin, EPressureWeapon::GrenadeLauncher, EPressureWeapon::StakeGun,
+		EPressureWeapon::FreezeRay };
 	constexpr EPressureWeapon HeavyPicks[] = { EPressureWeapon::Greatsword, EPressureWeapon::Railcannon, EPressureWeapon::ReactorOrb };
 }
 

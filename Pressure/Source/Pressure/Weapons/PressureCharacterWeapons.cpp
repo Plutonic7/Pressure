@@ -7,6 +7,7 @@
 #include "PressureCharacter.h"
 #include "PressureHUD.h"
 #include "Combat/PressureComboComponent.h"
+#include "Combat/PressureChillComponent.h"
 #include "Combat/PressurePlayerState.h"
 #include "Weapons/PressureWeaponPickup.h"
 #include "Components/CapsuleComponent.h"
@@ -311,6 +312,7 @@ void APressureCharacter::Die()
 	bDead = true;
 	OnRep_Dead();
 	Combo->ServerDied();
+	Chill->ServerReset(); // death clears the Freeze Ray's Chill
 	// Nothing drops: slot 7 is part of your loadout since 2026-12-21, and you respawn with it.
 	GetWorldTimerManager().SetTimer(RespawnTimer, this, &APressureCharacter::Respawn, RespawnDelay, false);
 }

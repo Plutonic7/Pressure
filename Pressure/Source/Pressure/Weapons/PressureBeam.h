@@ -19,6 +19,16 @@ struct FPressureBeamRules
 
 	static int32 Segments(float Length) { return FMath::Clamp(FMath::RoundToInt(Length / SegmentLength), MinSegments, MaxSegments); }
 
+	/** The freeze ray's lens in its model's own space (cm): where its beam starts. */
+	static FVector FrostLens() { return FVector(42.45f, 0.f, 7.f); }
+	/** One straight shaft from Start to End, as a transform for the engine's cylinder (100 cm across and tall, along its Z). */
+	static FTransform Shaft(const FVector& Start, const FVector& End, float Width)
+	{
+		const FVector Along = End - Start;
+		const FQuat Turn = FQuat::FindBetweenNormals(FVector::UpVector, Along.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
+		return FTransform(Turn, Start + Along * 0.5f, FVector(Width / 100.f, Width / 100.f, FMath::Max(Along.Size(), 0.1) / 100.f));
+	}
+
 	/** The bolt's joints from Start to End: both ends exact, each joint between pushed sideways by up to Amplitude. */
 	static void Bolt(const FVector& Start, const FVector& End, float Amplitude, FRandomStream& Random, TArray<FVector>& Out)
 	{

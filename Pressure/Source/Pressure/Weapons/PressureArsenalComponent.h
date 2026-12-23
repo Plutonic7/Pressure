@@ -131,14 +131,19 @@ private:
 	/** One tick of the lightning gun's beam: a short trace to the first thing in the way. Damage every tick, a combo hit every BeamHitEvery. */
 	void ServerBeam(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
 	float ServerBeamCounted = -100.f; // server: when a beam tick last counted as a combo hit
+	int32 LastSkateSlide = -1;        // server: the slide that last earned the freeze ray's Skate (once per slide)
 	float LastBeamSound = -100.f;     // every machine: when the beam last crackled
-	/** Where a beam from Origin along Dir ends: the first enemy or wall within range. True when it lands on one; OutVictim
-	 *  is filled only for an enemy. The server's damage and the picture both use this. */
-	bool TraceBeam(const FVector& Origin, const FVector& Dir, FVector& OutEnd, FHitResult& OutVictim) const;
-	/** The lightning gun's bolt on this machine, traced and reshaped every frame (PressureArsenalBeam.cpp). */
+	/** Where a beam of weapon W from Origin along Dir ends: the first enemy or wall within W's range. True when it lands on
+	 *  one; OutVictim is filled only for an enemy. OutWall, if given, gets the wall or floor the line ends on (the freeze
+	 *  ray's ice is laid there). The server's damage and the picture both use this. */
+	bool TraceBeam(const FVector& Origin, const FVector& Dir, FVector& OutEnd, FHitResult& OutVictim, EPressureWeapon W, FHitResult* OutWall = nullptr) const;
+	/** The held beam on this machine, traced and reshaped every frame (PressureArsenalBeam.cpp): the lightning gun's jagged
+	 *  bolt, or the freeze ray's steady frost line. Each has its own pair of meshes. */
 	void UpdateBeam();
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> BeamGlow;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> BeamCore;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> FrostGlow;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> FrostCore;
 	float BeamSeenAt = -100.f;             // when the last tick arrived
 	/** A melee swing that reaches a wall: the weapon stops there (never passes through). Tells every machine to thud, kick back and dent the wall. */
 	void WallStrike(const FVector& Origin, const FVector& Dir, float Reach, EPressureWeapon W);

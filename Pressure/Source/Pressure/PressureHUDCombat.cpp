@@ -648,7 +648,9 @@ void APressureHUD::DrawVitals()
 			DrawRect(C < Charges ? HudHeatOrange : HudDim, CX - S(Half - 6), CY + S(12 - 6 * C), S(8), S(4));
 		}
 		const float Cooldown = Arsenal->GetCooldownLeft(Weapon);
-		if ((FPressureRules::IsIntermediate(Weapon) || Weapon == EPressureWeapon::Greatsword) && Cooldown > 0.f)
+		// Intermediates cool down between shots; the freeze ray, a held beam, has only a fire rate (no bar).
+		const bool bCools = (FPressureRules::IsIntermediate(Weapon) && Spec.Mode != EPressureFireMode::Beam) || Weapon == EPressureWeapon::Greatsword;
+		if (bCools && Cooldown > 0.f)
 		{
 			DrawRect(HudRed, CX - S(Half - 4), CY + S(16), S(2 * Half - 8) * (1.f - Cooldown), S(2));
 		}

@@ -4,6 +4,10 @@
 // then quits. "PressureWeaponShots 1" only raises the sniper's scope and photographs it (run it at each aspect ratio).
 // "PressureWeaponShots 2" plays the reworked greatsword (2026-12-21): its string (slash, slash, stab) on a dummy, then the whirlwind.
 // "PressureWeaponShots 4" holds the lightning gun on a dummy, sweeps it off, and lets go (2026-12-21).
+// "PressureWeaponShots 5" plays the freeze ray (2026-12-21): Chill on a dummy, an ice strip, speed lost on and off ice, and
+// frame times before and with 60 patches down.
+// "PressureWeaponShots 6" chills you yourself (2026-12-22) and photographs the frost on your screen at half and full Chill, in
+// third person, and after it thaws.
 // Host only; it does nothing in shipping builds (Exec commands are compiled out).
 #include "PressureCharacter.h"
 #include "Camera/CameraComponent.h"
@@ -18,6 +22,10 @@
 #include "UnrealClient.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureTarget.h"
+#include "Combat/PressureChillComponent.h"
+#include "Weapons/PressureIcePatch.h"
+#include "Weapons/PressureIceSubsystem.h"
+#include "Misc/App.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogPressureWeaponShots, Display, All);
 
@@ -127,13 +135,14 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 	// A second in, after the game has put on your saved loadout.
 	At(1.f, [this, Mode]
 	{
-		// Mode 3 swaps the chain hook for the machine gun.
+		// Mode 3 swaps the chain hook for the machine gun; mode 5 puts the freeze ray in slot 5.
 		EPressureWeapon Kit[FPressureLoadoutRules::LoadoutSize];
 		FPressureLoadoutRules::DefaultLoadout(Kit);
 		Kit[0] = EPressureWeapon::SawedOff;
 		Kit[1] = EPressureWeapon::BoneDie;
 		Kit[2] = EPressureWeapon::SniperRifle;
 		Kit[3] = Mode == 3 ? EPressureWeapon::MachineGun : Mode == 4 ? EPressureWeapon::LightningGun : EPressureWeapon::ChainHook;
+		if (Mode == 5) { Kit[4] = EPressureWeapon::FreezeRay; } // the freeze ray in the first Intermediate slot
 		ApplyLoadout(Kit);
 		FString Slots;
 		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i) { Slots += FString(FPressureArsenalRules::Spec(Arsenal->GetSlot(i)).Name) + TEXT(", "); }
@@ -211,6 +220,160 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		At(4.3f, [this] { Arsenal->FireReleased(); });
 		At(4.4f, [Shot] { Shot(TEXT("lightning_released")); });
 		At(5.f, [PC] { PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 5)
+	{
+		// Average frame time from now over Seconds, logged under Label.
+		auto FrameTime = [this, At](float Seconds, const FString& Label)
+		{
+			const uint64 Frames = GFrameCounter;
+			const double Start = FPlatformTime::Seconds();
+			At(Seconds, [this, Frames, Start, Label]
+			{
+				const double Ms = 1000.0 * (FPlatformTime::Seconds() - Start) / FMath::Max<uint64>(GFrameCounter - Frames, 1);
+				const UPressureIceSubsystem* Ice = UPressureIceSubsystem::Get(GetWorld());
+				UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS frame %s: %.2f ms (%.0f fps), %d ice patches"), *Label, Ms, 1000.0 / Ms, Ice ? Ice->Num() : 0);
+			});
+		};
+		auto Patches = [this] { const UPressureIceSubsystem* Ice = UPressureIceSubsystem::Get(GetWorld()); return Ice ? Ice->Num() : 0; };
+		// Speed after Seconds of gliding at 1200 cm/s with no input, from where you stand.
+		auto Glide = [this, At](const FVector& Dir, float Seconds, const FString& Label)
+		{
+			GetCharacterMovement()->Velocity = Dir.GetSafeNormal2D() * 1200.f;
+			At(Seconds, [this, Label, Seconds]
+			{
+				const UPressureMovementComponent* Move = Cast<UPressureMovementComponent>(GetCharacterMovement());
+				UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS glide %s: 1200 -> %.0f cm/s after %.2f s (on ice now: %d)"), *Label, GetVelocity().Size2D(), Seconds, Move && Move->IsOnIce() ? 1 : 0);
+			});
+		};
+		FrameTime(0.9f, TEXT("before"));
+		At(1.6f, [this] { Arsenal->RequestSlot(4); });
+		At(2.6f, [this, PC, Shot] { PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); Shot(TEXT("freezeray_held")); });
+		// Held on a dummy for 2.2 s: the Chill bar should fill (40 ticks).
+		At(2.9f, [this, Look, Near]
+		{
+			if (Near.IsValid()) { Look(UPressureMovementComponent::MeatHookPoint(Near.Get())); }
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS freeze ray: holding %s, dummy %.0f cm away"), FPressureArsenalRules::Spec(Arsenal->GetCurrent()).Name,
+				Near.IsValid() ? FVector::Dist(GetActorLocation(), Near->GetActorLocation()) : -1.f);
+			Arsenal->FirePressed();
+		});
+		At(3.6f, [Shot, Near] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS chill after 0.7 s: %.1f"), UPressureChillComponent::ChillOf(Near.Get())); Shot(TEXT("freezeray_beam")); });
+		At(5.1f, [this, Shot, Near]
+		{
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS chill after 2.2 s: %.1f"), UPressureChillComponent::ChillOf(Near.Get()));
+			Shot(TEXT("freezeray_chilled"));
+			Arsenal->FireReleased();
+		});
+		// Paint the floor ahead: aimed down and swept to the right for 1.5 s.
+		TSharedRef<float> Yaw = MakeShared<float>(0.f);
+		At(5.4f, [this, PC, Yaw] { *Yaw = GetControlRotation().Yaw; PC->SetControlRotation(FRotator(-40.f, *Yaw - 20.f, 0.f)); Arsenal->FirePressed(); });
+		for (int32 Step = 1; Step <= 15; ++Step)
+		{
+			At(5.4f + Step * 0.1f, [PC, Yaw, Step] { PC->SetControlRotation(FRotator(-40.f, *Yaw - 20.f + Step * 2.7f, 0.f)); });
+		}
+		At(7.0f, [this, Shot, Patches] { Arsenal->FireReleased(); UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS ice strip: %d patches"), Patches()); Shot(TEXT("freezeray_ice")); });
+		// The same 1200 cm/s glide off ice (behind you) and on the strip.
+		At(7.3f, [this, Home, Yaw, Glide]
+		{
+			const FVector Back = -FRotator(0.f, *Yaw, 0.f).Vector();
+			TeleportTo(Home + Back * 300.f, GetActorRotation());
+			Glide(Back, 0.15f, TEXT("off ice"));
+		});
+		At(7.8f, [this, At, Yaw, Glide]
+		{
+			APressureIcePatch* First = nullptr;
+			for (TActorIterator<APressureIcePatch> It(GetWorld()); It; ++It) { First = *It; break; }
+			if (!First) { UE_LOG(LogPressureWeaponShots, Warning, TEXT("WEAPONSHOTS no ice to glide on")); return; }
+			TeleportTo(First->GetActorLocation() + FVector(0.f, 0.f, 100.f), GetActorRotation());
+			GetCharacterMovement()->StopMovementImmediately();
+			At(0.3f, [this, Yaw, Glide] { Glide(FRotator(0.f, *Yaw + 90.f, 0.f).Vector(), 0.15f, TEXT("on ice")); });
+		});
+		// 60 patches round where you started, then the frame time again.
+		At(8.8f, [this, Home]
+		{
+			UPressureIceSubsystem* Ice = UPressureIceSubsystem::Get(GetWorld());
+			for (int32 I = 0; Ice && I < 64; ++I)
+			{
+				const FVector Above = Home + FVector((I % 8 - 3.5f) * 170.f, (I / 8 - 3.5f) * 170.f, 0.f);
+				FHitResult Floor;
+				if (GetWorld()->LineTraceSingleByChannel(Floor, Above, Above - FVector(0.f, 0.f, 500.f), ECC_Visibility, FCollisionQueryParams(SCENE_QUERY_STAT(PressureWeaponShotsIce), false, this)))
+				{
+					Ice->ServerPaint(this, FVector(Floor.ImpactPoint), Floor.ImpactNormal, GetCharacterMovement()->GetWalkableFloorZ());
+				}
+			}
+			TeleportTo(Home, GetActorRotation());
+			GetCharacterMovement()->StopMovementImmediately();
+		});
+		At(9.2f, [this, PC, Shot, FrameTime, Yaw] { PC->SetControlRotation(FRotator(-30.f, *Yaw, 0.f)); Shot(TEXT("freezeray_60patches")); });
+		At(9.5f, [FrameTime] { FrameTime(0.8f, TEXT("with patches")); }); // clear of the screenshot's frame
+		// The same view with every patch gone: the fair comparison for what 60 patches cost.
+		At(10.4f, [this, FrameTime]
+		{
+			for (TActorIterator<APressureIcePatch> It(GetWorld()); It; ++It) { It->Destroy(); }
+			FrameTime(1.f, TEXT("same view, patches removed"));
+		});
+		// The beam from outside: it must leave the gun in the body's hands.
+		At(11.6f, [this, PC, Yaw] { PC->SetControlRotation(FRotator(-12.f, *Yaw, 0.f)); PressureThirdPerson(); Arsenal->FirePressed(); });
+		At(12.6f, [Shot] { Shot(TEXT("freezeray_third")); });
+		At(12.8f, [this] { Arsenal->FireReleased(); PressureThirdPerson(); });
+		// Ice on the nearest ramp: it should lie along the slope.
+		At(13.f, [this, PC]
+		{
+			const FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureWeaponShotsRamp), false, this);
+			const float WalkableZ = GetCharacterMovement()->GetWalkableFloorZ();
+			FHitResult Best;
+			for (int32 I = 0; I < 10000; ++I)
+			{
+				const FVector Above = GetActorLocation() + FVector((I % 100 - 50) * 100.f, (I / 100 - 50) * 100.f, 600.f);
+				FHitResult Floor;
+				if (GetWorld()->LineTraceSingleByChannel(Floor, Above, Above - FVector(0.f, 0.f, 1200.f), ECC_Visibility, Params) && !Floor.bStartPenetrating
+					&& Floor.ImpactNormal.Z < 0.97f && Floor.ImpactNormal.Z >= WalkableZ
+					&& (!Best.bBlockingHit || FVector::DistSquared(Floor.ImpactPoint, GetActorLocation()) < FVector::DistSquared(Best.ImpactPoint, GetActorLocation())))
+				{
+					Best = Floor;
+				}
+			}
+			if (!Best.bBlockingHit) { UE_LOG(LogPressureWeaponShots, Warning, TEXT("WEAPONSHOTS no ramp near")); return; }
+			const FVector Normal = Best.ImpactNormal;
+			const FVector Down = FVector(Normal.X, Normal.Y, 0.f).GetSafeNormal();
+			const FVector Along = FVector::CrossProduct(Normal, Down).GetSafeNormal();
+			UPressureIceSubsystem* Ice = UPressureIceSubsystem::Get(GetWorld());
+			for (int32 Step = -1; Step <= 1; ++Step) { Ice->ServerPaint(this, FVector(Best.ImpactPoint) + Along * Step * 80.f, Normal, WalkableZ); }
+			// 60 cm up the slope: on the patch now, but off it when patches lay flat (their height check failed or the ice floated).
+			const FVector Uphill = FVector::CrossProduct(Along, Normal).GetSafeNormal();
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS ramp %.0f degrees at %s: %d patches, 60 cm along the slope on ice: %d and %d"), FMath::RadiansToDegrees(FMath::Acos(Normal.Z)),
+				*Best.ImpactPoint.ToString(), Ice->Num(), Ice->IsOnIce(FVector(Best.ImpactPoint) + Uphill * 60.f) ? 1 : 0, Ice->IsOnIce(FVector(Best.ImpactPoint) - Uphill * 60.f) ? 1 : 0);
+			TeleportTo(FVector(Best.ImpactPoint) + Down * 320.f + Along * 150.f + FVector(0.f, 0.f, 160.f), GetActorRotation());
+			GetCharacterMovement()->StopMovementImmediately();
+			const FVector Point = Best.ImpactPoint;
+			PC->SetControlRotation((Point - GetPawnViewLocation()).Rotation() + FRotator(12.f, 0.f, 0.f)); // the ice below the area's name
+		});
+		At(13.7f, [Shot] { Shot(TEXT("freezeray_ramp")); });
+		At(14.3f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 6)
+	{
+		auto ChillMe = [this](int32 Hits)
+		{
+			for (int32 i = 0; i < Hits; ++i) { Chill->ServerHit(); }
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS my chill: %.1f"), Chill->GetChill());
+		};
+		At(1.5f, [this, PC] { PC->SetControlRotation(FRotator(-5.f, GetControlRotation().Yaw, 0.f)); });
+		At(1.6f, [Shot] { Shot(TEXT("frost_none")); });
+		At(1.7f, [ChillMe] { ChillMe(20); });
+		At(3.0f, [this, Shot] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS frost reach %.3f"), FrostShownReach); Shot(TEXT("frost_half")); });
+		At(3.1f, [ChillMe] { ChillMe(20); });
+		At(4.4f, [this, Shot] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS frost reach %.3f"), FrostShownReach); Shot(TEXT("frost_full")); });
+		At(4.5f, [this] { PressureThirdPerson(); });
+		At(5.3f, [Shot] { Shot(TEXT("frost_third")); });
+		At(5.4f, [this] { PressureThirdPerson(); });
+		// The Chill waits 5 s after the last hit, then drains in about a second.
+		At(10.6f, [this, Shot] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS thawed: chill %.1f, frost reach %.3f"), Chill->GetChill(), FrostShownReach); Shot(TEXT("frost_gone")); });
+		At(11.f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
 		return;
 	}
 

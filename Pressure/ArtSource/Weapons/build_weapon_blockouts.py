@@ -7,6 +7,9 @@ Writes next to this script:
   <Name>/<Name>.blend   one object named after the weapon, made of basic shapes; two flat materials (body, trim), no image textures
   <Name>/<Name>.png     a small workbench render, just to tell them apart
 
+FreezeRay uses four flat colours and Cycles previews, including a warm first-person view in FreezeRay_FP.png.
+Set PRESSURE_BLOCKOUT_ONLY=FreezeRay to rebuild it alone.
+
 Also writes <Name>/SM_<Name>_Rough.fbx, which Scripts/import_weapon_blockouts.py brings into the game as the held placeholder. Units are metres; the origin is the grip / attach point and +X is forward
 (the barrel or blade points along +X, +Z is up). The Grapple has its own file (build_weapons.py). Extra parts, projectiles and alternate forms are in <Weapon>/Parts/.
 """
@@ -36,7 +39,7 @@ def material(slot):
 
 
 class Weapon:
-    """Collects primitive parts; join() fuses them into one object with two material slots."""
+    """Collects primitive parts. join() fuses them into one object, preserving the material slots."""
 
     def __init__(self, name):
         self.name = name
@@ -239,6 +242,329 @@ def lightning_gun(w):
         w.box((0.39, y, z), (0.132, 0.04, 0.048), (angle, 0, 0))
         w.cyl((0.462, y, z), 0.026, 0.028, slot="trim")
         w.cone((0.493, y, z), 0.04, 0.022, slot="trim")
+
+
+def _freeze_ray_finishes():
+    # Linear Colour, Metallic, Roughness and GlowStrength, as in freeze_ray_materials() in the Unreal importer.
+    finishes = {
+        "body":  ((0.008, 0.035, 0.088), 0.81, 0.45, 0.0),
+        "trim":  ((0.100, 0.255, 0.475), 0.86, 0.32, 0.0),
+        "glass": ((0.003, 0.225, 0.835), 0.45, 0.26, 1.23),
+        "frost": ((0.043, 0.670, 1.000), 0.40, 0.28, 1.65),
+    }
+    for slot, (colour, metallic, roughness, glow) in finishes.items():
+        COLOURS[slot] = (*colour, 1.0)
+        mat = material(slot)
+        shader = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        shader.inputs["Base Color"].default_value = mat.diffuse_color
+        shader.inputs["Metallic"].default_value = metallic
+        shader.inputs["Roughness"].default_value = roughness
+        shader.inputs["Emission Color"].default_value = mat.diffuse_color
+        shader.inputs["Emission Strength"].default_value = glow
+
+
+def _freeze_grip_inlay(grip):
+    # Flush nickel lining on the three exposed faces. All eight corners and the hand contact planes stay put.
+    import bmesh
+    grip.data.materials.append(material("trim"))
+    bm = bmesh.new()
+    bm.from_mesh(grip.data)
+    panels = [f for f in bm.faces if abs(f.normal.z) < 0.5 and f.normal.x < 0.5]
+    bmesh.ops.inset_individual(bm, faces=panels, thickness=0.12, use_even_offset=True)
+    for face in panels:
+        for v in face.verts:
+            v.co.z = math.copysign(0.30, v.co.z)
+    frame = bmesh.ops.inset_individual(bm, faces=panels, thickness=0.032, use_even_offset=True)
+    for f in frame["faces"]:
+        f.material_index = 1
+    bmesh.ops.inset_individual(bm, faces=panels, thickness=0.07, use_even_offset=True)
+    for face in panels:
+        coords = [v.co.copy() for v in face.verts]
+        for i, v in enumerate(face.verts):
+            v.co = coords[i].lerp(coords[i - 1], 0.5)
+    edge = bmesh.ops.inset_individual(bm, faces=panels, thickness=0.034, use_even_offset=True)
+    for f in edge["faces"]:
+        f.material_index = 1
+    bm.to_mesh(grip.data)
+    bm.free()
+
+
+def _freeze_ray_uv(mesh):
+    # The casting is texture-free. Planar UVs keep its tangents well-defined on import, including end caps.
+    layer = mesh.uv_layers[0] if mesh.uv_layers else mesh.uv_layers.new()
+    mesh.uv_layers.active_index = 0
+    layer.active_render = True
+    centre = Vector((0.21, 0, 0.03))
+    for face in mesh.polygons:
+        axis = max(range(3), key=lambda i: abs(face.normal[i]))
+        u, v = (axis + 1) % 3, (axis + 2) % 3
+        direction = math.copysign(1, face.normal[axis])
+        for index in face.loop_indices:
+            p = mesh.vertices[mesh.loops[index].vertex_index].co - centre
+            layer.uv[index].vector = (0.5 + direction * p[u], 0.5 + p[v])
+
+
+class _FreezeRayCasting:
+    """Profiled metalwork in model cm. Adjacent bands share edges, including the insides of the open rings."""
+
+    slots = ("body", "trim", "glass", "frost")
+
+    def __init__(self):
+        import bmesh
+        self.mesh = bmesh.new()
+
+    def loft(self, contours, bands, hollow=False):
+        # Each band joins two matching contours. On a hollow part the final band returns to the first contour.
+        rings = [[self.mesh.verts.new(Vector(point) * 0.01) for point in section] for section in contours]
+        if isinstance(bands, str):
+            bands = [bands] * (len(rings) if hollow else len(rings) - 1)
+        if hollow:
+            rings.append(rings[0])
+        else:
+            self.mesh.faces.new(rings[0]).material_index = self.slots.index(bands[0])
+            self.mesh.faces.new(rings[-1]).material_index = self.slots.index(bands[-1])
+        for a, b, slot in zip(rings[:-1], rings[1:], bands, strict=True):
+            for i in range(len(a)):
+                face = self.mesh.faces.new((a[i - 1], a[i], b[i], b[i - 1]))
+                face.material_index = self.slots.index(slot)
+
+    def turn(self, profile, bands, *, y=0, z=7, sides=16, hollow=False):
+        """Turn a sequence of (X, radius) pairs around a line parallel to the beam."""
+        angles = [math.tau * i / sides for i in range(sides)]
+        self.loft([[(x, y + r * math.sin(a), z + r * math.cos(a)) for a in angles] for x, r in profile], bands, hollow)
+
+    def rear(self, yz, x0, x1, slot):
+        self.loft([[(x, y, z) for y, z in yz] for x in (x0, x1)], slot)
+
+    def side(self, xz, y0, y1, slot):
+        self.loft([[(x, y, z) for x, z in xz] for y in (y0, y1)], slot)
+
+    def stay(self, xr, half_width, angle, slot):
+        """Radial brace on the focusing cage, defined by X and distance from the bore."""
+        a = math.radians(angle)
+        s, c = math.sin(a), math.cos(a)
+
+        def point(x, r, t):
+            # Pinch the six tips into spear points beyond the front hoop.
+            t *= min(1.0, (52.76 - x) / 2.35)
+            return x, r * s + t * c, 7 + r * c - t * s
+
+        self.loft([[point(x, r, t) for x, r in xr] for t in (-half_width, half_width)], slot)
+
+    def finish(self, w):
+        import bmesh
+        bmesh.ops.recalc_face_normals(self.mesh, faces=list(self.mesh.faces))
+        mesh = bpy.data.meshes.new("FreezeRayCasting")
+        self.mesh.to_mesh(mesh)
+        self.mesh.free()
+        for slot in self.slots:
+            mesh.materials.append(bpy.data.materials[slot])
+        obj = bpy.data.objects.new("FreezeRayCasting", mesh)
+        bpy.context.collection.objects.link(obj)
+        w.parts.append(obj)
+
+
+def _freeze_crystal(cx, cz, radius):
+    """A single cut-out with six forked arms. Broad stems keep the silhouette legible in the player's hand."""
+    half = [(0.20, 0.094), (0.39, 0.075), (0.61, 0.28), (0.73, 0.215), (0.59, 0.07), (0.86, 0.07)]
+    arm = [(x, -z) for x, z in half] + [(1, 0)] + list(reversed(half))
+    points = []
+    for i in range(6):
+        a = math.radians(30 + 60 * i)
+        for x, z in arm:
+            points.append((cx + radius * (x * math.cos(a) - z * math.sin(a)),
+                           cz + radius * (x * math.sin(a) + z * math.cos(a))))
+    return points
+
+
+def _freeze_instruments(cast):
+    # The rear cap doubles as a rose window. Recess the luminous crystal inside a stepped, bolted bezel.
+    tank = 14.75
+    cast.turn([(-8.45, 4.1), (-8.25, 4.45), (-7.25, 4.45), (-6.6, 5.85), (-4.25, 5.85),
+               (-4.0, 5.55), (-3.45, 5.55), (-3.2, 5.25)],
+              ("body", "body", "trim", "body", "trim", "glass", "body"), z=tank, sides=24)
+    cast.turn([(-7.25, 5.44), (-7.7, 5.58), (-8.4, 5.35), (-8.78, 5.02), (-8.78, 4.4),
+               (-8.62, 4.18), (-8.6, 3.96), (-8.44, 3.85), (-7.25, 3.85)],
+              ("trim", "body", "trim", "body", "trim", "glass", "trim", "body", "body"),
+              z=tank, sides=24, hollow=True)
+    cast.rear(_freeze_crystal(0, tank, 3.52), -8.37, -8.72, "frost")
+    cast.turn([(-8.68, 0.66), (-8.86, 0.55), (-8.97, 0.37)], ("trim", "glass"), z=tank, sides=6)
+    for i in range(6):
+        a = math.radians(30 + i * 60)
+        y, z = 4.71 * math.sin(a), tank + 4.71 * math.cos(a)
+        cast.turn([(-8.68, 0.36), (-8.94, 0.36), (-9.02, 0.24)], ("body", "trim"), y=y, z=z, sides=6)
+        panes = [(0, 2.59), (0.38, 3.32), (0, 3.70), (-0.38, 3.32)]
+        cast.rear([(y * math.cos(a) + r * math.sin(a), tank + r * math.cos(a) - y * math.sin(a))
+                   for y, r in panes], -8.38, -8.56, "glass")
+
+    # Tapered shield under the tank. A fan gauge sits between two recessed blue sight tubes.
+    shield = [(-5.3, 10.15), (-5.7, 8.9), (-5.3, 4.35), (-3.9, 2.2), (0, 0.55),
+              (3.9, 2.2), (5.3, 4.35), (5.7, 8.9), (5.3, 10.15)]
+    cast.loft([[(x, y * scale, 5.8 + (z - 5.8) * scale) for y, z in shield]
+               for x, scale in ((-5.1, 0.95), (-7.7, 1), (-8.45, 0.91), (-8.77, 0.86))],
+              ("body", "trim", "body"))
+    escutcheon = [(-3.65, 8.25), (-3.75, 6.85), (-3.04, 3.45), (0, 2.02),
+                  (3.04, 3.45), (3.75, 6.85), (3.65, 8.25), (0, 9.03)]
+    cast.loft([[(x, y * scale, 5.6 + (z - 5.6) * scale) for y, z in escutcheon]
+               for x, scale in ((-8.62, 1), (-9.12, 0.95), (-9.22, 0.87), (-9.08, 0.80))],
+              ("body", "trim", "body"))
+    for sign in (-1, 1):
+        cast.rear([(sign * y, z) for y, z in ((3.45, 4.7), (3.93, 4.05), (4.58, 8.2), (4.01, 8.8))],
+                  -8.45, -8.94, "glass")
+    for i in range(-5, 6):
+        a = math.radians(15 * i)
+        length = 0.77 if i % 2 == 0 else 0.45
+        tick = [(-0.115, 2.73), (0.115, 2.73), (0.085, 2.73 - length), (-0.085, 2.73 - length)]
+        cast.rear([(y * math.cos(a) + r * math.sin(a), 5.12 + r * math.cos(a) - y * math.sin(a))
+                   for y, r in tick], -9.0, -9.17, "frost" if i % 2 == 0 else "trim")
+    cast.rear([(-1.43, 6.88), (0.55, 4.87), (0.32, 4.54)], -9.05, -9.29, "frost")
+    cast.turn([(-9.07, 0.57), (-9.36, 0.57), (-9.46, 0.38)], ("trim", "glass"), z=5.12, sides=12)
+    cast.rear([(-1.05, 3.94), (0, 3.52), (1.05, 3.94), (0, 3.02)], -8.99, -9.17, "trim")
+
+
+def _freeze_reservoir(cast):
+    # A faceted pressure vessel with three deep lancet windows on either side.
+    shell = [(-4.7, 10.1), (-4.7, 16.8), (-3.3, 18.8), (-1.75, 19.72),
+             (1.75, 19.72), (3.3, 18.8), (4.7, 16.8), (4.7, 10.1)]
+    cast.rear(shell, -3.5, 15.65, "body")
+    cast.turn([(15.2, 5.26), (15.5, 5.65), (16.3, 5.65), (16.63, 5.25), (17.9, 5.25),
+               (18.4, 4.85), (18.4, 3.68), (18.62, 3.46), (18.62, 2.95), (18.43, 2.7)],
+              ("trim", "glass", "trim", "body", "trim", "body", "trim", "glass", "body"), z=14.75)
+    for sign in (-1, 1):
+        for x in (-0.2, 6.0, 12.2):
+            # A dark reveal between the nickel rim and the luminous pane.
+            contours = []
+            for y, width, bottom, top in ((4.12, 3.04, 10.25, 18.9), (5.35, 3.04, 10.25, 18.9),
+                                          (5.61, 2.70, 10.61, 18.49), (5.61, 2.39, 10.89, 18.04),
+                                          (5.19, 2.17, 11.15, 17.68), (5.15, 2.1, 11.22, 17.59)):
+                arch = [(-width, bottom), (-width, 14.37), (-0.78 * width, top - 1.88), (0, top),
+                        (0.78 * width, top - 1.88), (width, 14.37), (width, bottom)]
+                contours.append([(x + dx, sign * y, z) for dx, z in arch])
+            cast.loft(contours, ("body", "body", "trim", "body", "glass"))
+            # Split the pane into a pair of lancets, with a frost diamond in the head.
+            fork = [(-0.17, 11.05), (-0.17, 14.57), (-1.75, 15.95), (-1.56, 16.24),
+                    (0, 15.13), (1.56, 16.24), (1.75, 15.95), (0.17, 14.57), (0.17, 11.05)]
+            cast.side([(x + dx, z) for dx, z in fork], sign * 5.05, sign * 5.37, "body")
+            cast.side([(x, 15.38), (x - 0.47, 16.18), (x, 17.16), (x + 0.47, 16.18)],
+                      sign * 5.08, sign * 5.24, "frost")
+        # Side feed tube with compression fittings and a thin highlight.
+        cast.turn([(-5.7, 0.9), (-5.43, 1.03), (-3.3, 1.03), (-3.1, 0.68),
+                   (15.28, 0.68), (15.48, 1.03), (16.86, 1.03), (17.12, 0.9)],
+                  ("trim", "body", "trim", "glass", "trim", "body", "trim"),
+                  y=sign * 5.53, z=9.92, sides=10)
+        cast.side([(-3.2, 9.8), (15.34, 9.8), (15.34, 10.05), (-3.2, 10.05)],
+                  sign * 6.09, sign * 6.23, "frost")
+    # A ridged spine and steel straps bind the bottle to the receiver.
+    cast.side([(-4.1, 19.25), (-2.14, 20.51), (13.45, 20.51), (16.2, 19.3)], -1.03, 1.03, "trim")
+    for x in (2.9, 9.1):
+        cast.turn([(x - 0.51, 5.41), (x - 0.32, 5.69), (x + 0.32, 5.69), (x + 0.51, 5.41)],
+                  ("trim", "body", "trim"), z=14.75)
+        for sign in (-1, 1):
+            cast.side([(x - 0.49, 10.37), (x - 0.22, 11.88), (x - 0.22, 15.68), (x, 16.43),
+                       (x + 0.22, 15.68), (x + 0.22, 11.88), (x + 0.49, 10.37)],
+                      sign * 5.26, sign * 5.91, "trim")
+
+
+def _freeze_receiver(cast):
+    # Enamel escutcheons wrap down over the side panels. The same mark reads on a pickup and in hand.
+    shield = [(-0.55, 8.96), (-0.55, 4.37), (0.55, 1.92), (4.1, -0.17),
+              (7.65, 1.92), (8.75, 4.37), (8.75, 8.96), (4.1, 9.37)]
+    for sign in (-1, 1):
+        cast.loft([[(4.1 + (x - 4.1) * k, sign * y, 5 + (z - 5) * k) for x, z in shield]
+                   for y, k in ((4.95, 1.0), (5.79, 1.0), (6.12, 0.91), (6.12, 0.84), (6.05, 0.79))],
+                  ("body", "trim", "trim", "body"))
+        cast.side([(-7.56, 4.84), (-6.28, 9.47), (-4.32, 9.47), (-5.45, 3.78), (-3.43, 1.12), (-4.98, 1.15)],
+                  sign * 4.81, sign * 5.82, "body")
+        cast.side([(-7.19, 5.04), (-6.16, 8.97), (-5.61, 8.97), (-6.81, 4.42)],
+                  sign * 5.68, sign * 5.91, "trim")
+        # A narrow reinforcing plate at the heel, with a recessed blue lozenge.
+        heel = [(-4.63, 5.06), (-3.67, 8.88), (-0.79, 8.88), (-0.79, 4.03), (-1.7, 1.73), (-3.6, 2.62)]
+        cast.loft([[(-2.55 + (x + 2.55) * k, sign * y, 5.3 + (z - 5.3) * k) for x, z in heel]
+                   for y, k in ((5.03, 1), (5.62, 1), (5.89, 0.87), (5.78, 0.74))],
+                  ("body", "trim", "body"))
+        cast.side([(-3.42, 5.61), (-2.36, 7.86), (-1.81, 5.61), (-2.12, 3.25)],
+                  sign * 5.6, sign * 5.86, "glass")
+        cast.side([(8.14, 1.19), (15.33, 1.19), (17.51, 3.47), (17.51, 8.97), (9.83, 8.97)],
+                  sign * 4.93, sign * 5.41, "trim")
+        cast.side([(8.55, 1.6), (15.15, 1.6), (17.12, 3.7), (17.12, 8.6), (10.13, 8.6)],
+                  sign * 5.26, sign * 5.59, "body")
+        for x in (9.9, 11.85, 13.8):
+            cast.side([(x, 2.77), (x + 0.82, 2.77), (x + 2.13, 7.71), (x + 1.31, 7.71)],
+                      sign * 5.43, sign * 5.67, "glass")
+    cast.side(_freeze_crystal(4.1, 5.18, 3.22), -6.29, 6.29, "frost")
+
+
+def _freeze_projector(cast):
+    # Five chamfered condenser fins and the blue sleeve between them, turned as one part.
+    profile, bands = [], []
+    for i in range(5):
+        x = 18.6 + 3.05 * i
+        r = 7.02 - 0.21 * i
+        if i:
+            bands.append("glass")
+        profile.extend([(x, 5.03), (x, r - 0.52), (x + 0.52, r), (x + 1.65, r),
+                        (x + 1.9, r - 0.4), (x + 1.9, 5.03)])
+        bands.extend(("body", "glass" if i % 2 == 0 else "trim", "body", "trim", "body"))
+    profile.append((34, 5.03))
+    cast.turn(profile, bands + ["glass"], sides=16)
+    for x in (21.65, 23.85, 26.05, 28.25, 30.45):
+        cast.side([(x - 0.68, -2.47), (x + 0.47, -2.47), (x + 1.2, 1.84), (x, 1.84)],
+                  -4.17, 4.17, "body")
+    for x in (19.3, 32.7):
+        cast.side([(x - 0.42, 1.81), (x + 0.42, 1.81), (x + 0.42, -2.18),
+                   (x, -2.83), (x - 0.42, -2.18)], -4.49, 4.49, "trim")
+
+    # Stepped flange, nozzle and the optical face at X=42.45, Y=0, Z=7.
+    cast.turn([(33.4, 5.8), (33.84, 6.4), (34.9, 6.4), (35.13, 5.93), (35.89, 5.93),
+               (36.16, 6.4), (37.06, 6.4), (37.46, 5.98), (37.46, 3.75), (38.11, 3.4),
+               (39.7, 3.4), (40.1, 3.05), (41.45, 3.05), (41.85, 2.72), (41.85, 2.45),
+               (42.28, 2.08), (42.45, 1.71)],
+              ("trim", "body", "trim", "frost", "body", "body", "trim", "body",
+               "trim", "body", "trim", "body", "trim", "body", "glass", "frost"), sides=18)
+    # The open hoops have recessed luminous liners visible from both ends.
+    for x, r in ((39.1, 6.5), (44.65, 7.63), (49.8, 9.12)):
+        cast.turn([(x - 0.97, r - 1.78), (x - 0.97, r - 0.66), (x - 0.67, r - 0.3),
+                   (x - 0.25, r), (x + 0.78, r), (x + 1.12, r - 0.4),
+                   (x + 1.12, r - 1.16), (x + 0.82, r - 1.78)],
+                  ("glass", "body", "trim", "body", "trim", "body", "frost", "glass"), sides=18, hollow=True)
+    # Six swept buttresses anchor the flared crown to the condenser.
+    for angle in range(0, 360, 60):
+        cast.stay([(34.36, 5.62), (34.36, 6.48), (36.18, 7.24), (40.13, 7.24), (45.95, 8.73),
+                   (49.66, 10.32), (52.46, 10.32), (50.41, 8.18), (45.51, 6.96), (39.21, 5.86)],
+                  0.86, angle, "body")
+        cast.stay([(36.56, 6.95), (40.05, 6.97), (46.18, 8.42), (49.74, 10.08),
+                   (52.23, 10.22), (50.46, 10.84), (45.81, 9.02), (39.95, 7.55), (37.13, 7.55)],
+                  0.47, angle, "trim")
+        cast.stay([(38.06, 7.35), (40.03, 7.41), (45.81, 8.91), (50.48, 10.71),
+                   (49.96, 10.91), (45.73, 9.22), (39.91, 7.77)], 0.22, angle, "frost")
+        cast.stay([(50.78, 8.43), (52.31, 10.05), (52.16, 10.28), (50.65, 8.67)],
+                  0.49, angle, "glass")
+
+
+def freeze_ray(w):
+    # Keep the grip and guard in their original metre coordinates. The first outline fixes the origin at grip top.
+    w.poly([(-0.077, 0.041), (-0.062, 0.106), (0.158, 0.106), (0.19, 0.081),
+            (0.19, 0.013), (0.152, -0.006), (0.091, 0), (-0.035, 0)], 0.104)
+    w.box((-0.018, 0, -0.062), (0.056, 0.048, 0.148), (0, 16, 0))
+    _freeze_grip_inlay(w.parts[-1])
+    w.box((-0.035, 0, -0.123), (0.066, 0.054, 0.022), (0, 16, 0))
+    w.box((-0.032, 0, -0.111), (0.06, 0.051, 0.01), (0, 16, 0), "trim")
+    w.poly([(0.008, -0.037), (0.071, -0.037), (0.088, 0.008), (0.104, 0.008),
+            (0.08, -0.049), (0.008, -0.049)], 0.022)
+    w.box((0.045, 0, -0.01), (0.013, 0.016, 0.034), (0, 20, 0), "trim")
+
+    # The supporting hand still rests at (26, 0, -3) cm.
+    w.poly([(0.151, 0.027), (0.351, 0.027), (0.339, -0.018), (0.312, -0.03),
+            (0.204, -0.03), (0.17, -0.014)], 0.08)
+    for x in (0.193, 0.327):
+        w.box((x, 0, -0.005), (0.018, 0.088, 0.058))
+
+    cast = _FreezeRayCasting()
+    _freeze_instruments(cast)
+    _freeze_reservoir(cast)
+    _freeze_receiver(cast)
+    _freeze_projector(cast)
+    cast.finish(w)
 
 
 def grenade_launcher(w):
@@ -780,7 +1106,7 @@ WEAPONS = {
     "Axe": axe, "Coin": coin, "Greatsword": greatsword, "Shoto": shoto, "ShotoSheath": shoto_sheath,
     "SniperRifle": sniper_rifle,
     "SawedOff": sawed_off, "BoneDie": bone_die, "ChainHook": chain_hook, "ChainHookHead": chain_hook_head,
-    "LightningGun": lightning_gun,
+    "LightningGun": lightning_gun, "FreezeRay": freeze_ray,
     "GrenadeLauncher": grenade_launcher, "GrenadeShell": grenade_shell, "StakeGun": stake_gun, "Stake": stake,
     "ReactorOrb": reactor_orb, "ReactorCore": reactor_core, "TrickCleaver": trick_cleaver, "TrickCleaverLong": trick_cleaver_long,
 }
@@ -791,10 +1117,108 @@ def export_fbx(obj, path):
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH"}, use_mesh_modifiers=True, mesh_smooth_type="FACE",
-                             apply_scale_options="FBX_SCALE_UNITS", axis_forward="X", axis_up="Z", bake_space_transform=True, add_leaf_bones=False)
+                             apply_scale_options="FBX_SCALE_UNITS", axis_forward="X", axis_up="Z", bake_space_transform=True,
+                             use_triangles=(obj.name == "FreezeRay"), add_leaf_bones=False)
+
+
+def _render_freeze_ray(path):
+    """A three-quarter catalogue view and a crop of the player's view under warm arena light."""
+    from mathutils import Quaternion
+
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 32
+    scene.cycles.adaptive_threshold = 0.025
+    scene.cycles.max_bounces = 3
+    scene.cycles.use_denoising = True
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.compression = 90
+    scene.render.dither_intensity = 0.35
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.world = bpy.data.worlds.new("Preview")
+    # Keep the backdrop separate from the ambient colour reflected in the metal.
+    tree = scene.world.node_tree
+    coords = tree.nodes.new("ShaderNodeTexCoord")
+    separate = tree.nodes.new("ShaderNodeSeparateXYZ")
+    horizon = tree.nodes.new("ShaderNodeValToRGB")
+    path_type = tree.nodes.new("ShaderNodeLightPath")
+    mix = tree.nodes.new("ShaderNodeMixRGB")
+    coords.location, separate.location = (-1390, 0), (-1180, 0)
+    horizon.location, path_type.location, mix.location = (-970, 0), (-900, 460), (-545, 100)
+    tree.links.new(coords.outputs["Window"], separate.inputs[0])
+    tree.links.new(separate.outputs["Y"], horizon.inputs["Fac"])
+    tree.links.new(path_type.outputs["Is Camera Ray"], mix.inputs[0])
+    tree.links.new(horizon.outputs[0], mix.inputs[2])
+    tree.links.new(mix.outputs[0], tree.nodes["Background"].inputs["Color"])
+    horizon.color_ramp.elements.new(0.57)
+    low, mid, high = horizon.color_ramp.elements
+    horizon.color_ramp.interpolation = "EASE"
+    cam = bpy.data.objects.new("Preview", bpy.data.cameras.new("Preview"))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    cam.data.clip_start = 0.01
+    aim = Vector((0.14, 0, 0.074))
+
+    def panel(name, location, size, height):
+        light = bpy.data.lights.new(name, "AREA")
+        light.shape = "RECTANGLE"
+        light.size, light.size_y = size, height
+        obj = bpy.data.objects.new(name, light)
+        scene.collection.objects.link(obj)
+        obj.location = location
+        obj.rotation_euler = (aim - obj.location).to_track_quat("-Z", "Y").to_euler()
+        return light
+
+    key = panel("Key", (-0.42, -0.4, 0.74), 0.7, 0.45)
+    fill = panel("Fill", (-0.32, 0.76, 0.25), 0.72, 0.55)
+    rim = panel("Rim", (0.77, 0.29, 0.52), 0.28, 0.76)
+
+    scene.render.resolution_x, scene.render.resolution_y = 1152, 768
+    mix.inputs[1].default_value = (0.058, 0.077, 0.105, 1)
+    low.color, mid.color, high.color = (0.031, 0.049, 0.071, 1), (0.082, 0.11, 0.15, 1), (0.020, 0.028, 0.046, 1)
+    key.energy, key.color = 28, (0.90, 0.95, 1.0)
+    fill.energy, fill.color = 18, (0.55, 0.73, 1.0)
+    rim.energy, rim.color = 38, (1.0, 0.79, 0.60)
+    cam.location = (0.87, -1.01, 0.395)
+    cam.rotation_euler = (Vector((0.257, 0, 0.074)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = 64
+    # The source file opens on the whole weapon. Keep the camera for the warm first-person render.
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            space = area.spaces.active
+            space.region_3d.view_location = (0.23, 0, 0.042)
+            space.region_3d.view_distance = 0.80
+            space.region_3d.view_rotation = cam.rotation_euler.to_quaternion()
+            space.overlay.show_extras = False
+            space.shading.color_type = "MATERIAL"
+            space.shading.show_cavity = True
+            space.shading.cavity_type = "SCREEN"
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+    # Approximate the off-axis projection of freezeray_held.png. Crop a square around
+    # the weapon without turning the camera towards it, preserving the foreshortening.
+    scene.render.resolution_x = scene.render.resolution_y = 960
+    mix.inputs[1].default_value = (0.47, 0.102, 0.030, 1)
+    low.color, mid.color, high.color = (0.20, 0.062, 0.03, 1), (0.85, 0.191, 0.030, 1), (0.25, 0.027, 0.011, 1)
+    key.energy, key.color = 42, (1.0, 0.31, 0.07)
+    fill.energy, fill.color = 23, (1.0, 0.39, 0.13)
+    rim.energy, rim.color = 46, (1.0, 0.17, 0.037)
+    cam.location = (-0.839, 0.441, 0.186)
+    view = Vector((1, -0.084, -0.0056)).to_track_quat("-Z", "Y")
+    cam.rotation_euler = (view @ Quaternion((0, 0, 1), -0.0354)).to_euler()
+    crop = 468
+    cam.data.lens = cam.data.sensor_width * 909 / crop
+    cam.data.shift_x, cam.data.shift_y = 330 / crop, -145 / crop
+    scene.render.filepath = os.path.splitext(path)[0] + "_FP.png"
+    bpy.ops.render.render(write_still=True)
+    scene.render.filepath = "//FreezeRay_FP.png"
 
 
 def render_preview(obj, path):
+    if obj.name == "FreezeRay":
+        return _render_freeze_ray(path)
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.render.resolution_x = scene.render.resolution_y = 384
@@ -830,9 +1254,13 @@ def main():
         COLOURS.update({'body': (0.09, 0.10, 0.11, 1.0), 'trim': (0.85, 0.36, 0.08, 1.0)} if not name.startswith(('ChainWhip', 'Kusa')) else {'body': (0.015, 0.015, 0.02, 1.0), 'trim': (0.95, 0.68, 0.12, 1.0)})
         if name in ("LightningGun", "ReactorOrb", "ReactorCore"):
             COLOURS["trim"] = (0.15, 0.7, 1.0, 1.0)
+        if name == "FreezeRay":
+            _freeze_ray_finishes()
         w = Weapon(name)
         build(w)
         obj = w.join()
+        if name == "FreezeRay":
+            _freeze_ray_uv(obj.data)
         if name in ("AssaultRifle", "LightningGun", "GrenadeLauncher", "GrenadeShell", "StakeGun", "Stake",
                     "ReactorOrb", "ReactorCore", "TrickCleaver", "TrickCleaverLong"):
             bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)  # grip at world zero

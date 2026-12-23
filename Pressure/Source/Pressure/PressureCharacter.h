@@ -13,6 +13,9 @@
 
 class UPressureArsenalComponent;
 class UPressureComboComponent;
+class UPressureChillComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UPressureHarpoonComponent;
 class UPressureChainHookComponent;
 
@@ -381,6 +384,8 @@ public:
 	UPressureHarpoonComponent* GetHarpoon() const { return Harpoon; }
 	UPressureChainHookComponent* GetChainHook() const { return ChainHook; }
 	UPressureComboComponent* GetCombo() const { return Combo; }
+	/** The Freeze Ray's Chill on you (Combat/PressureChillComponent.h). */
+	UPressureChillComponent* GetChill() const { return Chill; }
 	/** Server: lowers your gauge by this many points. */
 	void ServerVent(float Percent);
 	/** Server: you dealt or took damage, so the gauge waits before draining. */
@@ -552,6 +557,17 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
 	TObjectPtr<UPressureComboComponent> Combo;
+	UPROPERTY(VisibleAnywhere, Category="Pressure|Weapons")
+	TObjectPtr<UPressureChillComponent> Chill;
+	/** The frost on your own screen while you are chilled (2026-12-22): M_FrostScreen on your first-person camera, made the
+	 *  first time you are chilled. Your own view only; everyone else sees the bar over your head. */
+	void UpdateFrostScreen(float DeltaSeconds);
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> FrostScreen;
+	/** M_FrostScreen, loaded on your first tick (when you spawn) rather than when the first Freeze Ray tick lands mid-fight. */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> FrostMaterial;
+	float FrostShownReach = 0.f;
 	UFUNCTION(Client, Reliable)
 	void ClientClearGrappleCooldown();
 	FTimerHandle RespawnTimer;

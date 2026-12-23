@@ -26,7 +26,8 @@ NAMES = ("AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "Ro
          "GrenadeShell", "Stake", "ReactorCore", "TrickCleaverLong",
          "SniperRifle",  # 2026-12-20: Astra's blockout; no Ashen Forge version yet, so import it with PRESSURE_ART_STYLE=Blockout
          "SawedOff", "BoneDie", "ChainHook", "ChainHookHead",  # 2026-12-21: Astra's blockouts, the same way (ChainHookHead: the thrown hook)
-         "MachineGun")  # 2026-12-21: Astra's blockout
+         "MachineGun",  # 2026-12-21: Astra's blockout
+         "FreezeRay")  # 2026-12-21: Astra's coolant beam projector, PRESSURE_ART_STYLE=Blockout
 
 PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
           "ShotoSheath": "Shoto", "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",
@@ -64,6 +65,35 @@ def import_mesh(fbx, dest, name):
     if not isinstance(mesh, unreal.StaticMesh):
         raise RuntimeError("Import of {} did not produce a StaticMesh (got {})".format(fbx, mesh))
     return mesh
+
+
+def freeze_ray_materials():
+    """Match the projector's Blender preview. Only the coolant and inlays emit light."""
+    mat_dir = "/Game/Pressure/Weapons/Materials"
+    base = unreal.load_asset(mat_dir + "/M_Weapon_Base")
+    mel = unreal.MaterialEditingLibrary
+    # Linear Colour, Metallic, Roughness, GlowStrength. Keep MI_Weapon_FrostTrim on reimport.
+    finishes = {
+        "body":  ((0.008, 0.035, 0.088), 0.81, 0.45, 0.0),
+        "trim":  ((0.100, 0.255, 0.475), 0.86, 0.32, 0.0),
+        "glass": ((0.003, 0.225, 0.835), 0.45, 0.26, 1.23),
+        "frost": ((0.043, 0.670, 1.000), 0.40, 0.28, 1.65),
+    }
+    slots = {}
+    for slot, (colour, metallic, roughness, glow) in finishes.items():
+        name = "MI_Weapon_Frost" + ("Inlay" if slot == "frost" else slot.capitalize())
+        path = mat_dir + "/" + name
+        mi = unreal.load_asset(path) if eal.does_asset_exist(path) else asset_tools.create_asset(
+            name, mat_dir, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, base)
+        mel.set_material_instance_vector_parameter_value(mi, "Colour", unreal.LinearColor(*colour, 1.0))
+        mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metallic)
+        mel.set_material_instance_scalar_parameter_value(mi, "Roughness", roughness)
+        mel.set_material_instance_scalar_parameter_value(mi, "GlowStrength", glow)
+        if not eal.save_loaded_asset(mi, False):
+            raise RuntimeError("Failed to save " + path)
+        slots[slot] = mi
+    return slots
 
 
 def kusarigama_materials():
@@ -166,6 +196,8 @@ def main():
         name = "SM_{}_Rough".format(item)
         mesh = import_mesh(os.path.join(folder_of(ART, item), name + ".fbx"), "{}/{}".format(DEST_ROOT, item), name)
         slots = kusarigama_materials() if item in ("ChainWhip", "KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold") else by_slot
+        if item == "FreezeRay":
+            slots = freeze_ray_materials()
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             key = str(slot.get_editor_property("material_slot_name")).lower()
             mesh.set_material(i, slots[next(k for k in slots if key.startswith(k))])

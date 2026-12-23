@@ -2,6 +2,7 @@
 
 #include "PressureCharacter.h"
 #include "Combat/PressureComboComponent.h"
+#include "Combat/PressureChillComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureHarpoonComponent.h"
 #include "Weapons/PressureChainHookComponent.h"
@@ -35,6 +36,7 @@
 #include "Engine/DamageEvents.h"
 #include "GameFramework/DamageType.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "PressureShake.h"
 #include "Engine/SkeletalMesh.h"
 
@@ -46,6 +48,7 @@ APressureCharacter::APressureCharacter(const FObjectInitializer& ObjectInitializ
 	Harpoon = CreateDefaultSubobject<UPressureHarpoonComponent>(TEXT("Harpoon"));
 	ChainHook = CreateDefaultSubobject<UPressureChainHookComponent>(TEXT("ChainHook"));
 	Combo = CreateDefaultSubobject<UPressureComboComponent>(TEXT("Combo"));
+	Chill = CreateDefaultSubobject<UPressureChillComponent>(TEXT("Chill"));
 	FPressureLoadoutRules::DefaultLoadout(Loadout);
 	FPressureLoadoutRules::DefaultLoadout(PendingLoadout);
 	// Set size for collision capsule
@@ -850,6 +853,7 @@ void APressureCharacter::Tick(float DeltaSeconds)
 	// Speed-driven FOV widening in every movement state (your own camera only).
 	if (IsLocallyControlled())
 	{
+		UpdateFrostScreen(DeltaSeconds);
 		const UPressureMovementComponent* PressureMovement = GetPressureMovement();
 		const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
 		const float TargetScale = PressureMovement
@@ -868,6 +872,38 @@ void APressureCharacter::Tick(float DeltaSeconds)
 		{
 			bScopeHidHands = bLens;
 			FirstPersonMesh->SetVisibility(!bLens, true);
+		}
+	}
+}
+
+void APressureCharacter::UpdateFrostScreen(float DeltaSeconds)
+{
+	const float ChillNow = Chill ? Chill->GetChill() : 0.f;
+	const float Target = FPressureChillRules::FrostOnScreen(IsLocallyControlled() && !bDead, ChillNow) ? FPressureChillRules::FrostReach(ChillNow) : 0.f;
+	FrostShownReach = FPressureChillRules::FrostShown(FrostShownReach, Target, DeltaSeconds, bDead);
+	if (!FrostMaterial)
+	{
+		FrostMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_FrostScreen.M_FrostScreen"));
+	}
+	if (!FrostScreen)
+	{
+		// Never chilled yet: nothing drawn.
+		if (FrostShownReach <= 0.f || !FrostMaterial || !FirstPersonCameraComponent)
+		{
+			return;
+		}
+		FrostScreen = UMaterialInstanceDynamic::Create(FrostMaterial, this);
+		FirstPersonCameraComponent->PostProcessSettings.AddBlendable(FrostScreen, 0.f);
+	}
+	// Frozen: nothing in the pattern moves; only how far in it reaches.
+	FrostScreen->SetScalarParameterValue(TEXT("Reach"), FrostShownReach);
+	// Weight 0 skips the pass, so a thawed player pays nothing for it. The third-person and ability views keep it: CalcCamera
+	// starts from this camera's view, post-process included, and only moves it.
+	for (FWeightedBlendable& Blendable : FirstPersonCameraComponent->PostProcessSettings.WeightedBlendables.Array)
+	{
+		if (Blendable.Object == FrostScreen)
+		{
+			Blendable.Weight = FrostShownReach > 0.f ? 1.f : 0.f;
 		}
 	}
 }
