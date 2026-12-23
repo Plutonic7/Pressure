@@ -238,7 +238,7 @@ void UPressureComboComponent::ServerTick(float DeltaTime)
 			State.Move(Kind, DeltaTime, !bWasMoving[i]);
 			if (!bWasMoving[i] && FPressureRules::ShowsMoveWords(State.Rank))
 			{
-				ClientFeed(EPressureWeapon::Shoto, 1, false, FPressureRules::MoveWord(Kind));
+				ClientFeed(EPressureWeapon::Count, 1, false, FPressureRules::MoveWord(Kind));
 			}
 		}
 		bWasMoving[i] = bNow[i];
@@ -352,7 +352,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 	}
 	const int32 Rank = Strike.SourceRank >= 0 ? Strike.SourceRank : State.Rank;
 	const bool bKillTrick = Strike.Trick != EPressureTrick::Count && FPressureRules::KillTrick(Strike.Trick) && !State.Jumped(Strike.Trick);
-	const float Wanted = FPressureRules::Damage(Rank) * Strike.DamageScale;
+	const float Wanted = FPressureRules::StrikeDamage(Rank, Strike.DamageScale, Strike.FlatDamage);
 	const float Dealt = FPressureRules::Landed(PressureCombat::Pressure(Victim), Wanted, Rank, bKillTrick);
 	LastVictim = Victim;
 	if (Dealt > 0.f)
@@ -365,12 +365,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 		ClientNote(TEXT("HELD AT 99%  ·  REACH A TO KILL"));
 	}
 
-	if (Strike.Trick == EPressureTrick::PerfectParry)
-	{
-		State.Trick(Strike.Trick, EPressureWeapon::Shoto);
-		ClientFeed(Strike.Attack, 1, true, TEXT("PERFECT PARRY"));
-	}
-	else if (!Strike.bReturn && Strike.bCountHit)
+	if (Strike.bCountHit)
 	{
 		FPressureHitInfo Info;
 		Info.Attack = Strike.Attack;
@@ -384,8 +379,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 		Info.Trick = Strike.Trick;
 		if (State.Hit(Info))
 		{
-			const FString Label = Strike.bSmacked ? TEXT("AXE SMACK")
-				: Strike.Trick == EPressureTrick::Rocket ? TEXT("ROCKET SHOT")
+			const FString Label = Strike.Trick == EPressureTrick::Rocket ? TEXT("ROCKET SHOT")
 				: Strike.Trick == EPressureTrick::Greatsword ? TEXT("SWORD SHOT")
 				: Strike.Trick == EPressureTrick::Grenade ? TEXT("GRENADE SHOT")
 				: Strike.Trick == EPressureTrick::Orb ? TEXT("ORB SHOT")
@@ -417,12 +411,6 @@ void UPressureComboComponent::ServerVolleyHit(int32 VolleyId, FPressureStrike St
 		return;
 	}
 	++Volley->Landed;
-	if (Strike.Attack == EPressureWeapon::Coin)
-	{
-		Strike.bCountHit = Volley->Landed == 1; // two coins: two damage events, one hit
-		ServerStrike(Strike);
-		return;
-	}
 	if (Volley->Landed == 2) // a burst needs two nails to count at all
 	{
 		const int32 Rank = Strike.SourceRank >= 0 ? Strike.SourceRank : State.Rank;
@@ -440,13 +428,6 @@ void UPressureComboComponent::ServerVolleyHit(int32 VolleyId, FPressureStrike St
 	}
 }
 
-void UPressureComboComponent::ServerParried()
-{
-	State.Parry();
-	ClientFeed(EPressureWeapon::Shoto, 1, true, TEXT("PARRY"));
-	Publish();
-}
-
 void UPressureComboComponent::DebugSetRank(int32 Rank)
 {
 	State.Reset();
@@ -456,8 +437,8 @@ void UPressureComboComponent::DebugSetRank(int32 Rank)
 		State.TimeLeft = FPressureRules::ComboTime;
 		State.Bar = 0.6f * FPressureRules::BarSize(State.Rank);
 		// A full feed, so the whole meter can be seen and measured.
-		ClientFeed(EPressureWeapon::Shoto, 1, true, TEXT("PARRY"));
-		for (const EPressureWeapon Weapon : { EPressureWeapon::AssaultRifle, EPressureWeapon::Shoto, EPressureWeapon::HandCannon, EPressureWeapon::Shotgun })
+		ClientFeed(EPressureWeapon::RocketArm, 1, true, TEXT("ROCKET SHOT"));
+		for (const EPressureWeapon Weapon : { EPressureWeapon::AssaultRifle, EPressureWeapon::Melee, EPressureWeapon::HandCannon, EPressureWeapon::Shotgun })
 		{
 			ClientFeed(Weapon, 1, false, FPressureArsenalRules::HitWord(Weapon, State.Rank));
 		}
@@ -552,7 +533,7 @@ void UPressureComboComponent::OnMoveEvent(EPressureMoveKind Kind)
 	State.Move(Kind, FPressureRules::BurstSeconds(Kind), true);
 	if (FPressureRules::ShowsMoveWords(State.Rank))
 	{
-		ClientFeed(EPressureWeapon::Shoto, 1, false, FPressureRules::MoveWord(Kind));
+		ClientFeed(EPressureWeapon::Count, 1, false, FPressureRules::MoveWord(Kind));
 	}
 	Publish();
 }

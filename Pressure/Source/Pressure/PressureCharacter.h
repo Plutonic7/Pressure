@@ -271,7 +271,7 @@ private:
 	void PlaySfx(ESfx Sfx, float Volume = 1.f, float Pitch = 1.f);
 	bool IsGrapplingForEffects() const;
 
-	enum class EBodyAnim : uint8 { Default, Slide, CrouchIdle, CrouchWalk, Mantle, ShotoDraw };
+	enum class EBodyAnim : uint8 { Default, Slide, CrouchIdle, CrouchWalk, Mantle };
 	EBodyAnim CurrentBodyAnim = EBodyAnim::Default;
 	EBodyAnim CurrentLegsAnim = EBodyAnim::Default;
 	float BodyMantleAnimEndTime = 0.f;
@@ -288,14 +288,12 @@ private:
 	static constexpr float AbilityCameraPivotHeight = 60.f;
 	static constexpr float AbilityCameraBlendTime = 0.15f;
 
-	/** Switches meshes, camera flags, weapon and Shoto parts between first-person and third-person rendering. */
+	/** Switches meshes, camera flags and weapon between first-person and third-person rendering. */
 	void SetThirdPersonView(bool bOn);
 	/** Ends the ability camera cleanly (switches back to first person unless debug third person is on). */
 	void EndAbilityCamera();
 	/** Camera location behind Pivot along Look, pulled forward of walls. */
 	FVector ThirdPersonEyeLocation(const FVector& Pivot, const FRotator& Look, float Distance) const;
-	float ShotoDrawEnd = 0.f;
-	UPROPERTY(Transient) TObjectPtr<UAnimSequenceBase> LoadedShotoDrawAnim;
 
 	/** Picks the animation a body mesh should play right now. */
 	EBodyAnim ChooseBodyAnim(EBodyAnim Current, float MantleAnimEndTime, bool bWholeBody) const;
@@ -340,8 +338,6 @@ private:
 protected:
 
 public:
-	/** Others (and you, in the debug camera) see the body draw the Shoto: the left hand reaches across to the right hip, draws, cuts, sheathes. */
-	void PlayShotoDraw();
 	/** Applies the local player's settings (FOV, hop preference). Safe to call any time. */
 	void ApplyUserSettings();
 
@@ -366,8 +362,8 @@ public:
 	/** Owner only: show yourself from behind for Seconds (an ability's camera, e.g. the greatsword's whirlwind), then return
 	 *  to first person. Does nothing if the debug third person (F3) is already on. A second call extends it. */
 	void StartAbilityCamera(float Seconds);
-	/** Owner only: bring the ability camera back to first person now (the blend still plays). */
-	void StopAbilityCamera();
+	/** Owner only: the ability is over early: its camera returns within Seconds. */
+	void EndAbilityCameraIn(float Seconds);
 	/** Your own heavy shot: the FOV punches out this many degrees, then settles (local only). */
 	void AddFOVPunch(float Degrees) { FOVPunch = FMath::Max(FOVPunch, Degrees); }
 
@@ -446,13 +442,13 @@ public:
 
 	/** Left click: fire the weapon on your arm. */
 	void AttackPressed();
-	/** V: the shoto (parry, smack, coin or cut). */
+	/** V: the basic melee attack. */
 	void MeleePressed();
 	/** Right click: the held weapon's alternate use (the trick cleaver changes form). */
 	void AltFirePressed();
 	void AltFireReleased();
 	/** Look speed while the sniper's scope is up, as a share of the usual (1 otherwise): FPressureSniperRules::LookScale. */
-	float ScopeLookScale() const;
+	float ScopeLookScale(float ScopedSetting) const;
 	/** The scope's lens view has hidden the first-person hands and gun (restored as it comes down). */
 	bool bScopeHidHands = false;
 
@@ -482,13 +478,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Pressure|Items")
 	float InspectCameraReturnTime = 0.15f;
 
-	/** Console test command "PressureShotoShots": presses V and takes screenshots through the draw, the cut and the sheathe (Saved/Screenshots). */
-	UFUNCTION(Exec)
-	void PressureShotoShots();
 	/** Console test command "PressureWeaponShots": plays the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook on the dummies,
 	 *  logging WEAPONSHOTS lines and saving screenshots to Saved/WeaponShots, then quits. "PressureWeaponShots 1": the scope only;
-	 *  "PressureWeaponShots 2": the greatsword's string (slash, slash, stab) and whirlwind;
-	 *  "PressureWeaponShots 3": the machine gun; "PressureWeaponShots 4": the lightning gun. */
+	 *  "PressureWeaponShots 2": the greatsword's string (swing, swing, stab) and whirlwind;
+	 *  "PressureWeaponShots 3": the machine gun; "PressureWeaponShots 4": the lightning gun;
+	 *  "PressureWeaponShots 5": the melee attack on V. */
 	UFUNCTION(Exec)
 	void PressureWeaponShots(int32 Mode = 0);
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */

@@ -65,7 +65,7 @@ bool FArsenalSpecs::RunTest(const FString&)
 	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin, W::GrenadeLauncher, W::StakeGun })
 	{
 		// The super shotgun fires at Doom Eternal's pace instead, about 1.05 s a shot (Quinn 2026-12-20; Pressure.SuperShotgun.Pace).
-		if (Mid != W::SuperShotgun)
+		if (Mid != W::SuperShotgun && Mid != W::HandCannon) // the hand cannon: 0.8 s (Pressure.HandCannon)
 		{
 			TestEqual(TEXT("slots 4-5 cool down for 2 s"), R::Spec(Mid).Interval, 2.f);
 		}
@@ -381,7 +381,7 @@ bool FArsenalInspectFreeHandTest::RunTest(const FString&)
 	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i)
 	{
 		const W Weapon = static_cast<W>(i);
-		if (Weapon == W::ChainWhip || Weapon == W::Shoto || Weapon == W::Grapple) { continue; }
+		if (Weapon == W::ChainWhip || Weapon == W::Melee || Weapon == W::Grapple) { continue; }
 		const bool bHandComesUp = R::InspectPose(Weapon, 0.5f).Hand > 0.5f;
 		TestTrue(FString::Printf(TEXT("%s: a free hand that comes up has a grip on the weapon"), R::Spec(Weapon).Name),
 			!bHandComesUp || R::InspectGrip(Weapon).HalfDepth > 0.f);

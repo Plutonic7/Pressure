@@ -8,6 +8,7 @@
 #include "Components/Image.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
+#include "Components/ScaleBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "UI/PressureFont.h"
@@ -62,8 +63,12 @@ void UPressureLoadoutCell::Init(const FVector2D& Size, bool bInteractive)
 	FSlateFontInfo Spaced = PressureFont(13.f);
 	Spaced.LetterSpacing = 120;
 	Caption->SetFont(Spaced);
-	UOverlaySlot* CaptionSlot = Stack->AddChildToOverlay(Caption);
-	CaptionSlot->SetHorizontalAlignment(HAlign_Center);
+	UScaleBox* CaptionFit = WidgetTree->ConstructWidget<UScaleBox>(); // a long name shrinks to the cell instead of running into the next one
+	CaptionFit->SetStretch(EStretch::ScaleToFit);
+	CaptionFit->SetStretchDirection(EStretchDirection::DownOnly);
+	CaptionFit->AddChild(Caption);
+	UOverlaySlot* CaptionSlot = Stack->AddChildToOverlay(CaptionFit);
+	CaptionSlot->SetHorizontalAlignment(HAlign_Fill);
 	CaptionSlot->SetVerticalAlignment(VAlign_Bottom);
 
 	Tag = WidgetTree->ConstructWidget<UBorder>();

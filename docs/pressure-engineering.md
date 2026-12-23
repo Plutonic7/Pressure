@@ -64,3 +64,4 @@ Art lives in Git LFS, and every version of a changed file is kept for good. Savi
 3. Anything visible has been looked at in a screenshot of the running game.
 4. Anything that runs every frame, draws, or replicates has before and after numbers.
 5. The commit message says what was not tested. Two-player behaviour is the usual gap.
+6. A change to a weapon also updates its items in `docs/plans/weapon-checklist.md`. Only Quinn ticks its boxes.

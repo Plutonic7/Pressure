@@ -4,49 +4,33 @@
 
 namespace
 {
-	// The pick order of the LOADOUT tab. The first four are the default loadout. The grapple joined on 2026-12-20: it is a
-	// weapon you hold and fire with the attack button now, no longer the Q key.
-	constexpr EPressureWeapon LightPicks[] = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
+	// The order of the LOADOUT grid.
+	constexpr EPressureWeapon Picks[] = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
 		EPressureWeapon::ChainWhip, EPressureWeapon::FlameArm, EPressureWeapon::LightningGun, EPressureWeapon::TrickCleaver, EPressureWeapon::Grapple,
-		EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle,
-		EPressureWeapon::ChainHook, // 2026-12-20
-		EPressureWeapon::MachineGun }; // 2026-12-21
-	constexpr EPressureWeapon IntermediatePicks[] = { EPressureWeapon::SuperShotgun, EPressureWeapon::RocketArm, EPressureWeapon::HandCannon,
-		EPressureWeapon::Nailgun, EPressureWeapon::Axe, EPressureWeapon::Coin, EPressureWeapon::GrenadeLauncher, EPressureWeapon::StakeGun,
-		EPressureWeapon::FreezeRay };
-	constexpr EPressureWeapon HeavyPicks[] = { EPressureWeapon::Greatsword, EPressureWeapon::Railcannon, EPressureWeapon::ReactorOrb };
+		EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle, EPressureWeapon::ChainHook, EPressureWeapon::MachineGun,
+		EPressureWeapon::SuperShotgun, EPressureWeapon::RocketArm, EPressureWeapon::HandCannon, EPressureWeapon::Nailgun, EPressureWeapon::Axe,
+		EPressureWeapon::Coin, EPressureWeapon::GrenadeLauncher, EPressureWeapon::StakeGun, EPressureWeapon::FreezeRay,
+		EPressureWeapon::Greatsword, EPressureWeapon::Railcannon, EPressureWeapon::ReactorOrb };
+	constexpr EPressureWeapon DefaultPicks[] = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
+		EPressureWeapon::ChainWhip, EPressureWeapon::SuperShotgun, EPressureWeapon::RocketArm, EPressureWeapon::Greatsword };
+	static_assert(UE_ARRAY_COUNT(DefaultPicks) == FPressureLoadoutRules::LoadoutSize);
 }
 
-TArrayView<const EPressureWeapon> FPressureLoadoutRules::Choices(int32 SlotIndex)
+TArrayView<const EPressureWeapon> FPressureLoadoutRules::Weapons()
 {
-	if (SlotIndex < 0 || SlotIndex >= LoadoutSize) { return {}; }
-	if (SlotIndex < LightSlots) { return LightPicks; }
-	if (SlotIndex < LoadoutSize - 1) { return IntermediatePicks; }
-	return HeavyPicks;
-}
-
-bool FPressureLoadoutRules::IsLight(EPressureWeapon W)
-{
-	for (const EPressureWeapon L : LightPicks)
-	{
-		if (W == L) { return true; }
-	}
-	return false;
+	return Picks;
 }
 
 void FPressureLoadoutRules::DefaultLoadout(EPressureWeapon (&Out)[LoadoutSize])
 {
-	for (int32 i = 0; i < LightSlots; ++i) { Out[i] = LightPicks[i]; }
-	Out[4] = IntermediatePicks[0];
-	Out[5] = IntermediatePicks[1];
-	Out[6] = HeavyPicks[0];
+	for (int32 i = 0; i < LoadoutSize; ++i) { Out[i] = DefaultPicks[i]; }
 }
 
 bool FPressureLoadoutRules::IsValidLoadout(const EPressureWeapon (&In)[LoadoutSize])
 {
 	for (int32 i = 0; i < LoadoutSize; ++i)
 	{
-		if (!Choices(i).Contains(In[i])) { return false; }
+		if (!CanPick(In[i])) { return false; }
 		for (int32 j = 0; j < i; ++j)
 		{
 			if (In[j] == In[i]) { return false; }
@@ -63,7 +47,7 @@ void FPressureLoadoutRules::Sanitize(EPressureWeapon (&InOut)[LoadoutSize])
 void FPressureLoadoutRules::FromArray(const TArray<EPressureWeapon>& In, EPressureWeapon (&Out)[LoadoutSize])
 {
 	DefaultLoadout(Out);
-	if (In.Num() != LoadoutSize && In.Num() != LightSlots) { return; }
+	if (In.Num() != LoadoutSize && In.Num() != OldLoadoutSize) { return; }
 	for (int32 i = 0; i < In.Num(); ++i) { Out[i] = In[i]; }
 	Sanitize(Out);
 }
@@ -71,7 +55,7 @@ void FPressureLoadoutRules::FromArray(const TArray<EPressureWeapon>& In, EPressu
 EPressureWeapon FPressureLoadoutRules::NextChoice(const EPressureWeapon (&Loadout)[LoadoutSize], int32 SlotIndex)
 {
 	const int32 Slot = FMath::Clamp(SlotIndex, 0, LoadoutSize - 1);
-	const TArrayView<const EPressureWeapon> Pool = Choices(Slot);
+	const TArrayView<const EPressureWeapon> Pool = Weapons();
 	const EPressureWeapon Current = Loadout[Slot];
 	const int32 From = FMath::Max(0, Pool.Find(Current));
 	for (int32 Step = 1; Step <= Pool.Num(); ++Step)
@@ -93,14 +77,9 @@ int32 FPressureLoadoutRules::KeepOrFirst(const EPressureWeapon (&Slots)[FPressur
 	return 0;
 }
 
-TArrayView<const EPressureWeapon> FPressureLoadoutRules::LightWeapons()
-{
-	return LightPicks;
-}
-
 bool FPressureLoadoutRules::Assign(EPressureWeapon (&Loadout)[LoadoutSize], int32 SlotIndex, EPressureWeapon W)
 {
-	if (!Choices(SlotIndex).Contains(W)) // also refuses a slot out of range
+	if (SlotIndex < 0 || SlotIndex >= LoadoutSize || !CanPick(W))
 	{
 		return false;
 	}

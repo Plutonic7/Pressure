@@ -112,6 +112,9 @@ public:
 	// ---- Controls
 	UPROPERTY(Config) float MouseSensitivity;
 	UPROPERTY(Config) float ControllerSensitivity;
+	/** Through a raised scope, times the sensitivity above (which is already slowed to match the zoom). */
+	UPROPERTY(Config) float ScopedMouseSensitivity;
+	UPROPERTY(Config) float ScopedControllerSensitivity;
 	UPROPERTY(Config) bool bInvertLookY;
 	UPROPERTY(Config) TArray<FPressureKeyBinding> KeyBindings;
 

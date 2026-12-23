@@ -8,8 +8,8 @@
 #include "Weapons/PressureLoadout.h"
 
 /** Tricks (2026-12-16 added): Grenade and Orb are your own grenade or reactor orb shot out of the air (rank jumps, like Rocket);
- *  Pin is a stake that nails someone to a wall and Transform a trick cleaver flip that lands (bonuses, like AxeSmack and Coin). */
-enum class EPressureTrick : uint8 { PerfectParry, Rocket, Greatsword, Parry, AxeSmack, Coin, Grenade, Orb, Pin, Transform, Skate, Count }; // Skate: the freeze ray, 2026-12-21
+ *  Pin is a stake that nails someone to a wall and Transform a trick cleaver flip that lands (bonuses, like Coin). */
+enum class EPressureTrick : uint8 { Rocket, Greatsword, Coin, Grenade, Orb, Pin, Transform, Skate, Count }; // Skate: the freeze ray, 2026-12-21
 /** WallRun, Slide and Grapple are held (points per second); DoubleJump to SlideHop and JumpPad are one-off bursts; Momentum is paid by speed. */
 enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, DoubleJump, Dash, Mantle, WallBounce, SlideHop, Momentum, JumpPad, Count };
 
@@ -28,8 +28,6 @@ struct FPressureRules
 	static constexpr float LongRange = 2000.f;
 	static constexpr float GrappleStepRange = 1500.f;
 	static constexpr float GrappleAimDegrees = 15.f;
-	static constexpr float PerfectParry = 0.1f;
-	static constexpr float ParryPrompt = 0.5f; // 0.8 -> 0.5 (2026-12-11, user)
 	/** Enemy shots slow to ShotSlowSpeed once within ShotSlowRange of you (see APressureProjectile::SlowNearTargets). */
 	static constexpr float ShotSlowRange = 600.f;
 	static constexpr float ShotSlowSpeed = 700.f;
@@ -43,18 +41,6 @@ struct FPressureRules
 		}
 		const float Fast = FMath::Min(Left, FMath::Max(0.f, Distance - ShotSlowRange));
 		return Fast / Speed + (Left - Fast) / ShotSlowSpeed;
-	}
-	/** Perfect parries in a row: a normal parry breaks the chain (-1), so does 6 s of quiet (back to step 0). Each step raises the chime one note of a major scale, up to 5 steps. */
-	static constexpr int32 MaxParryChain = 5;
-	static constexpr float ParryChainGap = 6.f;
-	static int32 NextParryChain(bool bPerfect, int32 Chain, float SecondsSinceLast)
-	{
-		return !bPerfect ? -1 : (Chain >= 0 && SecondsSinceLast <= ParryChainGap) ? FMath::Min(Chain + 1, MaxParryChain) : 0;
-	}
-	static float ParryChainPitch(int32 Chain)
-	{
-		static const int32 Semitones[] = { 0, 2, 4, 5, 7, 9 };
-		return FMath::Pow(2.f, Semitones[FMath::Clamp(Chain, 0, MaxParryChain)] / 12.f);
 	}
 	static uint32 Bit(EPressureWeapon W) { return 1u << static_cast<int32>(W); }
 
@@ -77,6 +63,8 @@ struct FPressureRules
 	}
 
 	/** How much of a hit lands on someone at this pressure. Below A you can't fill anyone's gauge to the top, unless a kill trick at C or B. */
+	/** What a hit asks for: the rank's damage times the attack's share, or a flat amount that no rank changes. */
+	static float StrikeDamage(int32 Rank, float Scale, float Flat) { return Flat > 0.f ? Flat : Damage(Rank) * Scale; }
 	static float Landed(float Pressure, float Amount, int32 Rank, bool bKillTrick)
 	{
 		return FPressureGauge::Landed(Pressure, Amount, Rank >= 3 || (bKillTrick && Rank >= 1));
@@ -147,7 +135,7 @@ struct FPressureRules
 		return Fired > 1 ? 1.f + static_cast<float>(Landed) / Fired * FMath::Pow(0.5f, static_cast<float>(FMath::Max(1, Rank))) : 1.f;
 	}
 
-	static bool KillTrick(EPressureTrick Trick) { return Trick == EPressureTrick::PerfectParry || Trick == EPressureTrick::Rocket || Trick == EPressureTrick::Grenade; }
+	static bool KillTrick(EPressureTrick Trick) { return Trick == EPressureTrick::Rocket || Trick == EPressureTrick::Grenade; }
 
 	static bool IsIntermediate(EPressureWeapon W) { return W != EPressureWeapon::Count && Tier(W) == 2; }
 
@@ -168,7 +156,7 @@ struct FPressureHitInfo
 	bool bTargetAirborne = false;
 	bool bLongRange = false;
 	float Volley = 1.f;
-	/** Smacked axe or coin: trick bonus and trick repeat halving. */
+	/** Coin, pin or transform: trick bonus and trick repeat halving. */
 	EPressureTrick Bonus = EPressureTrick::Count;
 	/** A midair trick that landed: rank jump once per combo. */
 	EPressureTrick Trick = EPressureTrick::Count;
@@ -255,28 +243,6 @@ struct FPressureComboState
 		if (Rank >= 1)
 		{
 			Add(Points, With);
-		}
-	}
-
-	/** A trick that isn't a sequence step (a perfect-parry return landing). */
-	void Trick(EPressureTrick Which, EPressureWeapon With)
-	{
-		Reward(Which, With);
-		if (Rank >= 1)
-		{
-			TimeLeft = FPressureRules::ComboTime;
-		}
-	}
-
-	/** A normal parry: a quarter of the bar and a full timer. */
-	void Parry()
-	{
-		const int32 I = static_cast<int32>(EPressureTrick::Parry);
-		Add(0.25f * FPressureRules::BarSize(Rank) * FPressureRules::TrickRepeat(TrickUses[I]), EPressureWeapon::Shoto);
-		++TrickUses[I];
-		if (Rank >= 1)
-		{
-			TimeLeft = FPressureRules::ComboTime;
 		}
 	}
 

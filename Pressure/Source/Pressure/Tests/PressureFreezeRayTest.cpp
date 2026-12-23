@@ -33,7 +33,7 @@ bool FFreezeRaySpecTest::RunTest(const FString&)
 	TestEqual(TEXT("no charges"), F.MaxCharges, 0);
 	TestEqual(TEXT("an Intermediate"), FPressureRules::Tier(W::FreezeRay), 2);
 	TestTrue(TEXT("offered in the pick menu"), FPressureRules::IsIntermediate(W::FreezeRay));
-	TestFalse(TEXT("not a Loadout pick"), FPressureLoadoutRules::IsLight(W::FreezeRay));
+	TestTrue(TEXT("a Loadout pick"), FPressureLoadoutRules::CanPick(W::FreezeRay));
 	int32 Intermediates = 0;
 	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i) { Intermediates += FPressureRules::IsIntermediate(static_cast<W>(i)) ? 1 : 0; }
 	TestEqual(TEXT("the 9th Intermediate: the pick menu reads keys 1 to 9"), Intermediates, 9);

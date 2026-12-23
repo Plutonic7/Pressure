@@ -1,4 +1,4 @@
-// PRESSURE - the arm arsenal on a character: six earned slots, firing, the shoto and parry, the coin and axe,
+// PRESSURE - the arm arsenal on a character: six earned slots, firing, the coin and axe,
 // charges and placeholder visuals. The owner predicts switching and fire timing; the server decides every hit.
 
 #pragma once
@@ -23,9 +23,6 @@ class PRESSURE_API UPressureArsenalComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
-	/** Seconds since this player heard their own perfect-parry cue (the rank-up sound ducks under it). */
-	float SecondsSincePerfectCue() const { return GetWorld() ? GetWorld()->GetTimeSeconds() - PerfectCueAt : 100.f; }
-
 	UPressureArsenalComponent();
 
 	EPressureWeapon GetCurrent() const { return Switch.Weapon; }
@@ -42,20 +39,14 @@ public:
 	float GetCoinHover() const;
 	/** Owner: how much of this weapon's cooldown is left, 1 just fired, 0 ready. */
 	float GetCooldownLeft(EPressureWeapon W) const;
-	/** 0..1: how much of the Shoto tandem window is left (a parry, smack or coin just happened). 0 = the Shoto alone, which does nothing. */
-	float GetShotoArmed() const;
-	/** Owner: seconds left to press jump for the super jump after a greatsword dash (0 = no window). */
-	float GetSuperJumpLeft() const;
-	/** Owner: jump pressed. True if it was the super jump (and so the ordinary jump should not happen). */
-	bool TrySuperJump();
+	/** Owner: 0 just punched (V), 1 ready to punch again. For the HUD. */
+	float GetMeleeReady() const;
 	/** Owner: 1 just used, 0 ready: the greatsword's whirlwind (alt fire). For the HUD. */
 	float GetWhirlwindCooldown() const;
+	/** Every machine: true while the whirlwind spins the body, and how far round it is (0 with Reduce motion). */
+	bool GetWhirlwindSpin(float& OutDegrees) const;
 	/** True on every machine while this character is spinning. */
 	bool IsWhirling() const { return bWhirling; }
-	/** Owner: the shot V would parry now, with the seconds until it lands. */
-	APressureProjectile* FindParryable(float& OutSeconds) const;
-	/** Owner: your returning axe, if V would smack it now. */
-	APressureProjectile* FindSmackable() const;
 
 	void RequestSlot(int32 Index);
 	void RequestCycle(int32 Dir);
@@ -66,8 +57,8 @@ public:
 	void ShowBulletHoles(const TArray<FVector_NetQuantize>& Points, const TArray<FVector_NetQuantizeNormal>& Normals) { MulticastBulletHoles(Points, Normals); }
 	/** Server: one of this character's blasts (rocket, grenade, reactor orb) went off. Every machine sees a flash and nearby views shake. */
 	void ShowBlast(const FVector& At, float Radius, EPressureWeapon W) { MulticastBlast(At, Radius, W); }
-	/** V: parry, else smack the axe, else parry the coin, else swing. */
-	void ShotoPressed();
+	/** V: the basic melee attack, whatever you hold (PressureArsenalMelee.cpp). */
+	void MeleePressed();
 	/** F: look the held weapon over (cosmetic, everyone sees it). Shooting or switching ends it. */
 	void InspectPressed();
 	/** Right click: the held weapon's alternate use. The trick cleaver changes form, and the change is itself a swing. */
@@ -82,9 +73,6 @@ public:
 	struct FBladeSample { FVector Base; FVector Tip; float Time; };
 	const TArray<FBladeSample>& GetBladeTrail() const { return BladeTrail; }
 	EPressureWeapon GetTrailWeapon() const { return TrailWeapon; }
-	void DebugShotoAt(float Seconds) { ShotoFreeze = Seconds; if (Seconds >= 0.f) { ShotoSwipeStart = GetWorld()->GetTimeSeconds(); } }
-	/** The green swipe shown when V parries, smacks an axe or splits the coin (no punch). */
-	void ParrySwipe() const;
 
 	// ---- server
 	void ServerSetSlots(const EPressureWeapon (&In)[FPressureArsenalRules::NumSlots]);
@@ -102,11 +90,7 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerFire(FVector_NetQuantizeNormal Dir, EPressureWeapon W, int32 Seed);
 	UFUNCTION(Server, Reliable)
-	void ServerParry(APressureProjectile* Shot, float SeenSeconds);
-	UFUNCTION(Server, Reliable)
-	void ServerSmack(APressureProjectile* Axe, FVector_NetQuantizeNormal Dir);
-	UFUNCTION(Server, Reliable)
-	void ServerCoinChoose(bool bParry, FVector_NetQuantizeNormal Dir);
+	void ServerShootCoin(FVector_NetQuantizeNormal Dir);
 	UFUNCTION(Server, Reliable)
 	void ServerCleaverFlip(FVector_NetQuantizeNormal Dir);
 	/** The shotgun's alt fire: eject a core (FPressureArsenalRules::Core*). */
@@ -140,6 +124,12 @@ private:
 	/** The held beam on this machine, traced and reshaped every frame (PressureArsenalBeam.cpp): the lightning gun's jagged
 	 *  bolt, or the freeze ray's steady frost line. Each has its own pair of meshes. */
 	void UpdateBeam();
+	/** Owner: the hand cannon's kick of the view (PressureArsenalHandCannon.cpp). */
+	void StartViewKick();
+	void UpdateViewKick();
+	float ViewKickStart = -10.f;
+	float ViewKick = 0.f;   // how much of it is in the aim now
+	float ViewKickSide = 1.f;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> BeamGlow;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> BeamCore;
 	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> FrostGlow;
@@ -161,6 +151,8 @@ private:
 	void ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale = 1.f, bool bFlip = false);
 	/** Seconds between shots of W: the trick cleaver's depend on its form. */
 	float IntervalFor(EPressureWeapon W) const;
+	/** Seconds one attack of the greatsword's string takes, startup to recovery. */
+	float SwordCycle(int32 Step) const;
 	/** The trick cleaver changed form: every machine swings it round and swaps its model. */
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastCleaverFlip(bool bLong);
@@ -192,16 +184,25 @@ private:
 	bool bFeelStarted = false;
 	bool bWasFalling = false;
 	float FallSpeed = 0.f;
-	/** The greatsword's stab, the third attack of its string (PressureArsenalGreatsword.cpp, rules in PressureGreatsword.h): a
-	 *  fast dash along the aim. It stops in the first enemy on the way; a miss carries you the full range. */
-	void ServerDash(const FVector& Origin, const FVector& Dir, EPressureWeapon W);
-	/** Server: carries you Distance along Velocity, re-sent every 0.05 s so friction cannot eat it (bFlat: keep your own Z;
-	 *  bStop: stand still at the end). */
-	void HoldDash(const FVector& Velocity, float Distance, bool bFlat, bool bStop);
-	bool bCarryFlat = false;
-	bool bCarryStop = false;
-	FVector CarryFrom = FVector::ZeroVector;
-	float CarryDistance = 0.f;
+	/** Server: one attack of the greatsword's string (PressureArsenalGreatsword.cpp, rules in PressureGreatsword.h). The tick
+	 *  waits out the startup, then cuts everyone the blade reaches while it is active. */
+	void ServerSwordAttack(const FVector& Aim, int32 Step);
+	void ServerSwordTick();
+	/** Server: the string's third attack once its startup is over: a dash that stabs the first enemy. T: seconds into the attack. */
+	void ServerStabTick(float T);
+	FVector StabFrom = FVector::ZeroVector;
+	FVector StabDir = FVector::ForwardVector;
+	float StabLength = 0.f;
+	static constexpr float RushTick = 0.05f;      // how often the stab's and the whirlwind's rush are re-sent
+	/** How far you can rush along Dir, up to Max, before a wall (Wall: the one in the way, if any). */
+	float RushRoom(const FVector& Dir, float Max, FHitResult& Wall) const;
+	/** The first living enemy within Distance along Dir. */
+	AActor* EnemyAhead(const FVector& Dir, float Distance, float Radius) const;
+	FTimerHandle SwordTimer;
+	int32 SwordAttackStep = 0;
+	float SwordAttackStart = 0.f;
+	bool bSwordActive = false;
+	TArray<TWeakObjectPtr<AActor>> SwordCut;      // each victim is cut once per attack
 	/** Owner: the greatsword's alt fire, the whirlwind (PressureArsenalWhirlwind.cpp). */
 	void FireWhirlwind();
 	UFUNCTION(Server, Reliable)
@@ -213,6 +214,10 @@ private:
 	void StopWhirlwindRush(); // server
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastWhirlwindEnd();
+	float WhirlSpinStart = -100.f;                // every machine: the body's spin, and how long after its start it stopped
+	float WhirlSpinStop = 0.f;
+	float TrailDegrees = 0.f;                     // every machine: how far round, and where, the spin's red trail has got to
+	FVector TrailFrom = FVector::ZeroVector;
 	/** Every machine: the whirlwind's slash, a ring of radius WhirlwindRadius around Center. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastWhirlwindRing(FVector_NetQuantize Center);
@@ -220,11 +225,11 @@ private:
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastGreatswordMove(uint8 Move);
 	int32 SwordStep = 0;                          // owner: the string's step just thrown (FPressureGreatswordRules::NextStep)
-	float SwordStepTime = -10.f;
+	float SwordEnd = -10.f;                       // owner: when that attack is over
 	int32 ServerSwordStep = 0;                    // server
-	float ServerSwordTime = -10.f;
+	float ServerSwordEnd = -10.f;
 	int32 SwordMoveStep = 0;                      // every machine: the string step its swing motion shows
-	float LastSwordFire = -10.f;
+	float SwordMoveEnd = -10.f;
 	float NextWhirlwind = 0.f;                    // owner
 	float ServerNextWhirlwind = 0.f;              // server
 	FTimerHandle WhirlwindTimer;                  // server: the rush's ticks
@@ -250,23 +255,16 @@ private:
 	UFUNCTION()
 	void OnRep_Slots();
 	UFUNCTION(Client, Reliable)
-	void ClientSuperJumpWindow(float Seconds);
-	UFUNCTION(Server, Reliable)
-	void ServerSuperJump();
-	UFUNCTION(Client, Reliable)
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
-	/** The coin was shot or parried out of the air: other screens stop drawing it falling back into the hand. */
+	/** The coin was shot out of the air: other screens stop drawing it falling back into the hand. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastCoinGone();
 	/** Bullet tracers: one streak per pellet from the weapon to where it ended (every hitscan shot has them). The lightning gun's
 	 *  ticks only say its beam is still on (UpdateBeam). Cosmetic. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastTracers(EPressureWeapon W, const TArray<FVector_NetQuantize>& Ends);
-	/** The parry cue: heard flat by the parrier (rising with a chain of perfect ones), from the shot by everyone else. */
-	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastParried(bool bPerfect, int32 Chain, FVector_NetQuantize Where);
 	UFUNCTION(Server, Unreliable)
 	void ServerInspect();
 	UFUNCTION(NetMulticast, Unreliable)
@@ -278,9 +276,12 @@ private:
 	UPROPERTY(ReplicatedUsing=OnRep_Charges) TArray<uint8> RepCharges;
 	UPROPERTY(ReplicatedUsing=OnRep_Slots) TArray<EPressureWeapon> RepSlots;
 
-	float PerfectCueAt = -100.f; // this machine: when the parrier last heard a perfect-parry cue
-	int32 ParryChain = -1;       // server: perfect parries in a row (-1 = none yet)
-	float LastPerfectTime = -100.f; // server
+	/** This machine: the punch starts now (hand and swish). */
+	void ShowMelee();
+	/** A punch that hit someone: the thud, and a shake for the puncher. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastMeleeLanded(FVector_NetQuantize Point);
+	float MeleeStart = -10.f; // this machine: when the last punch started
 	FPressureSwitchState Switch;
 	FPressureCharges Charges;   // the server's is the truth; the owner mirrors it
 	float NextShot[static_cast<int32>(EPressureWeapon::Count)] = {};       // owner
@@ -291,9 +292,7 @@ private:
 	// MulticastFired). Shot out of the air it is gone until then; a fresh one is on the finger after.
 	float CoinTossEnd = 0.f;
 	bool bCoinGone = false;
-	float OwnerParryTime = -100.f; // owner: when you last parried / smacked / redirected a coin with the Shoto
 	float ServerCoinEnd = 0.f;  // server
-	float ServerParryTime = -100.f; // server: when you last parried
 	float RegenAt = 0.f;
 	bool bTriggerHeld = false;
 
@@ -303,22 +302,10 @@ private:
 	int32 NailRank = 0;
 	FRandomStream NailRandom;
 	FTimerHandle NailTimer;
-	FTimerHandle DashTimer;
-	FTimerHandle DashStuckTimer;
-	FTimerHandle DashCarryTimer;
-	FVector CarryDir = FVector::ForwardVector;
-	float CarrySpeed = 0.f;
-	float CarryDrain = 0.6f;
-	float CarryStart = 0.f;
 
 	TWeakObjectPtr<APressureProjectile> OutAxe; // server only
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ViewBlock;   // first person placeholder
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BackSword;    // the sheathed Shoto, on the back (pinned to the spine once there is a pose)
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BackSheath;   // its scabbard: stays on the back while the blade is out
-	bool bBackPinned = false;
-	FTransform BackRelative;   // where it rests, relative to its bone
-	float BodyDrawStart = -10.f; // when the body last began drawing it
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BodyBlock;   // what opponents see
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> InspectHand; // your free hand during an inspect
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> InspectBall; // the kusarigama ball it tosses
@@ -333,14 +320,10 @@ private:
 	bool bKusaThrown = false;
 	bool bKusaRestLook = false; // the sickle head shown at rest in your view (its own materials, not the flight glow)
 	float ThrowDist = 500.f;                                           // how far the sickle goes (cm): a wall or 5 m, whichever is first
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> ShotoView;   // the katana swung by V
-	FVector ShotoScale = FVector::OneVector;
-	mutable float ShotoSwipeStart = -10.f;
 	/** Where the blade (base and tip, in camera space) has been over the last moments of a melee swing: the HUD draws the trail from this. */
 	TArray<FBladeSample> BladeTrail;
-	EPressureWeapon TrailWeapon = EPressureWeapon::Shoto;
+	EPressureWeapon TrailWeapon = EPressureWeapon::Greatsword;
 	void SampleBlade(const UStaticMeshComponent* Mesh, EPressureWeapon W, float Now);
-	float ShotoFreeze = -1.f; // debug: hold the sequence at this second
 	FVector BlockScale = FVector::OneVector;                           // 1 for a rough model, the block size for the cube
 	int32 FireVariant = 0;        // which swing of the whip string is playing (0 right, 1 left, 2 backhand)
 	float LastWhipFire = -10.f;   // every machine counts the swings the same way
@@ -350,7 +333,5 @@ private:
 	float ServerWhipTime = -10.f;
 	float FireSwingStart = -10.f; // when the last shot was fired, for the firing motion
 	float HitStopUntil = 0.f;
-	float SuperJumpUntil = 0.f;       // owner: window to press jump
-	float ServerSuperJumpUntil = 0.f; // server: the same window, with a little grace for latency
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyModule; // the art plan's module, once it exists
 };

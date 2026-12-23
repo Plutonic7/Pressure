@@ -231,12 +231,12 @@ public:
 	 *  650 -> 500 (2026-12-11, Quinn): bounce a bit softer.
 	 *  500 -> 400 (2026-12-21, Quinn): a softer wall bounce. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpOffSpeed = 400.f;
+	float WallJumpOffSpeed = 330.f;
 
 	/** Vertical speed of a wall bounce (vertical: not speed-scaled). 560 -> 450 (2026-12-11).
 	 *  450 -> 400 (2026-12-21, Quinn): a softer wall bounce. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpUpSpeed = 400.f;
+	float WallJumpUpSpeed = 540.f;
 
 	// ---------------------------------------------------------------- jump assists (2026-12-11)
 
