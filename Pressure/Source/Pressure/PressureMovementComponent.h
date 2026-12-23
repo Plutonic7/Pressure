@@ -575,6 +575,8 @@ public:
 	void SetMoveChill(TOptional<uint8> Packed) { MoveChill = Packed; }
 	/** On the ground and standing on Freeze Ray ice (Weapons/PressureIceSubsystem.h): it keeps your speed. */
 	bool IsOnIce() const;
+	/** Wall running with your side against Freeze Ray ice on this wall: you don't sink. */
+	bool IsOnWallIce(const FHitResult& Wall) const;
 
 	/**
 	 *  Wall-run entry: turns your full horizontal speed along the wall (the way you were already heading

@@ -19,7 +19,13 @@ bool FIceWhereTest::RunTest(const FString&)
 	using R = FPressureIceRules;
 	TestTrue(TEXT("flat floor takes ice"), R::TakesIce(FVector::UpVector, WalkableZ));
 	TestTrue(TEXT("a gentle ramp takes ice"), R::TakesIce(FVector(0.3f, 0.f, 0.954f), WalkableZ));
-	TestFalse(TEXT("a wall doesn't"), R::TakesIce(FVector(1.f, 0.f, 0.f), WalkableZ));
+	TestTrue(TEXT("a wall takes ice"), R::TakesIce(FVector(1.f, 0.f, 0.f), WalkableZ));
+	TestTrue(TEXT("an overhang you can still run on does"), R::TakesIce(FVector(0.98f, 0.f, -0.2f), WalkableZ));
+	TestTrue(TEXT("two walls in line face the same way"), R::SameFace(FVector::ForwardVector, FVector::ForwardVector));
+	TestFalse(TEXT("a wall and the floor at its foot don't"), R::SameFace(FVector::ForwardVector, FVector::UpVector));
+	TestFalse(TEXT("nor a leaning wall and a steep ramp"), R::SameFace(FVector(0.97f, 0.f, 0.243f), FVector(0.7f, 0.f, 0.714f)));
+	TestFalse(TEXT("nor the two sides of a thin wall"), R::SameFace(FVector::ForwardVector, -FVector::ForwardVector));
+	TestTrue(TEXT("a floor and the ramp it runs into do"), R::SameFace(FVector::UpVector, FVector(0.5f, 0.f, 0.866f)));
 	TestFalse(TEXT("a too-steep slope doesn't"), R::TakesIce(FVector(0.8f, 0.f, 0.6f), WalkableZ));
 	TestFalse(TEXT("a ceiling doesn't"), R::TakesIce(FVector::DownVector, WalkableZ));
 	TestEqual(TEXT("patches are 150 cm across"), R::Radius * 2.f, 150.f);
@@ -79,6 +85,58 @@ bool FIceEdgeTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FIceWallEdgeTest, "Pressure.Ice.WallEdge", IceFlags)
+bool FIceWallEdgeTest::RunTest(const FString&)
+{
+	using R = FPressureIceRules;
+	const FVector C(500.f, -200.f, 330.f);
+	TArray<uint8> Full;
+	Full.Init(255, R::Spokes);
+	// Walls facing every way, upright and leaning up to 14 degrees either way.
+	for (int32 Yaw = 0; Yaw < 360; Yaw += 45)
+	{
+		for (const float Lean : { -14.f, 0.f, 14.f })
+		{
+			const FVector N = FRotator(Lean, static_cast<float>(Yaw), 0.f).Vector();
+			for (int32 i = 0; i < R::Spokes; ++i)
+			{
+				TestEqual(TEXT("a spoke is a full radius along the wall"), static_cast<float>(R::Spoke(i, N).Size()), R::Radius, 0.01f);
+				TestEqual(TEXT("and lies in it"), static_cast<float>(FVector::DotProduct(R::Spoke(i, N), N)), 0.f, 0.01f);
+				TestTrue(TEXT("wall all round leaves the whole disc"), R::HasFloor(C + R::Spoke(i, N) * 0.98f, C, N, Full));
+			}
+			// The wall's top is 30 cm above the centre.
+			TArray<uint8> Top;
+			for (int32 i = 0; i < R::Spokes; ++i)
+			{
+				const float Rise = R::Spoke(i, N).Z;
+				Top.Add(Rise > 30.f ? static_cast<uint8>(255.f * 30.f / Rise) : 255);
+			}
+			const FVector UpWall = R::Spoke(4, N) / R::Radius;
+			TestTrue(TEXT("the fifth spoke points up the wall"), UpWall.Z > 0.96f);
+			TestTrue(TEXT("just below the top is ice"), R::HasFloor(C + UpWall * 27.f, C, N, Top));
+			TestFalse(TEXT("above it is air"), R::HasFloor(C + UpWall * 34.f, C, N, Top));
+			TestTrue(TEXT("the rest is untouched"), R::HasFloor(C - UpWall * 73.f, C, N, Top));
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FIceWallHoldTest, "Pressure.Ice.WallHold", IceFlags)
+bool FIceWallHoldTest::RunTest(const FString&)
+{
+	using R = FPressureIceRules;
+	constexpr float G = 1225.f, Dt = 1.f / 120.f;
+	TestEqual(TEXT("level stays level"), R::WallFall(0.f, -1.f, G, Dt), 0.f);
+	TestEqual(TEXT("a rise slows as usual"), R::WallFall(200.f, 193.f, G, Dt), 193.f);
+	TestEqual(TEXT("and ends level, not sinking"), R::WallFall(3.f, -4.f, G, Dt), 0.f);
+	float Z = -250.f;
+	Z = R::WallFall(Z, Z, G, Dt);
+	TestTrue(TEXT("a sink isn't cut dead"), Z < -200.f && Z > -250.f);
+	for (int32 i = 0; i < 30; ++i) { Z = R::WallFall(Z, Z, G, Dt); }
+	TestEqual(TEXT("but is over within a quarter second, and never becomes a rise"), Z, 0.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FIcePaintTest, "Pressure.Ice.Paint", IceFlags)
 bool FIcePaintTest::RunTest(const FString&)
 {
@@ -126,6 +184,7 @@ bool FIceMaterialTest::RunTest(const FString&)
 	{
 		TestTrue(TEXT("it has the Reach parameters that cut it at a ledge"), Ice->GetVectorParameterValue(FName(*FString::Printf(TEXT("Reach%d"), i)), Edge));
 	}
+	TestTrue(TEXT("and the axes that lay it on a wall"), Ice->GetVectorParameterValue(TEXT("AxisA"), Edge) && Ice->GetVectorParameterValue(TEXT("AxisB"), Edge));
 	TestFalse(TEXT("not additive: overlapping patches must not add up to brighter circles"), Ice->GetBlendMode() == BLEND_Additive);
 	return true;
 }

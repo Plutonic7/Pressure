@@ -51,6 +51,7 @@ Last checked against the code and assets: 2026-12-21.
   - No menu picture.
   - Ice laid right under a joined player nudges them (up to about 9 cm at 100 ms of lag).
   - Its beam has not been checked as seen on another player.
+  - Wall ice (2026-12-23) stops you sinking on a wall run. Not yet played by hand.
 
 ### Finished model, no menu picture
 

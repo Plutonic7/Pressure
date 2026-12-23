@@ -1,4 +1,4 @@
-// PRESSURE - one round patch of floor ice the Freeze Ray left (2026-12-21; rules: Weapons/PressureIce.h). The server spawns,
+// PRESSURE - one round patch of floor or wall ice the Freeze Ray left (2026-12-21; rules: Weapons/PressureIce.h). The server spawns,
 // refreshes and removes it; it replicates so every machine's movement agrees where the ice is. It ticks only while it grows (0.2 s)
 // or fades (its last second); timers start the fade and remove it. Each one registers with UPressureIceSubsystem, which movement asks.
 
@@ -19,7 +19,7 @@ class PRESSURE_API APressureIcePatch : public AActor
 public:
 	APressureIcePatch();
 
-	/** Server: a fresh patch centred on a floor point, lying flat on the floor's Normal. Painter is whoever's Freeze Ray laid it. */
+	/** Server: a fresh patch centred on a point of a floor or wall, lying flat on its Normal. Painter is whoever's Freeze Ray laid it. */
 	static APressureIcePatch* ServerSpawn(UWorld* World, const FVector& At, const FVector& Normal, AActor* Painter);
 	/** Server: painted again, so it lasts a full life from now. */
 	void ServerRefresh();

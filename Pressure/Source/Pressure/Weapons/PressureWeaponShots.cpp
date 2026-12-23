@@ -9,6 +9,7 @@
 // frame times before and with 60 patches down.
 // "PressureWeaponShots 6" chills you yourself (2026-12-22) and photographs the frost on your screen at half and full Chill, in
 // third person, and after it thaws.
+// "PressureWeaponShots 8" ices a wall with the freeze ray (2026-12-23): a strip, the corner at its foot, and a patch by its end.
 // Host only; it does nothing in shipping builds (Exec commands are compiled out).
 #include "PressureCharacter.h"
 #include "Camera/CameraComponent.h"
@@ -25,6 +26,7 @@
 #include "Weapons/PressureTarget.h"
 #include "Combat/PressureComboComponent.h"
 #include "Combat/PressureChillComponent.h"
+#include "Weapons/PressureDrillWall.h"
 #include "Weapons/PressureIcePatch.h"
 #include "Weapons/PressureIceSubsystem.h"
 #include "Misc/App.h"
@@ -137,14 +139,14 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 	// A second in, after the game has put on your saved loadout.
 	At(1.f, [this, Mode]
 	{
-		// Mode 3 swaps the chain hook for the machine gun; mode 7 puts the freeze ray in slot 5.
+		// Mode 3 swaps the chain hook for the machine gun; modes 7 and 8 put the freeze ray in slot 5.
 		EPressureWeapon Kit[FPressureLoadoutRules::LoadoutSize];
 		FPressureLoadoutRules::DefaultLoadout(Kit);
 		Kit[0] = EPressureWeapon::SawedOff;
 		Kit[1] = EPressureWeapon::BoneDie;
 		Kit[2] = EPressureWeapon::SniperRifle;
 		Kit[3] = Mode == 3 ? EPressureWeapon::MachineGun : Mode == 4 ? EPressureWeapon::LightningGun : EPressureWeapon::ChainHook;
-		if (Mode == 7) { Kit[4] = EPressureWeapon::FreezeRay; }
+		if (Mode == 7 || Mode == 8) { Kit[4] = EPressureWeapon::FreezeRay; }
 		ApplyLoadout(Kit);
 		FString Slots;
 		for (int32 i = 0; i < FPressureLoadoutRules::LoadoutSize; ++i) { Slots += FString(FPressureArsenalRules::Spec(Arsenal->GetSlot(i)).Name) + TEXT(", "); }
@@ -354,6 +356,58 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		});
 		At(13.7f, [Shot] { Shot(TEXT("freezeray_ramp")); });
 		At(14.3f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 8)
+	{
+		FPressureDrillWall Wall;
+		if (!FPressureDrillWall::Find(GetWorld(), Home, 700.f, 650.f, this, Wall))
+		{
+			UE_LOG(LogPressureWeaponShots, Error, TEXT("WEAPONSHOTS no long wall near"));
+			PC->ConsoleCommand(TEXT("quit"));
+			return;
+		}
+		UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS wall at %s facing %s"), *Wall.Start.ToString(), *Wall.Normal.ToString());
+		const FVector Mid = Wall.Start + Wall.Along * 350.f;
+		auto Count = [this](const TCHAR* What)
+		{
+			int32 Walls = 0, Floors = 0;
+			for (TActorIterator<APressureIcePatch> It(GetWorld()); It; ++It) { (FPressureIceRules::IsWall(It->GetActorUpVector()) ? Walls : Floors)++; }
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS %s: %d wall patches, %d floor patches"), What, Walls, Floors);
+		};
+		At(1.4f, [this, Mid, Wall] { TeleportTo(Mid + Wall.Normal * 550.f - FVector(0.f, 0.f, 300.f), GetActorRotation()); GetCharacterMovement()->StopMovementImmediately(); Arsenal->RequestSlot(4); });
+		// The beam itself, swept along the wall.
+		At(2.8f, [this, Look, Mid, Wall] { Look(Mid - Wall.Along * 250.f - FVector(0.f, 0.f, 130.f)); Arsenal->FirePressed(); });
+		for (int32 Step = 1; Step <= 20; ++Step) { At(2.8f + Step * 0.08f, [Look, Mid, Wall, Step] { Look(Mid + Wall.Along * (Step * 25.f - 250.f) - FVector(0.f, 0.f, 130.f)); }); }
+		At(4.5f, [Shot, Count] { Count(TEXT("strip")); Shot(TEXT("wallice_strip")); });
+		// Down the wall and out over the floor at its foot.
+		for (int32 Step = 0; Step <= 20; ++Step)
+		{
+			At(4.7f + Step * 0.07f, [Look, Mid, Wall, Step] { Look(Mid - FVector(0.f, 0.f, FMath::Min(420.f, 130.f + Step * 25.f)) + Wall.Normal * FMath::Max(0.f, (Step - 11) * 25.f)); });
+		}
+		At(6.3f, [this, Shot, Count] { Arsenal->FireReleased(); Count(TEXT("corner")); Shot(TEXT("wallice_corner")); });
+		// Where the wall ends, sideways: walk along it until it does, and lay one just short of that.
+		At(6.6f, [this, Look, Wall]
+		{
+			const FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureWeaponShotsWall), false, this);
+			for (float S = 0.f; S < 12000.f; S += 10.f)
+			{
+				const FVector P = Wall.Start + Wall.Along * S;
+				FHitResult Hit;
+				if (GetWorld()->LineTraceSingleByChannel(Hit, P + Wall.Normal * 10.f, P - Wall.Normal * 10.f, ECC_Visibility, Params)) { continue; }
+				UPressureIceSubsystem::Get(GetWorld())->ServerPaint(this, P - Wall.Along * 30.f, Wall.Normal, GetCharacterMovement()->GetWalkableFloorZ());
+				UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS wall ends %.0f cm along"), S);
+				GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+				GetCharacterMovement()->StopMovementImmediately();
+				TeleportTo(P + Wall.Normal * 350.f - Wall.Along * 60.f, GetActorRotation());
+				Look(P);
+				return;
+			}
+			UE_LOG(LogPressureWeaponShots, Warning, TEXT("WEAPONSHOTS the wall doesn't end within 120 m"));
+		});
+		At(7.2f, [Shot] { Shot(TEXT("wallice_edge")); });
+		At(7.9f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
 		return;
 	}
 

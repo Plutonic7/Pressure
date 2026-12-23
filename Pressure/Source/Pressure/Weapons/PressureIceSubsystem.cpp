@@ -20,15 +20,27 @@ void UPressureIceSubsystem::Unregister(APressureIcePatch* Patch)
 	Patches.RemoveAll([Patch](const TWeakObjectPtr<APressureIcePatch>& P) { return !P.IsValid() || P.Get() == Patch; });
 }
 
+bool UPressureIceSubsystem::IsOnPatch(const APressureIcePatch& Patch, const FVector& Point) const
+{
+	const FVector Centre = Patch.GetActorLocation(), Up = Patch.GetActorUpVector();
+	return FPressureIceRules::IsOnPatch(Point, Centre, Up) && FPressureIceRules::HasFloor(Point, Centre, Up, Patch.GetReach());
+}
+
 bool UPressureIceSubsystem::IsOnIce(const FVector& Foot) const
 {
 	for (const TWeakObjectPtr<APressureIcePatch>& P : Patches)
 	{
-		if (const APressureIcePatch* Patch = P.Get(); Patch && FPressureIceRules::IsOnPatch(Foot, Patch->GetActorLocation(), Patch->GetActorUpVector())
-			&& FPressureIceRules::HasFloor(Foot, Patch->GetActorLocation(), Patch->GetActorUpVector(), Patch->GetReach()))
-		{
-			return true;
-		}
+		// Not a wall's: your feet are within a patch's HalfHeight of any wall you stand beside.
+		if (const APressureIcePatch* Patch = P.Get(); Patch && !FPressureIceRules::IsWall(Patch->GetActorUpVector()) && IsOnPatch(*Patch, Foot)) { return true; }
+	}
+	return false;
+}
+
+bool UPressureIceSubsystem::IsOnWallIce(const FVector& Point, const FVector& Normal) const
+{
+	for (const TWeakObjectPtr<APressureIcePatch>& P : Patches)
+	{
+		if (const APressureIcePatch* Patch = P.Get(); Patch && FPressureIceRules::SameFace(Patch->GetActorUpVector(), Normal) && IsOnPatch(*Patch, Point)) { return true; }
 	}
 	return false;
 }
@@ -39,7 +51,8 @@ void UPressureIceSubsystem::ServerPaint(AActor* Painter, const FVector& At, cons
 	{
 		return;
 	}
-	TArray<FVector> Centres;
+	TArray<FVector> Centres;             // of those facing the same way: in a corner, the floor's ice isn't the wall's
+	TArray<APressureIcePatch*> Facing;   // the same ones
 	TArray<APressureIcePatch*> Live;
 	int32 Own = 0;
 	for (const TWeakObjectPtr<APressureIcePatch>& P : Patches)
@@ -47,17 +60,21 @@ void UPressureIceSubsystem::ServerPaint(AActor* Painter, const FVector& At, cons
 		if (APressureIcePatch* Patch = P.Get(); Patch && !Patch->IsActorBeingDestroyed())
 		{
 			Live.Add(Patch);
-			Centres.Add(Patch->GetActorLocation());
+			if (FPressureIceRules::SameFace(Patch->GetActorUpVector(), Normal))
+			{
+				Facing.Add(Patch);
+				Centres.Add(Patch->GetActorLocation());
+			}
 			Own += Patch->GetPainter() == Painter ? 1 : 0;
 		}
 	}
 	if (const int32 Near = FPressureIceRules::FindRefresh(Centres, At); Near != INDEX_NONE)
 	{
-		if (FPressureIceRules::ShouldRefresh(Live[Near]->GetAge())) // not on every tick of a beam held still
+		if (FPressureIceRules::ShouldRefresh(Facing[Near]->GetAge())) // not on every tick of a beam held still
 		{
-			Live[Near]->ServerRefresh();
-			Patches.Remove(Live[Near]);
-			Patches.Add(Live[Near]); // freshest last, so the oldest is always found first
+			Facing[Near]->ServerRefresh();
+			Patches.Remove(Facing[Near]);
+			Patches.Add(Facing[Near]); // freshest last, so the oldest is always found first
 		}
 		return;
 	}

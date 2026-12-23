@@ -20,7 +20,9 @@ public:
 
 	/** Is this floor point (the bottom of a capsule) on a patch? */
 	bool IsOnIce(const FVector& Foot) const;
-	/** Server: the beam landed on a floor at At (Normal: the floor's, unit). Floors steeper than WalkableFloorZ take none. */
+	/** Is this point on a wall (Normal: the wall's, unit) on a patch? */
+	bool IsOnWallIce(const FVector& Point, const FVector& Normal) const;
+	/** Server: the beam landed on a surface at At (Normal: the surface's, unit). See FPressureIceRules::TakesIce. */
 	void ServerPaint(AActor* Painter, const FVector& At, const FVector& Normal, float WalkableFloorZ);
 
 	void Register(APressureIcePatch* Patch);
@@ -28,6 +30,7 @@ public:
 	int32 Num() const { return Patches.Num(); }
 
 private:
+	bool IsOnPatch(const APressureIcePatch& Patch, const FVector& Point) const;
 	/** Oldest first: patches are added as they are laid and moved to the end when refreshed. */
 	TArray<TWeakObjectPtr<APressureIcePatch>> Patches;
 };

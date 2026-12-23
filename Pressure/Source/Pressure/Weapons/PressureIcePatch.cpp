@@ -1,4 +1,4 @@
-// PRESSURE - one patch of Freeze Ray floor ice.
+// PRESSURE - one patch of Freeze Ray ice.
 
 #include "Weapons/PressureIcePatch.h"
 #include "Weapons/PressureIce.h"
@@ -106,12 +106,18 @@ void APressureIcePatch::BeginPlay()
 	if (GetNetMode() != NM_DedicatedServer)
 	{
 		LaidAt = GetWorld()->GetTimeSeconds();
-		// Made by Scripts/make_ice_patch_material.py: its pattern comes from the world, so overlapping patches read as one sheet.
+		// Made by Scripts/make_ice_patch_material.py: its pattern comes from the world (along those axes), so overlapping patches read as one sheet.
 		// Already in memory (UPressurePreloadSubsystem). Not found in the constructor: that would stop the script replacing it.
 		FrostPaint = Frost->CreateDynamicMaterialInstance(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Pressure/Effects/M_IcePatch.M_IcePatch")));
+		if (FrostPaint)
+		{
+			const FPressureIceRules::FAxes Own = FPressureIceRules::Axes(GetActorUpVector());
+			FrostPaint->SetVectorParameterValue(TEXT("AxisA"), FLinearColor(Own.A));
+			FrostPaint->SetVectorParameterValue(TEXT("AxisB"), FLinearColor(Own.B));
+		}
 		if (FrostPaint && Reach.Num() == FPressureIceRules::Spokes)
 		{
-			// The spokes' lengths in world XY, four to a parameter.
+			// The spokes' lengths in the patch's own axes, four to a parameter.
 			float Ends[FPressureIceRules::Spokes];
 			for (int32 i = 0; i < FPressureIceRules::Spokes; ++i) { Ends[i] = FPressureIceRules::SpokeEnd(i, Reach[i], GetActorUpVector()).Size(); }
 			for (int32 i = 0; i < 4; ++i)

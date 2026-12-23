@@ -1,5 +1,6 @@
-// PRESSURE - floor ice (2026-12-21): the Freeze Ray leaves round patches where its beam lands on a floor. Ice keeps your
-// speed: friction and braking nearly vanish and a slide stops losing speed. It adds no speed and leaves the cap alone.
+// PRESSURE - ice (2026-12-21): the Freeze Ray leaves round patches where its beam lands on a floor or a wall. Floor ice keeps
+// your speed: friction and braking nearly vanish and a slide stops losing speed. Wall ice (2026-12-23) keeps your height: you
+// don't sink while you wall run along it. Neither adds speed, and the cap stays.
 // Pure rules, unit-tested (Tests/PressureIceTest.cpp).
 
 #pragma once
@@ -22,8 +23,27 @@ struct FPressureIceRules
 	/** Ground friction and walking braking on ice, of what they are off it. */
 	static constexpr float GripScale = 0.1f;
 
-	/** Floors take ice; walls, ceilings and too-steep slopes don't. Normal is the hit surface's, unit length. */
-	static bool TakesIce(const FVector& Normal, float WalkableFloorZ) { return Normal.Z >= WalkableFloorZ; }
+	/** A wall is what you can wall run on: 75 degrees or steeper (the movement's MaxWallNormalZ). */
+	static constexpr float MaxWallZ = 0.2588f;
+	static bool IsWall(const FVector& Normal) { return FMath::Abs(Normal.Z) < MaxWallZ; }
+	/** Floors and walls take ice; ceilings and the slopes in between don't. Normal is the hit surface's, unit length. */
+	static bool TakesIce(const FVector& Normal, float WalkableFloorZ) { return Normal.Z >= WalkableFloorZ || IsWall(Normal); }
+	/** Do two surfaces face much the same way? Not a wall and the floor at its foot, nor the two sides of a thin wall. */
+	static bool SameFace(const FVector& A, const FVector& B) { return IsWall(A) == IsWall(B) && FVector::DotProduct(A, B) > 0.7; }
+
+	/** A patch's own 2D axes. A floor's are world X and Y, whatever its slope; a wall's run along it and up it. Out is the way
+	 *  the surface is seen flat from. Neighbouring patches share them, so their crystals line up (as in the material). */
+	struct FAxes
+	{
+		FVector A, B, Out;
+		FVector2D Flat(const FVector& V) const { return FVector2D(FVector::DotProduct(V, A), FVector::DotProduct(V, B)); }
+	};
+	static FAxes Axes(const FVector& Up)
+	{
+		if (!IsWall(Up)) { return { FVector::XAxisVector, FVector::YAxisVector, FVector::ZAxisVector }; }
+		const FVector Out = Up.GetSafeNormal2D();
+		return { FVector::CrossProduct(FVector::ZAxisVector, Out), FVector::ZAxisVector, Out };
+	}
 
 	/** Up is the floor's normal where the patch lies: on a ramp the ice is as wide along the slope as on the flat. */
 	static bool IsOnPatch(const FVector& Foot, const FVector& Centre, const FVector& Up = FVector::UpVector)
@@ -37,25 +57,26 @@ struct FPressureIceRules
 	 *  keeps how much of the full Radius each reaches (255 = all of it); between two spokes the edge is a straight line, so a
 	 *  straight ledge comes out straight. The material (Scripts/make_ice_patch_material.py) cuts the picture the same way. */
 	static constexpr int32 Spokes = 16;
-	/** The spoke's full length along the patch's own plane, from its centre. Its bearing is in world XY. */
+	/** The spoke's full length along the patch's own plane, from its centre. Its bearing is in the patch's Axes. */
 	static FVector Spoke(int32 Index, const FVector& Up)
 	{
 		const float Angle = UE_TWO_PI * Index / Spokes;
-		const FVector Flat(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
-		return (Flat - FVector::UpVector * (FVector::DotProduct(Flat, Up) / FMath::Max(Up.Z, 0.01))).GetSafeNormal() * Radius;
+		const FAxes Own = Axes(Up);
+		const FVector Flat = Own.A * FMath::Cos(Angle) + Own.B * FMath::Sin(Angle);
+		return (Flat - Own.Out * (FVector::DotProduct(Flat, Up) / FMath::Max(FVector::DotProduct(Own.Out, Up), 0.01))).GetSafeNormal() * Radius;
 	}
-	/** Where the spoke ends in world XY, from the centre. A full one goes slightly past the disc, so the lines between never cut it. */
+	/** Where the spoke ends in the patch's Axes, from the centre. A full one goes slightly past the disc, so the lines between never cut it. */
 	static FVector2D SpokeEnd(int32 Index, uint8 Reach, const FVector& Up)
 	{
-		return FVector2D(Spoke(Index, Up)) * (Reach == 255 ? 1.03f : Reach / 255.f);
+		return Axes(Up).Flat(Spoke(Index, Up)) * (Reach == 255 ? 1.03f : Reach / 255.f);
 	}
-	/** Is this point within the part of the patch that has floor under it? No reaches: all of it has. */
+	/** Is this point within the part of the patch that has floor (or wall) under it? No reaches: all of it has. */
 	static bool HasFloor(const FVector& Foot, const FVector& Centre, const FVector& Up, TConstArrayView<uint8> Reach)
 	{
 		if (Reach.Num() != Spokes) { return true; }
 		// Straight down onto the patch's plane along its normal, then between which two spokes?
 		const FVector Off = Foot - Centre;
-		const FVector2D P(Off - Up * FVector::DotProduct(Off, Up));
+		const FVector2D P = Axes(Up).Flat(Off - Up * FVector::DotProduct(Off, Up));
 		const double Turn = FMath::Atan2(P.Y, P.X) / UE_DOUBLE_TWO_PI;
 		const int32 I = FMath::FloorToInt32((Turn < 0.0 ? Turn + 1.0 : Turn) * Spokes) % Spokes;
 		const int32 J = (I + 1) % Spokes;
@@ -97,6 +118,13 @@ struct FPressureIceRules
 	static float SlideBraking(float Base, bool bOnIce) { return bOnIce ? 0.f : Base; }
 	/** How much of the slide's glide time a frame uses up: none on ice, so the late friction never starts while you stay on it. */
 	static float GlideTimeStep(float DeltaSeconds, bool bOnIce) { return bOnIce ? 0.f : DeltaSeconds; }
+
+	/** Your vertical speed after DeltaSeconds of holding along an icy wall: a rise ends as usual, but you never sink, and a sink
+	 *  you came in with is stopped at full Gravity (cm/s2, positive) rather than cut dead. Rising is what the rise's own gravity left. */
+	static float WallFall(float Before, float Rising, float Gravity, float DeltaSeconds)
+	{
+		return Before > 0.f ? FMath::Max(Rising, 0.f) : FMath::Min(Before + Gravity * DeltaSeconds, 0.f);
+	}
 
 	/** The Freeze Ray's skill move, Skate: a beam hit landed while you slide on ice at SkateSpeed or more. Once per slide:
 	 *  Slide counts your slides, LastSkateSlide is the one that last earned it. */

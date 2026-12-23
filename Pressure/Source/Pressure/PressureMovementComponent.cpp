@@ -216,6 +216,7 @@ namespace
 
 	/** Walls steeper than this count for wall running / wall jumping (|normal.Z| below it). */
 	constexpr float MaxWallNormalZ = 0.2588f; // cos 75 degrees: at 75 and steeper, a wall ride has priority
+	static_assert(MaxWallNormalZ == FPressureIceRules::MaxWallZ, "ice goes on the walls you can run on");
 }
 
 UPressureMovementComponent::UPressureMovementComponent()
@@ -397,6 +398,15 @@ bool UPressureMovementComponent::IsOnIce() const
 	}
 	// The replicated patches: the same on the client's prediction and replay as on the server.
 	return Ice->IsOnIce(UpdatedComponent->GetComponentLocation() - FVector(0.f, 0.f, CapsuleHalfHeight()));
+}
+
+bool UPressureMovementComponent::IsOnWallIce(const FHitResult& Wall) const
+{
+	const UPressureIceSubsystem* Ice = UPressureIceSubsystem::Get(GetWorld());
+	if (!Ice || Ice->Num() == 0) { return false; }
+	// Anywhere from your shins to your shoulders counts: patches are round, and you can't choose your height to the centimetre.
+	const FVector Point = Wall.ImpactPoint, Side(0.f, 0.f, CapsuleHalfHeight() * 0.6f);
+	return Ice->IsOnWallIce(Point, Wall.ImpactNormal) || Ice->IsOnWallIce(Point + Side, Wall.ImpactNormal) || Ice->IsOnWallIce(Point - Side, Wall.ImpactNormal);
 }
 
 void UPressureMovementComponent::BeginPlay()
@@ -1298,7 +1308,9 @@ void UPressureMovementComponent::PhysWallRun(float deltaTime, int32 Iterations)
 			&& FVector::DotProduct(Acceleration.GetSafeNormal(), Velocity.GetSafeNormal2D()) > 0.5f;
 		const float WallGravityScale = Velocity.Z > 0.f ? WallRunGravityScaleRising
 			: (bHoldingAlongWall ? WallRunGravityScaleHolding : WallRunGravityScaleIdle);
+		const float BeforeFall = Velocity.Z;
 		Velocity.Z += GetGravityZ() * WallGravityScale * TimeTick;
+		if (bHoldingAlongWall && IsOnWallIce(WallHit)) { Velocity.Z = FPressureIceRules::WallFall(BeforeFall, Velocity.Z, -GetGravityZ(), TimeTick); }
 
 		if (Velocity.SizeSquared2D() < FMath::Square(MinWallRunSpeed) || Velocity.Z < -MaxVerticalWallRunSpeed)
 		{
