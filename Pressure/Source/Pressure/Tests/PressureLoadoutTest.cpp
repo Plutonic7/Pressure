@@ -3,6 +3,7 @@
 #include "Misc/AutomationTest.h"
 #include "Combat/PressureRules.h"
 #include "Weapons/PressureLoadout.h"
+#include "UI/PressureWeaponCard.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -162,6 +163,14 @@ bool FLoadoutAnySlot::RunTest(const FString&)
 			TestTrue(TEXT("and there are never two of it"), LR::IsValidLoadout(L));
 			TestEqual(TEXT("one carried elsewhere trades places, so the old weapon stays"), LR::Holds(L, Was), bCarried);
 		}
+	}
+	// Every weapon in the game is offered, with a line on its card (the freeze ray, 2026-12-21, was nearly left out).
+	for (int32 w = 0; w < static_cast<int32>(LW::Count); ++w)
+	{
+		const LW W = static_cast<LW>(w);
+		if (W == LW::Melee) { continue; } // on its own key
+		TestTrue(FString::Printf(TEXT("%s offered"), FPressureArsenalRules::Spec(W).Name), LR::CanPick(W));
+		TestFalse(FString::Printf(TEXT("%s has card text"), FPressureArsenalRules::Spec(W).Name), PressureWeaponCard::Blurb(W).IsEmpty());
 	}
 	LW L[LR::LoadoutSize];
 	LR::DefaultLoadout(L);

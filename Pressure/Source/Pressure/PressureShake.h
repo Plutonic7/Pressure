@@ -47,12 +47,13 @@ struct FPressureShakeRules
 			0.42f, // SniperRifle: one big kick per bolt
 			0.f,   // ChainHook: a throw
 			0.05f, // MachineGun: per round, 12.5 a second; HeldCap keeps it from building
+			0.01f, // FreezeRay: per tick, a steady hiss rather than a kick
 		};
 		static_assert(UE_ARRAY_COUNT(Kicks) == static_cast<int32>(EPressureWeapon::Count), "one kick per weapon");
 		return W < EPressureWeapon::Count ? Kicks[static_cast<int32>(W)] : 0.f;
 	}
 	/** A held weapon's kicks never stack its shake past this, however long you hold the trigger. */
-	static float HeldCap(EPressureWeapon W) { return W == EPressureWeapon::LightningGun ? 0.2f : W == EPressureWeapon::AssaultRifle ? 0.3f : W == EPressureWeapon::MachineGun ? 0.35f : 1.f; }
+	static float HeldCap(EPressureWeapon W) { return W == EPressureWeapon::LightningGun ? 0.2f : W == EPressureWeapon::FreezeRay ? 0.1f : W == EPressureWeapon::AssaultRifle ? 0.3f : W == EPressureWeapon::MachineGun ? 0.35f : 1.f; }
 	/** A melee hit landing (or striking a wall). */
 	static constexpr float ContactTrauma = 0.12f;
 	/** A blast Distance from you: full at the centre, nothing past three times its radius. */

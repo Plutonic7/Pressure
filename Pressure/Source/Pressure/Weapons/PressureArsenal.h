@@ -23,6 +23,7 @@ enum class EPressureWeapon : uint8
 	SniperRifle, // 2026-12-20: a scoped bolt-action rifle (Weapons/PressureSniper.h)
 	ChainHook, // 2026-12-20: a thrown hook that drags the enemy to you; alt fire is the meat hook (Weapons/PressureChainHookComponent)
 	MachineGun, // 2026-12-21: a belt-fed machine gun, held down for a long, loose stream of fire
+	FreezeRay, // 2026-12-21: a held beam that chills enemies (Combat/PressureChill.h) and ices the floor (Weapons/PressureIce.h)
 	Count UMETA(Hidden)
 };
 
@@ -65,10 +66,10 @@ struct PRESSURE_API FPressureArsenalRules
 	{
 		static const TCHAR* Plain[] = { TEXT("RIDDLED"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
 			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("PUNCHED"), TEXT("HOOKED"), TEXT("SHOCKED"),
-			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED"), TEXT("PEPPERED"), TEXT("ROLLED"), TEXT("SNIPED"), TEXT("HOOKED"), TEXT("MOWED") };
+			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED"), TEXT("PEPPERED"), TEXT("ROLLED"), TEXT("SNIPED"), TEXT("HOOKED"), TEXT("MOWED"), TEXT("CHILLED") };
 		static const TCHAR* Hot[] = { TEXT("SWISS CHEESED"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
 			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("DECKED"), TEXT("YANKED"), TEXT("FRIED"),
-			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP"), TEXT("SPLATTERED"), TEXT("SNAKE-EYED"), TEXT("DROPPED"), TEXT("REELED IN"), TEXT("MOWED DOWN") };
+			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP"), TEXT("SPLATTERED"), TEXT("SNAKE-EYED"), TEXT("DROPPED"), TEXT("REELED IN"), TEXT("MOWED DOWN"), TEXT("FROSTBITTEN") };
 		static_assert(UE_ARRAY_COUNT(Plain) == static_cast<int32>(EPressureWeapon::Count) && UE_ARRAY_COUNT(Hot) == UE_ARRAY_COUNT(Plain), "one word per weapon");
 		const int32 I = FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1);
 		return Rank >= 2 ? Hot[I] : Plain[I];
@@ -103,6 +104,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::AssaultRifle:
 		case EPressureWeapon::StakeGun:        return 0.72f;
 		case EPressureWeapon::LightningGun:
+		case EPressureWeapon::FreezeRay:
 		case EPressureWeapon::GrenadeLauncher:
 		case EPressureWeapon::ReactorOrb:      return 0.65f;
 		case EPressureWeapon::BoneDie:         return 0.5f; // the model is a true 14 cm die; in the fist it reads at the old 7 cm
@@ -139,6 +141,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Nailgun:         return Pistol(-2.5f, -5.8f, 0.268f, 2.5f, 2.5f);
 		case EPressureWeapon::Railcannon:      return Pistol(-6.6f, -5.2f, 0.268f, 2.5f, 2.5f);
 		case EPressureWeapon::LightningGun:    return Pistol(-1.7f, -6.2f, 0.287f, 2.9f, 2.5f);
+		case EPressureWeapon::FreezeRay:       return Pistol(-1.8f, -6.2f, 0.287f, 2.8f, 2.4f); // Astra's 2026-12-21 blockout: leans back 16 degrees (unfitted)
 		case EPressureWeapon::GrenadeLauncher: return Pistol(-3.8f, -8.8f, 0.445f, 3.f, 2.5f);
 		case EPressureWeapon::StakeGun:        return Pistol(-2.4f, -7.4f, 0.344f, 2.7f, 2.4f);
 		case EPressureWeapon::ReactorOrb:      return Pistol(-3.4f, -9.5f, 0.364f, 3.2f, 2.7f);
@@ -189,6 +192,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::ChainHook:       return { {8, 0, 0}, UpGrip, Across, 3.f, 0.f }; // the chain coiled ahead of the grip (no model yet)
 		case EPressureWeapon::Nailgun:         return { {28, 0, 2.2}, UpGrip, Across, 3.f, 0.f };
 		case EPressureWeapon::LightningGun:    return { {26, 0, -2.8}, UpGrip, Across, 8.6f, 0.f };
+		case EPressureWeapon::FreezeRay:       return { {26, 0, -3}, UpGrip, Across, 4.f, 0.f }; // under the condenser barrel (unfitted)
 		case EPressureWeapon::GrenadeLauncher: return { {45, 0, -1.6}, UpGrip, Across, 9.f, 0.f };
 		case EPressureWeapon::RocketArm:
 		case EPressureWeapon::FlameArm:        return { {30, 0, -8}, UpGrip, Across, 6.f, 0.f };
@@ -298,6 +302,7 @@ struct PRESSURE_API FPressureArsenalRules
 			{ {-10, 10, -45}, {-25, 0, 20}, 0.f, 0.f, 1.2f },     // SniperRifle: hauled up, heavy
 			{ {0, 15, -40}, {0, 0, -60}, 0.f, 0.f, 1.6f },        // ChainHook: swung up on its chain
 			{ {-25, 15, -60}, {-60, 0, 10}, 0.f, 0.f, 1.1f },     // MachineGun: heaved up from the hip, heavy
+			{ {-20, 10, -50}, {-60, 10, 0}, 0.f, 0.f, 1.4f },     // FreezeRay: swung up from below, the coolant tank sloshing
 		};
 		static_assert(UE_ARRAY_COUNT(Styles) == static_cast<int32>(EPressureWeapon::Count), "one style per attack");
 		return Styles[FMath::Min<int32>(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];

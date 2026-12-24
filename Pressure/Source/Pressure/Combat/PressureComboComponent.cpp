@@ -385,6 +385,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 				: Strike.Trick == EPressureTrick::Orb ? TEXT("ORB SHOT")
 				: Strike.Bonus == EPressureTrick::Pin ? TEXT("PINNED")
 				: Strike.Bonus == EPressureTrick::Transform ? TEXT("TRICK CLEAVE")
+				: Strike.Bonus == EPressureTrick::Skate ? TEXT("SKATE")
 				: FString(FPressureArsenalRules::HitWord(Strike.Attack, State.Rank));
 			ClientFeed(Strike.Attack, Strike.Landed, Strike.Bonus != EPressureTrick::Count || Strike.Trick != EPressureTrick::Count, Label);
 		}

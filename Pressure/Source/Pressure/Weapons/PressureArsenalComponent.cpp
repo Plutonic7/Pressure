@@ -5,6 +5,10 @@
 #include "AnimationRuntime.h"
 #include "Camera/CameraComponent.h"
 #include "Combat/PressureComboComponent.h"
+#include "Combat/PressureChillComponent.h"
+#include "Weapons/PressureIceSubsystem.h"
+#include "Weapons/PressureIce.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Weapons/PressureLoadout.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DecalComponent.h"
@@ -58,8 +62,11 @@ namespace
 	// Placeholder block per weapon (cm: length, width, height), so you can tell them apart until the art exists.
 	const FVector BlockSizes[] = { {44, 4, 14}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
 		{20, 2, 5}, {16, 10, 10}, {32, 12, 12}, {28, 4, 22}, {8, 8, 2}, {70, 3, 10}, {40, 2, 4}, {10, 10, 10}, {30, 12, 14},
-		{36, 14, 16}, {56, 8, 12}, {50, 18, 18}, {40, 4, 18}, {26, 12, 9}, {7, 7, 7}, {110, 6, 14}, {20, 8, 20}, {100, 10, 20} };
+		{36, 14, 16}, {56, 8, 12}, {50, 18, 18}, {40, 4, 18}, {26, 12, 9}, {7, 7, 7}, {110, 6, 14}, {20, 8, 20}, {100, 10, 20}, {52, 10, 16} };
 	static_assert(UE_ARRAY_COUNT(BlockSizes) == static_cast<int32>(EPressureWeapon::Count), "one block per attack");
+
+	/** The held beams: the lightning gun and the freeze ray. */
+	bool IsBeamWeapon(EPressureWeapon W) { return W < EPressureWeapon::Count && FPressureArsenalRules::Spec(W).Mode == EPressureFireMode::Beam; }
 
 	FString AssetPath(EPressureWeapon W, const TCHAR* Prefix, const TCHAR* Suffix)
 	{
@@ -373,14 +380,17 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 			{TEXT("S_Blast"), 0.9f}, // sawed-off: a deep, flat blast
 			{TEXT("S_Throw"), 1.4f}, {TEXT("S_Shot"), 0.55f}, // bone die: a light toss; sniper: a deep crack
 			{nullptr, 1.f}, // chain hook: its component plays the throw
-			{TEXT("S_Shot"), 0.9f} }; // machine gun: a heavier rifle report
+			{TEXT("S_Shot"), 0.9f}, // machine gun: a heavier rifle report
+			{nullptr, 1.f} }; // freeze ray (Beam below)
 		static_assert(UE_ARRAY_COUNT(Sounds) == static_cast<int32>(EPressureWeapon::Count), "one fire sound per weapon (null = none)");
-		// The lightning gun ticks 20 times a second: a high, quiet crackle at most every BeamSoundGap, not a sound per tick.
+		// The beams tick 20 times a second: a quiet sound at most every BeamSoundGap, not one per tick. The lightning gun
+		// crackles high; the freeze ray hisses lower, like coolant venting.
 		static const FFireSound Beam = { TEXT("S_Flame"), 2.2f };
+		static const FFireSound FrostBeam = { TEXT("S_Flame"), 1.35f };
 		constexpr float BeamSoundGap = 0.2f;
 		const int32 I = static_cast<int32>(W);
-		const bool bBeam = W == EPressureWeapon::LightningGun;
-		const FFireSound* Fire = bBeam ? &Beam : I < UE_ARRAY_COUNT(Sounds) && Sounds[I].Name ? &Sounds[I] : nullptr;
+		const bool bBeam = IsBeamWeapon(W);
+		const FFireSound* Fire = bBeam ? (W == EPressureWeapon::FreezeRay ? &FrostBeam : &Beam) : I < UE_ARRAY_COUNT(Sounds) && Sounds[I].Name ? &Sounds[I] : nullptr;
 		const APressureCharacter* Shooter = Character();
 		if (bBeam && FireSwingStart - LastBeamSound < BeamSoundGap)
 		{
@@ -445,7 +455,7 @@ void UPressureArsenalComponent::MulticastTracers_Implementation(EPressureWeapon 
 		Thickness = 1.f; // thin, quick streaks: it fires 9 a second
 		Life = 0.07f;
 	}
-	else if (W == EPressureWeapon::LightningGun)
+	else if (IsBeamWeapon(W))
 	{
 		// The beam is drawn every frame by UpdateBeam: for other players' beams a tick only says it is still on.
 		BeamSeenAt = GetWorld()->GetTimeSeconds();
@@ -636,7 +646,7 @@ void UPressureArsenalComponent::FirePressed()
 		return;
 	}
 	// Say why the weapon cannot fire.
-	if (FPressureRules::IsIntermediate(Switch.Weapon) && GetCooldownLeft(Switch.Weapon) > 0.f)
+	if (FPressureRules::IsIntermediate(Switch.Weapon) && !IsBeamWeapon(Switch.Weapon) && GetCooldownLeft(Switch.Weapon) > 0.f) // a held beam only has a fire rate
 	{
 		HUD->ShowNotice(TEXT("COOLING DOWN"));
 	}
@@ -1439,24 +1449,50 @@ void UPressureArsenalComponent::ServerBeam(const FVector& Origin, const FVector&
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
 	APressureCharacter* Owner = Character();
 	FVector End;
-	FHitResult Hit;
-	const bool bTouching = TraceBeam(Origin, Dir, End, Hit);
+	FHitResult Hit, Wall;
+	const bool bTouching = TraceBeam(Origin, Dir, End, Hit, W, &Wall);
 	MulticastTracers(W, { FVector_NetQuantize(End) });
 	// No bullet holes: twenty a second would paper the wall.
-	if (!bTouching || !Hit.GetActor())
+	if (bTouching && Hit.GetActor())
 	{
+		AActor* Victim = Hit.GetActor();
+		FPressureStrike Strike;
+		Strike.Victim = Victim;
+		Strike.Attack = W;
+		Strike.SourceRank = Owner->GetCombo()->GetRank();
+		Strike.Point = Hit.ImpactPoint;
+		Strike.Dir = Dir;
+		Strike.DamageScale = Spec.DamageScale;
+		// Damage every tick; a combo hit at most every BeamHitEvery (Quinn 2026-12-16), so a held beam can't flood the meter.
+		Strike.bCountHit = FPressureArsenalRules::BeamCountsHit(ServerBeamCounted, GetWorld()->GetTimeSeconds());
+		// Skate: a counted freeze ray hit while you slide on ice at speed, once per slide.
+		if (const UPressureMovementComponent* Move = Owner->GetPressureMovement(); W == EPressureWeapon::FreezeRay && Strike.bCountHit && Move
+			&& FPressureIceRules::IsSkate(Move->IsSliding() && Move->IsOnIce(), Move->Velocity.Size2D(), Move->GetSlideCount(), LastSkateSlide))
+		{
+			Strike.Bonus = EPressureTrick::Skate;
+			LastSkateSlide = Move->GetSlideCount();
+		}
+		// The freeze ray chills whoever it hits, players and dummies alike. Before the damage, so a tick that kills leaves
+		// no Chill behind on the body (death clears it).
+		if (W == EPressureWeapon::FreezeRay)
+		{
+			if (UPressureChillComponent* Chill = Victim->FindComponentByClass<UPressureChillComponent>()) { Chill->ServerHit(); }
+		}
+		Owner->GetCombo()->ServerStrike(Strike);
 		return;
 	}
-	FPressureStrike Strike;
-	Strike.Victim = Hit.GetActor();
-	Strike.Attack = W;
-	Strike.SourceRank = Owner->GetCombo()->GetRank();
-	Strike.Point = Hit.ImpactPoint;
-	Strike.Dir = Dir;
-	Strike.DamageScale = Spec.DamageScale;
-	// Damage every tick; a combo hit at most every BeamHitEvery (Quinn 2026-12-16), so a held beam can't flood the meter.
-	Strike.bCountHit = FPressureArsenalRules::BeamCountsHit(ServerBeamCounted, GetWorld()->GetTimeSeconds());
-	Owner->GetCombo()->ServerStrike(Strike);
+	// A freeze ray tick that hit nobody and ended on a floor leaves ice there (Weapons/PressureIce.h). Ice may form under a
+	// teammate the beam passes through, never on a player or a dummy.
+	AActor* Surface = Wall.GetActor();
+	if (W == EPressureWeapon::FreezeRay && Wall.bBlockingHit && !Cast<APawn>(Surface)
+		&& !(Surface && Surface->FindComponentByClass<UPressureChillComponent>()))
+	{
+		if (UPressureIceSubsystem* Ice = UPressureIceSubsystem::Get(GetWorld()))
+		{
+			const UCharacterMovementComponent* Move = Owner->GetCharacterMovement();
+			Ice->ServerPaint(Owner, FVector(Wall.ImpactPoint), Wall.ImpactNormal, Move ? Move->GetWalkableFloorZ() : 0.71f);
+		}
+	}
 }
 
 void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector& Dir, EPressureWeapon W, float DamageScale, bool bFlip)

@@ -45,6 +45,14 @@ Last checked against the code and assets: 2026-12-21.
   - Steering during the whirlwind has not been tried by hand.
   - No menu picture.
 
+- [ ] **Freeze Ray** (new, 2026-12-22)
+  - Blockout model. Needs an Ashen Forge version.
+  - The left hand's grip is not fitted.
+  - No menu picture.
+  - Ice laid right under a joined player nudges them (up to about 9 cm at 100 ms of lag).
+  - Its beam has not been checked as seen on another player.
+  - Wall ice (2026-12-23) stops you sinking on a wall run. Not yet played by hand.
+
 ### Finished model, no menu picture
 
 Each of these needs a picture in the LOADOUT menu. Other work is listed where it is known.
@@ -81,8 +89,8 @@ Each of these needs a picture in the LOADOUT menu. Other work is listed where it
 
 ## Work that covers many weapons
 
-- **Two-player testing.** No recent weapon has been tested in a match with two players: Chain Hook, Machine Gun, Sniper Rifle, Sawed-Off, Bone Die and Greatsword.
-- **Menu pictures.** 17 of the 24 loadout weapons have none. Add `Pressure/Content/Pressure/UI/LoadoutIcons/<name in code>.png` and the menu finds it by name.
+- **Two-player testing.** No recent weapon has been tested in a match with two players: Chain Hook, Machine Gun, Sniper Rifle, Sawed-Off, Bone Die, Greatsword and Freeze Ray.
+- **Menu pictures.** 18 of the 25 loadout weapons have none. Add `Pressure/Content/Pressure/UI/LoadoutIcons/<name in code>.png` and the menu finds it by name.
 - **Sounds.** All the weapons share a small set of firing sounds, played at different pitches, so many sound alike. The list is `Sounds[]` in `PressureArsenalComponent.cpp`. Quinn decides which weapons need their own.
 
 ## Where things are

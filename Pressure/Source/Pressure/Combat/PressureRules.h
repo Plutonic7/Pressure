@@ -9,7 +9,7 @@
 
 /** Tricks (2026-12-16 added): Grenade and Orb are your own grenade or reactor orb shot out of the air (rank jumps, like Rocket);
  *  Pin is a stake that nails someone to a wall and Transform a trick cleaver flip that lands (bonuses, like Coin). */
-enum class EPressureTrick : uint8 { Rocket, Greatsword, Coin, Grenade, Orb, Pin, Transform, Count };
+enum class EPressureTrick : uint8 { Rocket, Greatsword, Coin, Grenade, Orb, Pin, Transform, Skate, Count }; // Skate: the freeze ray, 2026-12-21
 /** WallRun, Slide and Grapple are held (points per second); DoubleJump to SlideHop and JumpPad are one-off bursts; Momentum is paid by speed. */
 enum class EPressureMoveKind : uint8 { WallRun, Slide, Grapple, DoubleJump, Dash, Mantle, WallBounce, SlideHop, Momentum, JumpPad, Count };
 
@@ -50,7 +50,7 @@ struct FPressureRules
 		{
 		case EPressureWeapon::HandCannon: case EPressureWeapon::SuperShotgun: case EPressureWeapon::Nailgun:
 		case EPressureWeapon::RocketArm: case EPressureWeapon::Axe: case EPressureWeapon::Coin:
-		case EPressureWeapon::GrenadeLauncher: case EPressureWeapon::StakeGun: return 2;
+		case EPressureWeapon::GrenadeLauncher: case EPressureWeapon::StakeGun: case EPressureWeapon::FreezeRay: return 2;
 		case EPressureWeapon::Railcannon: case EPressureWeapon::Greatsword: case EPressureWeapon::ReactorOrb: return 6;
 		default: return 1;
 		}

@@ -113,6 +113,8 @@ private:
 	// ---- match-only panels (maps with objective markers)
 	bool HasObjectives() const { return Markers.Num() > 0; }
 	void DrawNameplates();
+	/** The Freeze Ray's Chill as a pale blue strip under a head's pressure strip, centred on P (2026-12-21). */
+	void DrawChillBar(const FVector& P, float Chill);
 	void DrawObjectiveStrip();
 	void DrawBanner();
 	void DrawMinimap();

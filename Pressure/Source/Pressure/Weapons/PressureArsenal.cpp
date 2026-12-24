@@ -51,6 +51,9 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		// 2026-12-21. Belt-fed: held down it fires 12.5 rounds a second, looser than the rifle and a little harder per second
 		// (0.28 x 12.5 = 3.5 hits' worth, the rifle's 0.33 x 9 = 3). Each round charges the combo meter as the rifle's do.
 		{ TEXT("MACHINE GUN"),     TEXT("MGUN"), M::Hitscan,     1, 2.5f, 0.08f, 10000.f, false, false, 0, 0.f,   0.f,   0.f,     0.f, 0.28f, 0.3f },
+		// 2026-12-21. A held beam like the lightning gun's, 12 m long: a little damage, Chill on whoever it hits and ice where it
+		// lands on a floor. Half the combo per hit, since an Intermediate scores double: it charges the meter like the lightning gun.
+		{ TEXT("FREEZE RAY"),      TEXT("FRZE"), M::Beam,        1,  0.f, 0.05f,  1200.f, false, false, 0, 0.f,   0.f,   0.f,     0.f, 0.1f, 0.5f },
 	};
 	static_assert(UE_ARRAY_COUNT(Specs) == static_cast<int32>(EPressureWeapon::Count), "one spec per weapon");
 	return Specs[FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];

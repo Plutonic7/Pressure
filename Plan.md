@@ -86,7 +86,7 @@ This builds on the 18 Dec Design Bible update. Where the two differ, this note i
 ## 5. Weapons and loadout
 - Seven active slots plus two tools that are always carried.
 - Slots 1–4 (Light): any 4 of the 7. Assault Rifle, Shotgun, Throwing Knives, Kusarigama, Flame Arm, Lightning Gun, Trick Cleaver.
-- Slots 5–6 (Intermediate): a draft of 2 from 5 random, done in 15 s during the load. They unlock at your first S. Hand Cannon, Super Shotgun, Nailgun, Rocket Arm, Axe, Coin, Grenade Launcher, Stake Gun.
+- Slots 5–6 (Intermediate): a draft of 2 from 5 random, done in 15 s during the load. They unlock at your first S. Hand Cannon, Super Shotgun, Nailgun, Rocket Arm, Axe, Coin, Grenade Launcher, Stake Gun, Freeze Ray (2026-12-21: a held beam that chills and ices the floor; docs/plans/2026-12-21-freeze-ray-design.md).
 - Slot 7 (Advanced): from the map pickup, or permanent after 10 ult kills. Railcannon, Greatsword, Reactor Orb.
 - Always carried: Shoto (V; parry, bat, coin split, post-parry cut) and Grapple (Q; 15 m tether, belt bounce).
 - Unlocks: you start with four easy Lights (Assault Rifle, Shotgun, Throwing Knives, Lightning Gun). The rest unlock by level over 5–10 hours. Advanced weapons are available as pickups from the first match.

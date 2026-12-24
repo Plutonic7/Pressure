@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Combat/PressureComboComponent.h"
+#include "Combat/PressureChillComponent.h"
 #include "EngineUtils.h"
 #include "PressureCharacter.h"
 #include "PressureProjectile.h"
@@ -38,6 +39,7 @@ APressureTarget::APressureTarget()
 	USceneComponent* Floor = CreateDefaultSubobject<USceneComponent>(TEXT("Floor"));
 	RootComponent = Floor;
 	Capsule = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
+	CreateDefaultSubobject<UPressureChillComponent>(TEXT("Chill")); // takes the Freeze Ray's Chill and shows the bar, so it can be tried here
 	Capsule->InitCapsuleSize(35.f, 100.f);
 	Capsule->SetCollisionProfileName(TEXT("Pawn")); // shots, saw and splash look for pawns
 	Capsule->SetRelativeLocation(FVector(0.f, 0.f, 100.f));

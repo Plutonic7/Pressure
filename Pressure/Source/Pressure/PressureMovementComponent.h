@@ -465,6 +465,8 @@ public:
 	void SetMonkeyBarState(const FMonkeyBarState& In) { Bar = In; }
 
 	float GetSlideElapsed() const { return SlideElapsed; }
+	/** How many slides you have started: the Freeze Ray's Skate is earned once per slide. Server-read only. */
+	int32 GetSlideCount() const { return SlideCount; }
 	void SetSlideElapsed(float In) { SlideElapsed = In; }
 
 	// ---------------------------------------------------------------- state queries
@@ -513,6 +515,8 @@ public:
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
+	virtual void ServerMove_PerformMovement(const FCharacterNetworkMoveData& MoveData) override;
+	virtual bool ClientUpdatePositionAfterServerUpdate() override;
 	virtual bool IsMovingOnGround() const override;
 	virtual float GetMaxSpeed() const override;
 	virtual void BeginPlay() override;
@@ -555,6 +559,24 @@ public:
 	 *  losses, keeps After's direction (steering still works at the cap) and After's Z. Cap <= 0: no-op.
 	 */
 	static FVector ApplySoftCap(const FVector& VelocityBefore, const FVector& VelocityAfter, float Cap);
+
+	/**
+	 *  The horizontal speed cap with Chill (2026-12-21): clamps to Cap as always, then any speed over Cap * ChillScale bleeds
+	 *  away (FPressureChillRules::BleedSpeed) instead of being cut, so a chilled slide, grapple or dash carries on, slower.
+	 *  Keeps the direction and Z. ChillScale 1: just the old clamp.
+	 */
+	static FVector ApplyChillLimit(const FVector& Velocity, float Cap, float ChillScale, float DeltaTime);
+	/** 1, or less while the Freeze Ray has you chilled. Your Chill as it is now, except while a move is repeated (the server
+	 *  repeating a client's, or a client replaying its own after a correction): then the Chill that move was made with. */
+	float ChillScale() const;
+	/** Your Chill now, as moves are saved and sent with it (FPressureChillHistory::Pack). */
+	uint8 PackedChill() const;
+	/** Moves from here on use this Chill, until it is unset. */
+	void SetMoveChill(TOptional<uint8> Packed) { MoveChill = Packed; }
+	/** On the ground and standing on Freeze Ray ice (Weapons/PressureIceSubsystem.h): it keeps your speed. */
+	bool IsOnIce() const;
+	/** Wall running with your side against Freeze Ray ice on this wall: you don't sink. */
+	bool IsOnWallIce(const FHitResult& Wall) const;
 
 	/**
 	 *  Wall-run entry: turns your full horizontal speed along the wall (the way you were already heading
@@ -666,8 +688,13 @@ private:
 	 *  Like the old single-dash timer, replays don't change it. */
 	float DashChargesFullTime = -1000.f;
 
+	TOptional<uint8> MoveChill;
+	/** Carries each move's Chill to the server (PressureMovementComponent.cpp). */
+	TUniquePtr<FCharacterNetworkMoveDataContainer> MoveDataContainer;
+
 	// Timed movement state: saved in each move and restored on replay (see FSavedMove_Pressure).
 	float DashTimeRemaining = 0.f;
 	float SlideBoostCooldownRemaining = 0.f;
 	float SlideElapsed = 0.f;
+	int32 SlideCount = 0;
 };

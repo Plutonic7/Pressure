@@ -20,7 +20,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSpecs, "Pressure.Arsenal.Specs", Arsena
 bool FArsenalSpecs::RunTest(const FString&)
 {
 	using R = FPressureArsenalRules;
-	TestEqual(TEXT("25 attacks (the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook joined on 2026-12-20, the Machine Gun on 2026-12-21)"), static_cast<int32>(EPressureWeapon::Count), 25);
+	TestEqual(TEXT("26 attacks (the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook joined on 2026-12-20, the Machine Gun and Freeze Ray on 2026-12-21)"), static_cast<int32>(EPressureWeapon::Count), 26);
 	using W = EPressureWeapon;
 	for (const W Basic : { W::AssaultRifle, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm, W::LightningGun, W::TrickCleaver, W::SawedOff })
 	{
@@ -43,12 +43,12 @@ bool FArsenalSpecs::RunTest(const FString&)
 	TestTrue(TEXT("a short beam, like Quake's"), R::Spec(W::LightningGun).Range < 2500.f);
 	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i)
 	{
-		// The held guns deal less per shot: the rifle, the lightning gun and the machine gun.
-		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::LightningGun) && i != static_cast<int32>(W::MachineGun))
+		// The held guns deal less per shot: the rifle, the lightning gun, the machine gun and the freeze ray.
+		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::LightningGun) && i != static_cast<int32>(W::MachineGun) && i != static_cast<int32>(W::FreezeRay))
 		{
 			TestEqual(TEXT("other weapons deal a full hit"), R::Spec(static_cast<W>(i)).DamageScale, 1.f);
 		}
-		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::MachineGun))
+		if (i != static_cast<int32>(W::AssaultRifle) && i != static_cast<int32>(W::MachineGun) && i != static_cast<int32>(W::FreezeRay)) // the freeze ray: half, as an Intermediate scores double
 		{
 			TestEqual(TEXT("and charge a full hit's combo"), R::Spec(static_cast<W>(i)).ComboScale, 1.f);
 		}

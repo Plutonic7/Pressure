@@ -6,6 +6,9 @@
 #include "PressureCharacter.h"
 #include "Combat/PressureComboComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
+#include "Combat/PressureChillComponent.h"
+#include "Weapons/PressureIce.h"
+#include "Weapons/PressureIceSubsystem.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/OverlapResult.h"
@@ -58,6 +61,7 @@ namespace
 		bool bSavedMantling = false;
 		bool bSavedOnBar = false;
 		bool bSavedReeling = false;
+		uint8 SavedChill = 0; // sent with the move, so the server repeats it with the same slow (FPressureChillHistory)
 
 		FSavedMove_Pressure() : bSavedWantsToHop(0), bSavedWantsToSlide(0), bSavedWantsToDash(0), bSavedWantsToGrapple(0) {}
 
@@ -78,6 +82,7 @@ namespace
 			bSavedMantling = false;
 			bSavedOnBar = false;
 			bSavedReeling = false;
+			SavedChill = 0;
 		}
 
 		virtual uint8 GetCompressedFlags() const override
@@ -110,6 +115,7 @@ namespace
 			}
 			return bSavedWantsToHop == Other->bSavedWantsToHop
 				&& bSavedWantsToSlide == Other->bSavedWantsToSlide
+				&& SavedChill == Other->SavedChill
 				&& Super::CanCombineWith(NewMove, InCharacter, MaxDelta);
 		}
 
@@ -132,6 +138,7 @@ namespace
 				bSavedMantling = Move->IsMantling();
 				bSavedOnBar = Move->IsOnMonkeyBar();
 				bSavedReeling = Move->IsReeling();
+				SavedChill = Move->PackedChill();
 			}
 		}
 
@@ -151,6 +158,7 @@ namespace
 				Move->SetMeatHookState(SavedHook);
 				Move->SetMantleState(SavedMantle);
 				Move->SetMonkeyBarState(SavedBar);
+				Move->SetMoveChill(SavedChill); // unset after the last replayed move (ClientUpdatePositionAfterServerUpdate)
 			}
 		}
 	};
@@ -171,15 +179,51 @@ namespace
 		}
 	};
 
+	/** A move as it is sent to the server, plus the Chill it was made with: one bit when there is none. */
+	struct FNetworkMoveData_Pressure : public FCharacterNetworkMoveData
+	{
+		typedef FCharacterNetworkMoveData Super;
+		uint8 Chill = 0;
+
+		virtual void ClientFillNetworkMoveData(const FSavedMove_Character& ClientMove, ENetworkMoveType MoveType) override
+		{
+			Super::ClientFillNetworkMoveData(ClientMove, MoveType);
+			Chill = static_cast<const FSavedMove_Pressure&>(ClientMove).SavedChill;
+		}
+
+		virtual bool Serialize(UCharacterMovementComponent& CharacterMovement, FArchive& Ar, UPackageMap* PackageMap, ENetworkMoveType MoveType) override
+		{
+			const bool bRead = Super::Serialize(CharacterMovement, Ar, PackageMap, MoveType);
+			SerializeOptionalValue<uint8>(Ar.IsSaving(), Ar, Chill, 0);
+			return bRead && !Ar.IsError();
+		}
+	};
+
+	struct FNetworkMoveDataContainer_Pressure : public FCharacterNetworkMoveDataContainer
+	{
+		FNetworkMoveData_Pressure Moves[3];
+
+		FNetworkMoveDataContainer_Pressure()
+		{
+			NewMoveData = &Moves[0];
+			PendingMoveData = &Moves[1];
+			OldMoveData = &Moves[2];
+		}
+	};
+
 	/** Static and moving geometry only: you can't wall run on other players. */
 	const FCollisionObjectQueryParams WorldGeometry(ECC_TO_BITFIELD(ECC_WorldStatic) | ECC_TO_BITFIELD(ECC_WorldDynamic));
 
 	/** Walls steeper than this count for wall running / wall jumping (|normal.Z| below it). */
 	constexpr float MaxWallNormalZ = 0.2588f; // cos 75 degrees: at 75 and steeper, a wall ride has priority
+	static_assert(MaxWallNormalZ == FPressureIceRules::MaxWallZ, "ice goes on the walls you can run on");
 }
 
 UPressureMovementComponent::UPressureMovementComponent()
 {
+	MoveDataContainer = MakeUnique<FNetworkMoveDataContainer_Pressure>();
+	SetNetworkMoveDataContainer(*MoveDataContainer);
+
 	// Starting numbers. Tune them in the gym map, then record the final values in docs/movement.md.
 	// Horizontal speeds halved 2026-11-23 (was 650 walk / 2048 accel); jump and gravity unchanged.
 	// 2026-12-09: walk speed raised to 1500. Every horizontal speed (and the accelerations that reach
@@ -240,6 +284,22 @@ FNetworkPredictionData_Client* UPressureMovementComponent::GetPredictionData_Cli
 		MutableThis->ClientPredictionData = new FNetworkPredictionData_Client_Pressure(*this);
 	}
 	return ClientPredictionData;
+}
+
+void UPressureMovementComponent::ServerMove_PerformMovement(const FCharacterNetworkMoveData& MoveData)
+{
+	// Repeat the move with the Chill the client made it with, if that was true lately.
+	const APressureCharacter* Me = Cast<APressureCharacter>(GetOwner());
+	if (Me && Me->GetChill()) { SetMoveChill(Me->GetChill()->ServerAccept(static_cast<const FNetworkMoveData_Pressure&>(MoveData).Chill)); }
+	Super::ServerMove_PerformMovement(MoveData);
+	SetMoveChill({});
+}
+
+bool UPressureMovementComponent::ClientUpdatePositionAfterServerUpdate()
+{
+	const bool bReplayed = Super::ClientUpdatePositionAfterServerUpdate(); // each replayed move sets its own Chill (PrepMoveFor)
+	SetMoveChill({});
+	return bReplayed;
 }
 
 void UPressureMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
@@ -305,15 +365,48 @@ bool UPressureMovementComponent::IsMovingOnGround() const
 
 float UPressureMovementComponent::GetMaxSpeed() const
 {
-	if (IsSliding())     { return MaxWalkSpeedCrouched; } // steering input only; momentum is kept above it
-	if (IsWallRunning()) { return MaxWallRunSpeed; }
+	// Chill (the Freeze Ray) slows every one of these, up to half.
+	const float Chilled = ChillScale();
+	if (IsSliding())     { return MaxWalkSpeedCrouched * Chilled; } // steering input only; momentum is kept above it
+	if (IsWallRunning()) { return MaxWallRunSpeed * Chilled; }
 	// Position only, so the client and the server always agree.
-	if (MovementMode == MOVE_Walking && !IsCrouching() && IsInShip()) { return FMath::Min(Super::GetMaxSpeed(), ShipWalkSpeed); }
+	if (MovementMode == MOVE_Walking && !IsCrouching() && IsInShip()) { return FMath::Min(Super::GetMaxSpeed(), ShipWalkSpeed) * Chilled; }
 	if (MovementMode == MOVE_Walking)
 	{
-		if (const APressureCharacter* Me = Cast<APressureCharacter>(GetOwner()); Me && Me->GetArsenal()) { return Super::GetMaxSpeed() * Me->GetArsenal()->GetSwingSpeedScale(); }
+		if (const APressureCharacter* Me = Cast<APressureCharacter>(GetOwner()); Me && Me->GetArsenal()) { return Super::GetMaxSpeed() * Me->GetArsenal()->GetSwingSpeedScale() * Chilled; }
 	}
-	return Super::GetMaxSpeed();
+	return Super::GetMaxSpeed() * Chilled;
+}
+
+uint8 UPressureMovementComponent::PackedChill() const
+{
+	const APressureCharacter* Me = Cast<APressureCharacter>(GetOwner());
+	return Me && Me->GetChill() ? FPressureChillHistory::Pack(Me->GetChill()->GetChill()) : 0;
+}
+
+float UPressureMovementComponent::ChillScale() const
+{
+	return FPressureChillRules::SpeedScale(FPressureChillHistory::Unpack(MoveChill.Get(PackedChill())));
+}
+
+bool UPressureMovementComponent::IsOnIce() const
+{
+	const UPressureIceSubsystem* Ice = UPressureIceSubsystem::Get(GetWorld());
+	if (!Ice || Ice->Num() == 0 || !UpdatedComponent || !IsMovingOnGround())
+	{
+		return false;
+	}
+	// The replicated patches: the same on the client's prediction and replay as on the server.
+	return Ice->IsOnIce(UpdatedComponent->GetComponentLocation() - FVector(0.f, 0.f, CapsuleHalfHeight()));
+}
+
+bool UPressureMovementComponent::IsOnWallIce(const FHitResult& Wall) const
+{
+	const UPressureIceSubsystem* Ice = UPressureIceSubsystem::Get(GetWorld());
+	if (!Ice || Ice->Num() == 0) { return false; }
+	// Anywhere from your shins to your shoulders counts: patches are round, and you can't choose your height to the centimetre.
+	const FVector Point = Wall.ImpactPoint, Side(0.f, 0.f, CapsuleHalfHeight() * 0.6f);
+	return Ice->IsOnWallIce(Point, Wall.ImpactNormal) || Ice->IsOnWallIce(Point + Side, Wall.ImpactNormal) || Ice->IsOnWallIce(Point - Side, Wall.ImpactNormal);
 }
 
 void UPressureMovementComponent::BeginPlay()
@@ -476,7 +569,7 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 	TryLadder();
 	if (IsSliding())
 	{
-		SlideElapsed += DeltaSeconds;
+		SlideElapsed += FPressureIceRules::GlideTimeStep(DeltaSeconds, IsOnIce()); // the glide never runs out while you stay on ice
 	}
 
 	if (bStaggered)
@@ -556,10 +649,11 @@ void UPressureMovementComponent::CalcVelocity(float DeltaTime, float Friction, b
 {
 	CalcVelocityUncapped(DeltaTime, Friction, bFluid, BrakingDeceleration);
 
-	// Hard speed cap. Runs on client and server alike, so prediction stays in step.
+	// Hard speed cap, lowered by Chill (which bleeds speed off rather than cutting it). Runs on client and server alike, so
+	// prediction stays in step.
 	if (MaxHorizontalSpeed > 0.f)
 	{
-		Velocity = Velocity.GetClampedToMaxSize2D(MaxHorizontalSpeed);
+		Velocity = ApplyChillLimit(Velocity, MaxHorizontalSpeed, ChillScale(), DeltaTime);
 	}
 }
 
@@ -580,7 +674,8 @@ void UPressureMovementComponent::CalcVelocityUncapped(float DeltaTime, float Fri
 		// Speed gains (slope and strafing) shrink as you near MaxSlideSpeed, so top speed takes skill.
 		const FVector BeforePull = Velocity;
 		Velocity += SlopePull * SlideGravityForce * DeltaTime;
-		Velocity = ApplySoftCap(BeforePull, Velocity, MaxSlideSpeed);
+		const float SlideCap = MaxSlideSpeed * ChillScale(); // Chill lowers what a slide can gain, never what it has
+		Velocity = ApplySoftCap(BeforePull, Velocity, SlideCap);
 
 		// Friction: for the first SlideGlideTime seconds you lose only a small fraction of your speed
 		// plus a small constant each second, so momentum carries. After that the friction ramps up to
@@ -588,8 +683,10 @@ void UPressureMovementComponent::CalcVelocityUncapped(float DeltaTime, float Fri
 		const float Late = SlideDecayRampTime > 0.f
 			? FMath::Clamp((SlideElapsed - SlideGlideTime) / SlideDecayRampTime, 0.f, 1.f)
 			: (SlideElapsed >= SlideGlideTime ? 1.f : 0.f);
-		const float FrictionNow = FMath::Lerp(SlideFriction, SlideLateFriction, Late);
-		const float BrakingNow = FMath::Lerp(BrakingDecelerationSliding, BrakingDecelerationSlidingLate, Late);
+		// On Freeze Ray ice a slide loses nothing at all.
+		const bool bIce = IsOnIce();
+		const float FrictionNow = FPressureIceRules::SlideFriction(FMath::Lerp(SlideFriction, SlideLateFriction, Late), bIce);
+		const float BrakingNow = FPressureIceRules::SlideBraking(FMath::Lerp(BrakingDecelerationSliding, BrakingDecelerationSlidingLate, Late), bIce);
 		const float Speed = Velocity.Size2D();
 		if (Speed > KINDA_SMALL_NUMBER)
 		{
@@ -604,7 +701,7 @@ void UPressureMovementComponent::CalcVelocityUncapped(float DeltaTime, float Fri
 		{
 			const FVector BeforeSteer = Velocity;
 			ApplyQuakeAcceleration(WishDir, SlideWishSpeedCap, SlideAccelerate, DeltaTime);
-			Velocity = ApplySoftCap(BeforeSteer, Velocity, MaxSlideSpeed);
+			Velocity = ApplySoftCap(BeforeSteer, Velocity, SlideCap);
 		}
 		Velocity = Velocity.GetClampedToMaxSize(MaxSlideSpeed); // backstop
 		return;
@@ -623,7 +720,9 @@ void UPressureMovementComponent::CalcVelocityUncapped(float DeltaTime, float Fri
 		// After a grapple the floor bites 35% harder while you skate (Quinn 2026-12-13).
 		const float SkateScale = GetWorld()->GetTimeSeconds() - GrappleEndTime < 6.f ? 1.35f : 1.f;
 		const float Scale = bDashCarries ? 0.f : (bOverspeed ? OverspeedFrictionScale * SkateScale : 1.f);
-		Super::CalcVelocity(DeltaTime, Friction * Scale, bFluid, BrakingDeceleration * Scale);
+		// Freeze Ray ice: friction and braking nearly gone, so you carry momentum and turn and stop sluggishly.
+		const bool bIce = IsOnIce();
+		Super::CalcVelocity(DeltaTime, FPressureIceRules::GroundFriction(Friction * Scale, bIce), bFluid, FPressureIceRules::WalkBraking(BrakingDeceleration * Scale, bIce));
 		return;
 	}
 
@@ -642,6 +741,20 @@ void UPressureMovementComponent::CalcVelocityUncapped(float DeltaTime, float Fri
 	{
 		Velocity = Velocity.GetClampedToMaxSize2D(FMath::Max(MaxAirHorizontalSpeed, SpeedBefore));
 	}
+}
+
+FVector UPressureMovementComponent::ApplyChillLimit(const FVector& Velocity, float Cap, float ChillScale, float DeltaTime)
+{
+	FVector Out = Velocity.GetClampedToMaxSize2D(Cap);
+	const float Limit = Cap * ChillScale;
+	const float Speed = Out.Size2D();
+	if (ChillScale < 1.f && Speed > Limit && Speed > KINDA_SMALL_NUMBER)
+	{
+		const float Keep = FPressureChillRules::BleedSpeed(Speed, Limit, DeltaTime) / Speed;
+		Out.X *= Keep;
+		Out.Y *= Keep;
+	}
+	return Out;
 }
 
 FVector UPressureMovementComponent::ApplySoftCap(const FVector& VelocityBefore, const FVector& VelocityAfter, float Cap)
@@ -900,6 +1013,7 @@ void UPressureMovementComponent::EnterSlide()
 	const float Speed = Velocity.Size2D();
 	const FVector Dir = Speed > KINDA_SMALL_NUMBER ? Velocity.GetSafeNormal2D() : UpdatedComponent->GetForwardVector().GetSafeNormal2D();
 	SlideElapsed = 0.f; // a fresh slide gets the full glide
+	++SlideCount;
 
 	if (Mantle.SlideWindowRemaining > 0.f)
 	{
@@ -1194,7 +1308,9 @@ void UPressureMovementComponent::PhysWallRun(float deltaTime, int32 Iterations)
 			&& FVector::DotProduct(Acceleration.GetSafeNormal(), Velocity.GetSafeNormal2D()) > 0.5f;
 		const float WallGravityScale = Velocity.Z > 0.f ? WallRunGravityScaleRising
 			: (bHoldingAlongWall ? WallRunGravityScaleHolding : WallRunGravityScaleIdle);
+		const float BeforeFall = Velocity.Z;
 		Velocity.Z += GetGravityZ() * WallGravityScale * TimeTick;
+		if (bHoldingAlongWall && IsOnWallIce(WallHit)) { Velocity.Z = FPressureIceRules::WallFall(BeforeFall, Velocity.Z, -GetGravityZ(), TimeTick); }
 
 		if (Velocity.SizeSquared2D() < FMath::Square(MinWallRunSpeed) || Velocity.Z < -MaxVerticalWallRunSpeed)
 		{
@@ -1681,7 +1797,7 @@ void UPressureMovementComponent::UpdateGrapple(float DeltaSeconds)
 	// 10% weaker pull, and the first half second 40% weaker again (Quinn 2026-12-13); full strength after that.
 	const float Pull = GrapplePullAcceleration * 0.9f * (GrappleMaxDuration - Grapple.TimeRemaining < 0.5f ? 0.6f : 1.f);
 	Velocity += ToAnchor.GetSafeNormal() * Pull * DeltaSeconds;
-	Velocity = Velocity.GetClampedToMaxSize(FMath::Max(GrappleMaxSpeed, SpeedBefore));
+	Velocity = Velocity.GetClampedToMaxSize(FMath::Max(GrappleMaxSpeed * ChillScale(), SpeedBefore)); // Chill lowers the top speed the pull reaches
 
 	// A pull from the ground lifts you off it (ground friction would fight the rope), and a pull
 	// while wall running takes you off the wall (the wall run would flatten the pull onto the wall).
