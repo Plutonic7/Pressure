@@ -1,6 +1,7 @@
 """Checks the rough weapon blockout .blend files. Run inside Blender:
   blender -b --factory-startup --python Pressure/ArtSource/Weapons/tests/check_weapon_blockouts.py
 Set PRESSURE_BLOCKOUT_ONLY=FreezeRay to check just the projector. It has four materials and a second, warm-lit preview.
+Use PRESSURE_BLOCKOUT_ONLY=Gauntlets,GauntletsLeft to check both fists, their three finishes and the mirror.
 Other blockouts have at most two flat materials. Every weapon and part needs one named mesh, no image textures, a preview and an FBX.
 """
 import math
@@ -14,10 +15,10 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 # Every EPressureWeapon (Source/Pressure/Weapons/PressureArsenal.h) except the Grapple, which has its own build.
 WEAPONS = ["AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
            "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "LightningGun", "GrenadeLauncher", "StakeGun", "ReactorOrb", "TrickCleaver",
-           "SniperRifle", "SawedOff", "BoneDie", "ChainHook", "ChainHookHead", "MachineGun", "FreezeRay"]
+           "SniperRifle", "SawedOff", "BoneDie", "ChainHook", "ChainHookHead", "MachineGun", "FreezeRay", "Gauntlets"]
 PARTS = {"ChainWhip": ["KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold"],
          "Shoto": ["ShotoSheath"], "GrenadeLauncher": ["GrenadeShell"], "StakeGun": ["Stake"],
-         "ReactorOrb": ["ReactorCore"], "TrickCleaver": ["TrickCleaverLong"]}
+         "ReactorOrb": ["ReactorCore"], "TrickCleaver": ["TrickCleaverLong"], "Gauntlets": ["GauntletsLeft"]}
 
 
 def check_freeze_ray(obj):
@@ -76,6 +77,110 @@ def check_freeze_ray_fbx(path, tris):
     return errors
 
 
+def gauntlet_surface(obj, indices):
+    # Canonical oriented triangles. FBX may reorder vertices, faces and material slots.
+    mesh = obj.data
+    faces = set()
+    for triangle in mesh.loop_triangles:
+        corners = tuple(indices[i] for i in triangle.vertices)
+        if obj.name == "GauntletsLeft":
+            corners = corners[::-1]
+        key = min(corners, corners[1:] + corners[:1], corners[2:] + corners[:2])
+        faces.add((key, mesh.materials[triangle.material_index].name))
+    return faces
+
+
+def check_gauntlet(obj, reference):
+    import bmesh
+    from mathutils.kdtree import KDTree
+
+    mesh = obj.data
+    name = obj.name
+    errors = []
+    side = -1 if name == "GauntletsLeft" else 1
+    slots = [mat.name if mat else "" for mat in mesh.materials]
+    if len(slots) != 3 or set(slots) != {"body", "trim", "ember"} or {p.material_index for p in mesh.polygons} != {0, 1, 2}:
+        return [name + ": expected three used slots (body, trim, ember), got " + str(slots)]
+    if obj.location.length > 1e-6 or any(abs(a) > 1e-6 for a in obj.rotation_euler) or (obj.scale - Vector((1, 1, 1))).length > 1e-6:
+        errors.append(name + ": expected fist centre at zero, unapplied transforms found")
+    if (abs(obj.dimensions.y - 0.20) > 0.01 or abs(obj.dimensions.z - 0.17) > 0.01
+            or abs(obj.bound_box[0][0] + 0.28) > 0.005 or abs(obj.bound_box[6][0] - 0.11) > 0.005):
+        errors.append(name + ": check fist width, height, reach and cuff length")
+    hit, point, _, _ = obj.ray_cast((0.15, -side * 0.04, -0.032), (-1, 0, 0))
+    if not hit or point.x < 0.103:
+        errors.append(name + ": thumb should fold over the inner two fingers")
+    # Check all the way to the wrist. A panel anchored too deeply can obstruct an otherwise open sleeve.
+    for i in range(32):
+        a = i * math.tau / 32
+        hit, point, _, _ = obj.ray_cast((-0.3, 0.055 * math.sin(a), 0.055 * math.cos(a)), (1, 0, 0))
+        if not hit or point.x < -0.075:
+            errors.append(name + ": 11 cm forearm must fit through the cuff to the closed palm")
+            break
+    hit, point, _, _ = obj.ray_cast((-0.3, 0, 0), (1, 0, 0))
+    if not hit or abs(point.x + 0.07) > 0.005:
+        errors.append(name + ": wrist should start at X = -7 cm")
+
+    tris = len(mesh.loop_triangles)
+    if tris > 6000 or len(mesh.polygons) != tris or any(t.area < 1e-11 for t in mesh.loop_triangles):
+        errors.append("{}: expected at most 6000 nondegenerate triangles, got {}".format(name, tris))
+    if not mesh.uv_layers.active:
+        errors.append(name + ": missing UVs")
+    elif len(mesh.polygons) == tris:
+        mesh.calc_tangents()
+        if any(loop.tangent.length < 0.9 for loop in mesh.loops):
+            errors.append(name + ": degenerate tangents")
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    if any(not edge.is_contiguous for edge in bm.edges):
+        errors.append(name + ": open edge or inconsistent winding")
+    # Check each rivet and plate separately. A positive total volume can hide a single reversed shell.
+    for start in bm.faces:
+        if start.tag:
+            continue
+        todo = [start]
+        volume = 0
+        while todo:
+            face = todo.pop()
+            if not face.tag:
+                face.tag = True
+                volume += face.calc_area() * face.normal.dot(face.verts[0].co)
+                todo.extend(other for edge in face.edges for other in edge.link_faces if not other.tag)
+        if volume <= 0:
+            errors.append(name + ": inside-out shell")
+            break
+    bm.free()
+
+    # Compare both saves and both exports against the first source mesh, undoing the left-hand reflection.
+    points = [(v.co.x, side * v.co.y, v.co.z) for v in mesh.vertices]
+    if not reference:
+        tree = KDTree(len(points))
+        for i, point in enumerate(points):
+            tree.insert(point, i)
+        tree.balance()
+        reference["tree"] = tree
+        reference["surface"] = gauntlet_surface(obj, range(len(points)))
+    else:
+        matches = [reference["tree"].find(p) for p in points]
+        if (any(distance > 1e-5 for _, _, distance in matches)
+                or gauntlet_surface(obj, [i for _, i, _ in matches]) != reference["surface"]
+                or tris != len(reference["surface"])):
+            errors.append(name + ": triangles, winding or materials differ from the source fist")
+    return errors
+
+
+def check_gauntlet_fbx(path, name, reference):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.wm.fbx_import(filepath=path)
+    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    if len(meshes) != 1 or meshes[0].name != name:
+        return [name + " FBX: expected one named mesh"]
+    bpy.context.view_layer.objects.active = meshes[0]
+    meshes[0].select_set(True)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    bpy.context.view_layer.update()
+    return ["FBX " + error for error in check_gauntlet(meshes[0], reference)]
+
+
 def check(name, parent=None):
     folder = os.path.join(ROOT, parent, "Parts", name) if parent else os.path.join(ROOT, name)
     path = os.path.join(folder, name + ".blend")
@@ -97,6 +202,14 @@ def check(name, parent=None):
             shader = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
             if not shader or (shader.inputs["Emission Strength"].default_value > 0) != (mat.name in ("glass", "frost")):
                 errors.append("FreezeRay: unexpected emission on " + mat.name)
+    elif name in ("Gauntlets", "GauntletsLeft"):
+        errors.extend(check_gauntlet(meshes[0], gauntlet_reference))
+        if name == "Gauntlets" and not os.path.isfile(os.path.join(folder, "Gauntlets_FP.png")):
+            errors.append("Gauntlets: missing paired first-person preview")
+        for mat in bpy.data.materials:
+            shader = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if not shader or (shader.inputs["Emission Strength"].default_value > 0) != (mat.name == "ember"):
+                errors.append(name + ": unexpected emission on " + mat.name)
     elif len(bpy.data.materials) > 2:
         errors.append("{}: {} materials (max 2)".format(name, len(bpy.data.materials)))
     if len(bpy.data.images) > 0:
@@ -108,10 +221,13 @@ def check(name, parent=None):
         errors.append("{}: missing FBX".format(name))
     elif name == "FreezeRay":
         errors.extend(check_freeze_ray_fbx(fbx, len(meshes[0].data.loop_triangles)))
+    elif name in ("Gauntlets", "GauntletsLeft"):
+        errors.extend(check_gauntlet_fbx(fbx, name, gauntlet_reference))
     return errors
 
 
 failures = []
+gauntlet_reference = {}
 only = {s for s in os.environ.get("PRESSURE_BLOCKOUT_ONLY", "").split(",") if s}
 for weapon in WEAPONS:
     for name in [weapon] + PARTS.get(weapon, []):

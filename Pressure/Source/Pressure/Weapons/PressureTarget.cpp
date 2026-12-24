@@ -163,6 +163,63 @@ void APressureTarget::ServerCaughtInBurst()
 	}
 }
 
+void APressureTarget::ServerKnock(const FVector& Velocity)
+{
+	if (!HasAuthority()) { return; }
+	if (KnockAge < 0.f) { KnockFrom = GetActorLocation(); }
+	KnockVelocity = Velocity;
+	KnockAge = 0.f;
+}
+
+void APressureTarget::UpdateKnock(float DeltaSeconds)
+{
+	constexpr float Gravity = 1225.f; // a player's
+	constexpr float MaxTime = 5.f;
+	KnockAge += DeltaSeconds;
+	if (KnockAge > MaxTime) // off the map
+	{
+		SetActorLocation(KnockFrom);
+		KnockAge = -1.f;
+		return;
+	}
+	// The body, lifted a little so the floor it stands on does not catch it.
+	const FVector Up(0.f, 0.f, Capsule->GetScaledCapsuleHalfHeight() + 2.f);
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius() - 1.f, Capsule->GetScaledCapsuleHalfHeight() - 1.f);
+	// Whatever would stop a walking body: not triggers, and not other bodies.
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureKnock), false, this);
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It) { Params.AddIgnoredActor(*It); }
+	for (TActorIterator<APressureTarget> It(GetWorld()); It; ++It) { Params.AddIgnoredActor(*It); }
+	KnockVelocity.Z -= Gravity * DeltaSeconds;
+	FVector Here = GetActorLocation();
+	FVector Step = KnockVelocity * DeltaSeconds;
+	for (int32 Try = 0; Try < 3 && !Step.IsNearlyZero(); ++Try)
+	{
+		FHitResult Hit;
+		if (!GetWorld()->SweepSingleByChannel(Hit, Here + Up, Here + Up + Step, FQuat::Identity, ECC_Pawn, Shape, Params))
+		{
+			Here += Step;
+			break;
+		}
+		if (Hit.bStartPenetrating) { Here += Hit.Normal * (Hit.PenetrationDepth + 0.5f); }
+		else { Here += Step * Hit.Time; }
+		if (Hit.Normal.Z > 0.7f && KnockVelocity.Z <= 0.f) // on its feet again
+		{
+			SetActorLocation(Here + FVector(0.f, 0.f, 3.f)); // the sweep rides 3 cm higher than the feet
+			KnockAge = -1.f;
+			return;
+		}
+		// Along the wall or ceiling with what is left; already leaving it (off the floor it stood in), as it was.
+		Step = Step * (1.f - Hit.Time);
+		if (FVector::DotProduct(KnockVelocity, Hit.Normal) < 0.0)
+		{
+			KnockVelocity = FVector::VectorPlaneProject(KnockVelocity, Hit.Normal);
+			Step = FVector::VectorPlaneProject(Step, Hit.Normal);
+		}
+		Step += Hit.Normal * 0.1f;
+	}
+	SetActorLocation(Here);
+}
+
 void APressureTarget::OnRep_Pressure()
 {
 	Figure->SetVisibility(!IsDown(), true);
@@ -260,6 +317,7 @@ void APressureTarget::OnRep_Hits()
 void APressureTarget::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (KnockAge >= 0.f) { UpdateKnock(FMath::Min(DeltaSeconds, 0.05f)); }
 	// SinceDamaged only feeds Drain, which is a no-op at 0 pressure; every hit resets SinceDamaged to 0 before raising Pressure.
 	const bool bDrain = HasAuthority() && Pressure > 0.f && !IsDown();
 	const bool bThrow = ThrowAge < ThrowTime;

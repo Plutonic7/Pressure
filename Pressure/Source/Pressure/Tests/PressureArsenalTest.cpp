@@ -20,7 +20,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FArsenalSpecs, "Pressure.Arsenal.Specs", Arsena
 bool FArsenalSpecs::RunTest(const FString&)
 {
 	using R = FPressureArsenalRules;
-	TestEqual(TEXT("26 attacks (the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook joined on 2026-12-20, the Machine Gun and Freeze Ray on 2026-12-21)"), static_cast<int32>(EPressureWeapon::Count), 26);
+	TestEqual(TEXT("27 attacks (the Sawed-Off, Bone Die, Sniper Rifle and Chain Hook joined on 2026-12-20, the Machine Gun and Freeze Ray on 2026-12-21, the Gauntlets on 2026-12-23)"), static_cast<int32>(EPressureWeapon::Count), 27);
 	using W = EPressureWeapon;
 	for (const W Basic : { W::AssaultRifle, W::Shotgun, W::Knives, W::ChainWhip, W::FlameArm, W::LightningGun, W::TrickCleaver, W::SawedOff })
 	{

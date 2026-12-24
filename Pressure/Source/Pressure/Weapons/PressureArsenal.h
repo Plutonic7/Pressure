@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Combat/PressureGauge.h"
 #include "PressureGripPose.h"
+#include "Weapons/PressureGauntlets.h"
 #include "Weapons/PressureGreatsword.h"
 #include "PressureArsenal.generated.h"
 
@@ -24,6 +25,7 @@ enum class EPressureWeapon : uint8
 	ChainHook, // 2026-12-20: a thrown hook that drags the enemy to you; alt fire is the meat hook (Weapons/PressureChainHookComponent)
 	MachineGun, // 2026-12-21: a belt-fed machine gun, held down for a long, loose stream of fire
 	FreezeRay, // 2026-12-21: a held beam that chills enemies (Combat/PressureChill.h) and ices the floor (Weapons/PressureIce.h)
+	Gauntlets, // 2026-12-23: a pair of fists that shove, ram, uppercut and ground-pound (Weapons/PressureGauntlets.h)
 	Count UMETA(Hidden)
 };
 
@@ -66,10 +68,10 @@ struct PRESSURE_API FPressureArsenalRules
 	{
 		static const TCHAR* Plain[] = { TEXT("RIDDLED"), TEXT("SHOT DOWN"), TEXT("BLASTED"), TEXT("OBLITERATED"), TEXT("NAILED"), TEXT("DETONATED"), TEXT("PIERCED"),
 			TEXT("SHREDDED"), TEXT("LASHED"), TEXT("SCORCHED"), TEXT("CLEAVED"), TEXT("BANKED"), TEXT("CARVED"), TEXT("PUNCHED"), TEXT("HOOKED"), TEXT("SHOCKED"),
-			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED"), TEXT("PEPPERED"), TEXT("ROLLED"), TEXT("SNIPED"), TEXT("HOOKED"), TEXT("MOWED"), TEXT("CHILLED") };
+			TEXT("BOMBED"), TEXT("STAKED"), TEXT("IRRADIATED"), TEXT("HACKED"), TEXT("PEPPERED"), TEXT("ROLLED"), TEXT("SNIPED"), TEXT("HOOKED"), TEXT("MOWED"), TEXT("CHILLED"), TEXT("RUNG") };
 		static const TCHAR* Hot[] = { TEXT("SWISS CHEESED"), TEXT("GUNNED DOWN"), TEXT("POINT BLANK"), TEXT("ANNIHILATED"), TEXT("PINNED TO THE WALL"), TEXT("VAPORIZED"), TEXT("SKEWERED"),
 			TEXT("BUTCHERED"), TEXT("FLAYED"), TEXT("INCINERATED"), TEXT("SPLIT OPEN"), TEXT("JACKPOT"), TEXT("CUT IN TWO"), TEXT("DECKED"), TEXT("YANKED"), TEXT("FRIED"),
-			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP"), TEXT("SPLATTERED"), TEXT("SNAKE-EYED"), TEXT("DROPPED"), TEXT("REELED IN"), TEXT("MOWED DOWN"), TEXT("FROSTBITTEN") };
+			TEXT("BLOWN APART"), TEXT("IMPALED"), TEXT("MELTED DOWN"), TEXT("CARVED UP"), TEXT("SPLATTERED"), TEXT("SNAKE-EYED"), TEXT("DROPPED"), TEXT("REELED IN"), TEXT("MOWED DOWN"), TEXT("FROSTBITTEN"), TEXT("HAMMERED") };
 		static_assert(UE_ARRAY_COUNT(Plain) == static_cast<int32>(EPressureWeapon::Count) && UE_ARRAY_COUNT(Hot) == UE_ARRAY_COUNT(Plain), "one word per weapon");
 		const int32 I = FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1);
 		return Rank >= 2 ? Hot[I] : Plain[I];
@@ -118,6 +120,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Railcannon:
 		case EPressureWeapon::Greatsword:      return 0.8f; // keep the grip in proportion to the view gloves
 		case EPressureWeapon::RocketArm:
+		case EPressureWeapon::Gauntlets:
 		case EPressureWeapon::FlameArm:        return 0.7f;
 		case EPressureWeapon::Coin:            return 1.125f; // the 8 cm medallion model, 2.5x the old 0.45 (Declan 2026-12-19): a big coin that reads on the finger
 		default:                               return 1.f;
@@ -303,6 +306,7 @@ struct PRESSURE_API FPressureArsenalRules
 			{ {0, 15, -40}, {0, 0, -60}, 0.f, 0.f, 1.6f },        // ChainHook: swung up on its chain
 			{ {-25, 15, -60}, {-60, 0, 10}, 0.f, 0.f, 1.1f },     // MachineGun: heaved up from the hip, heavy
 			{ {-20, 10, -50}, {-60, 10, 0}, 0.f, 0.f, 1.4f },     // FreezeRay: swung up from below, the coolant tank sloshing
+			{ {-25, 10, -45}, {-40, 0, 0}, 0.f, 0.f, 2.0f },      // Gauntlets: both fists brought up into a guard
 		};
 		static_assert(UE_ARRAY_COUNT(Styles) == static_cast<int32>(EPressureWeapon::Count), "one style per attack");
 		return Styles[FMath::Min<int32>(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];
@@ -355,6 +359,25 @@ struct PRESSURE_API FPressureArsenalRules
 			default:                                      return SwordSlash;
 			}
 		}
+		// The gauntlets (2026-12-23), for the right fist; the left plays its own part mirrored (GauntletLeftPart). GauntletTurn does the turning.
+		static const FFireKey Punch[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.22f, {32, -12, 6}, {0, 0, 0}}, {0.45f, {32, -12, 6}, {0, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Rush[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.1f, {40, -14, 8}, {0, 0, 0}}, {0.75f, {40, -14, 8}, {0, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Upper[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.12f, {8, -8, -12}, {0, 0, 0}}, {0.38f, {14, -12, 34}, {0, 0, 0}}, {0.6f, {14, -12, 34}, {0, 0, 0}},
+			{1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Pound[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.25f, {4, -6, 22}, {0, 0, 0}}, {0.5f, {26, -8, -8}, {0, 0, 0}}, {0.8f, {26, -8, -8}, {0, 0, 0}},
+			{1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey Guard[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-5, 2, 2}, {0, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		if (W == EPressureWeapon::Gauntlets)
+		{
+			switch (Variant)
+			{
+			case static_cast<int32>(FPressureGauntletRules::EMove::Shove):    return Punch;
+			case static_cast<int32>(FPressureGauntletRules::EMove::Ram):      return Rush;
+			case static_cast<int32>(FPressureGauntletRules::EMove::Uppercut): return Upper;
+			case static_cast<int32>(FPressureGauntletRules::EMove::Slam):     return Pound;
+			default:                                                          return Guard; // the other fist's turn
+			}
+		}
 		static const FFireKey Chop[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-10, 10, 45}, {60, 0, 0}}, {0.55f, {40, 0, -25}, {-55, 0, 0}},
 			{1.f, {0, 0, 0}, {0, 0, 0}} };                                                           // Axe: raised, then brought down
 		static const FFireKey Flick[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.3f, {-8, 10, -5}, {5, 0, 30}}, {0.55f, {25, 0, 5}, {-3, 0, -30}},
@@ -394,6 +417,16 @@ struct PRESSURE_API FPressureArsenalRules
 		default:                           return Recoil;
 		}
 	}
+	/** A gauntlet moved By from its rest turns about its elbow, so the forearm always fills the cuff. */
+	static FRotator GauntletTurn(const FVector& By) { return (FVector(40.f, 0.f, 0.f) + By).Rotation(); }
+	/** Gauntlet variants past EMove: a shove with the left fist. */
+	static constexpr int32 GauntletLeftShove = 4;
+	/** What the left fist plays while the right plays Variant (mirrored): both pound; the shoves take turns; else it guards. */
+	static int32 GauntletLeftPart(int32 Variant)
+	{
+		return Variant == GauntletLeftShove ? static_cast<int32>(FPressureGauntletRules::EMove::Shove)
+			: Variant == static_cast<int32>(FPressureGauntletRules::EMove::Slam) ? Variant : GauntletLeftShove;
+	}
 	/** Which hand holds it: -1 left, 1 right, 0 both (heavy weapons are held in two hands, centred). */
 	static int32 Hand(EPressureWeapon W)
 	{
@@ -420,6 +453,8 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::Greatsword:  return Variant == FPressureGreatswordRules::WhirlwindMove ? FPressureGreatswordRules::SpinWindUp + FPressureGreatswordRules::WhirlwindTime + 0.1f
 			: FPressureGreatswordRules::Attack(Variant).Cycle();
 		case EPressureWeapon::Knives:      return 0.22f;
+		case EPressureWeapon::Gauntlets:   return Variant == static_cast<int32>(FPressureGauntletRules::EMove::Slam) ? 0.7f
+			: Variant == static_cast<int32>(FPressureGauntletRules::EMove::Shove) || Variant == GauntletLeftShove ? 0.4f : 0.5f;
 		case EPressureWeapon::TrickCleaver: return Variant == CleaverLong ? 0.6f : Variant == CleaverFlip ? 0.4f : 0.32f;
 		case EPressureWeapon::GrenadeLauncher:
 		case EPressureWeapon::StakeGun:
@@ -533,6 +568,11 @@ struct PRESSURE_API FPressureArsenalRules
 			P.Rotation = FRotator(0.f, CoinTwirlTurns * 360.f * Twirl, -90.f * Stand);
 			break;
 		}
+		case EPressureWeapon::Gauntlets:
+			// The right fist turned over; the left has its own gauntlet and stays down.
+			P.Offset = FVector(-6.f, -6.f, 5.f) * E;
+			P.Rotation = FRotator(20.f * E, -25.f * E, 50.f * E * FMath::Sin(2.f * PI * U));
+			break;
 		default:
 			// Turn it toward you and roll it over; the free hand comes in to hold the far side (InspectGrip).
 			P.Offset = FVector(-8.f, -6.f, 6.f) * E;
@@ -570,6 +610,7 @@ struct PRESSURE_API FPressureArsenalRules
 		case EPressureWeapon::ChainWhip:    return 0.08f;
 		case EPressureWeapon::TrickCleaver: return Variant == 1 ? 0.11f : 0.07f; // CleaverLong
 		case EPressureWeapon::Greatsword:   return 0.1f;
+		case EPressureWeapon::Gauntlets:    return 0.08f;
 		case EPressureWeapon::Axe:          return 0.08f;
 		case EPressureWeapon::SuperShotgun: return 0.06f;
 		case EPressureWeapon::SawedOff:     return 0.06f;

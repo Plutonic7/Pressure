@@ -9,6 +9,7 @@ Writes next to this script:
 
 FreezeRay uses four flat colours and Cycles previews, including a warm first-person view in FreezeRay_FP.png.
 Set PRESSURE_BLOCKOUT_ONLY=FreezeRay to rebuild it alone.
+Use PRESSURE_BLOCKOUT_ONLY=Gauntlets,GauntletsLeft for the two fists and their shared Gauntlets_FP.png.
 
 Also writes <Name>/SM_<Name>_Rough.fbx, which Scripts/import_weapon_blockouts.py brings into the game as the held placeholder. Units are metres; the origin is the grip / attach point and +X is forward
 (the barrel or blade points along +X, +Z is up). The Grapple has its own file (build_weapons.py). Extra parts, projectiles and alternate forms are in <Weapon>/Parts/.
@@ -25,7 +26,8 @@ COLOURS = {"body": (0.09, 0.10, 0.11, 1.0), "trim": (0.85, 0.36, 0.08, 1.0)}  # 
 
 PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
           "ShotoSheath": "Shoto", "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",
-          "ReactorCore": "ReactorOrb", "TrickCleaverLong": "TrickCleaver"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
+          "ReactorCore": "ReactorOrb", "TrickCleaverLong": "TrickCleaver",
+          "GauntletsLeft": "Gauntlets"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
 
 
 def folder_of(root, name):
@@ -565,6 +567,325 @@ def freeze_ray(w):
     _freeze_receiver(cast)
     _freeze_projector(cast)
     cast.finish(w)
+
+
+def _gauntlet_finishes():
+    # Linear Colour, Metallic, Roughness, GlowStrength. See gauntlets_materials() in the importer.
+    finishes = {
+        "body":  ((0.048, 0.037, 0.036), 0.75, 0.39, 0.0),
+        "trim":  ((0.470, 0.259, 0.086), 0.83, 0.33, 0.0),
+        "ember": ((0.860, 0.036, 0.001), 0.18, 0.32, 2.35),
+    }
+    for slot, (colour, metallic, roughness, glow) in finishes.items():
+        mat = bpy.data.materials.new(slot)
+        mat.diffuse_color = (*colour, 1)
+        mat.metallic, mat.roughness = metallic, roughness
+        shader = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        shader.inputs["Base Color"].default_value = mat.diffuse_color
+        shader.inputs["Metallic"].default_value = metallic
+        shader.inputs["Roughness"].default_value = roughness
+        shader.inputs["Emission Color"].default_value = mat.diffuse_color
+        shader.inputs["Emission Strength"].default_value = glow
+        if glow:
+            continue
+        # Subtle cast-metal pitting for Cycles, as in AshenForge. The FBX needs no maps.
+        tree = mat.node_tree
+        coords = tree.nodes.new("ShaderNodeTexCoord")
+        grain = tree.nodes.new("ShaderNodeTexNoise")
+        wear = tree.nodes.new("ShaderNodeMath")
+        bump = tree.nodes.new("ShaderNodeBump")
+        coords.location, grain.location = (-1090, 70), (-875, 70)
+        wear.location, bump.location = (-610, 190), (-610, -80)
+        grain.inputs["Scale"].default_value = 260
+        grain.inputs["Detail"].default_value = 3
+        grain.inputs["Roughness"].default_value = 0.68
+        wear.operation = "MULTIPLY_ADD"
+        wear.inputs[1].default_value, wear.inputs[2].default_value = 0.73, roughness - 0.35
+        bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.19, 0.00072
+        tree.links.new(coords.outputs["Object"], grain.inputs["Vector"])
+        tree.links.new(grain.outputs["Fac"], wear.inputs[0])
+        tree.links.new(wear.outputs[0], shader.inputs["Roughness"])
+        tree.links.new(grain.outputs["Fac"], bump.inputs["Height"])
+        tree.links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+
+
+class _GauntletCasting(_FreezeRayCasting):
+    """Use the projector's closed lofts and turned rings in cm, with just the three bell-metal finishes."""
+
+    slots = ("body", "trim", "ember")
+
+    def rivet(self, centre, normal, radius=0.36):
+        n = Vector(normal).normalized()
+        u = n.orthogonal().normalized()
+        v = n.cross(u)
+        rim = [math.cos(a * math.pi / 3) * u + math.sin(a * math.pi / 3) * v for a in range(6)]
+        self.loft([[Vector(centre) + radius * (r * d + h * n) for d in rim]
+                   for h, r in ((-0.42, 1.14), (0.62, 0.73))], "trim")
+
+    def relief(self, outline, transform, levels, bands):
+        """Stack scaled copies of a 2D border, including any bevel, gilt line and recessed field."""
+        self.loft([[transform(x * scale, y * scale, h) for x, y in outline] for h, scale in levels], bands)
+
+    def crack(self, path, transform, *, branch=False):
+        # Variable-width fracture. A dark bevel separates the glowing bed from the surrounding metal.
+        rim = 0.038 if branch else 0.052  # Step the forks down slightly where they meet.
+
+        def section(i):
+            x, y, half = path[i]
+            x0, y0, _ = path[max(0, i - 1)]
+            x1, y1, _ = path[min(len(path) - 1, i + 1)]
+            length = math.hypot(x1 - x0, y1 - y0)
+            u, v = (y0 - y1) / length, (x1 - x0) / length
+            return [transform(x + r * u, y + r * v, h) for r, h in
+                    ((-half - 0.09, -0.055), (half + 0.09, -0.055), (half, rim), (-half, rim))]
+
+        rings = [[self.mesh.verts.new(Vector(p) * 0.01) for p in section(i)] for i in range(len(path))]
+        self.mesh.faces.new(rings[0])
+        self.mesh.faces.new(rings[-1])
+        for a, b in zip(rings, rings[1:]):
+            for j in range(4):
+                face = self.mesh.faces.new((a[j - 1], a[j], b[j], b[j - 1]))
+                if j == 3:
+                    face.material_index = self.slots.index("ember")
+
+
+def _gauntlet_cuff(cast):
+    # Roll the mouth of the bell back on itself. Even between flats the opening admits an 11 cm forearm.
+    cast.turn([(-28, 6.08), (-28, 7.72), (-27.57, 8.11), (-26.58, 8.11), (-26.19, 7.76),
+               (-24.73, 7.45), (-24.45, 7.12), (-13.55, 6.15), (-13.2, 6.57), (-12.88, 6.79),
+               (-11.68, 6.79), (-11.38, 6.43), (-11.38, 6.1), (-10.59, 6.1), (-10.59, 6.59),
+               (-10.18, 6.97), (-8.57, 6.97), (-8.15, 6.49), (-6.82, 6.08), (-6.82, 5.72), (-27.54, 5.84)],
+              ("body", "trim", "body", "trim", "body", "body", "body", "body", "trim", "body",
+               "body", "body", "ember", "body", "trim", "body", "body", "body", "body", "body", "trim"),
+              z=0, sides=16, hollow=True)
+
+    # Eight pointed, deeply splayed sound slots follow the taper, like the windows of a belfry.
+    arch = [(-4.94, -2.37), (0.60, -2.22), (2.54, -1.65), (4.88, 0),
+            (2.54, 1.65), (0.60, 2.22), (-4.94, 2.37)]
+    for i in range(8):
+        a = i * math.pi / 4
+        s, c = math.sin(a), math.cos(a)
+
+        def panel(x, t, h):
+            r = max(5.9, 6.64 - 0.089 * x + h)  # Keep the foot of each window outside the liner.
+            return -19 + x, r * s + t * c, r * c - t * s
+
+        cast.relief(arch, panel, ((-0.83, 1), (0.42, 1), (0.73, 0.89), (0.74, 0.77), (0.35, 0.67), (0.27, 0.62)),
+                    ("body", "body", "trim", "body", "ember"))
+        # Pierce the shutter down its centre to leave a pair of narrow, tapered vents.
+        shutter = [(-3.74, -0.66), (0.63, -0.64), (1.73, -1.15), (2.41, 0),
+                   (1.73, 1.15), (0.63, 0.64), (-3.74, 0.66)]
+        cast.relief(shutter, panel, ((-0.16, 1), (0.56, 1)), "body")
+        # Bridges break the recessed wrist vent into slots.
+        bridge = [(-11.93, 6.32), (-11.87, 6.82), (-10.29, 6.94), (-10.09, 6.32)]
+        cast.loft([[(x, r * s + t * c, r * c - t * s) for x, r in bridge] for t in (-0.51, 0.51)], "body")
+        cast.rivet(panel(-6.48, 0, 0.42), (0, s, c), 0.35)
+        cast.rivet((-9.31, 6.96 * s, 6.96 * c), (0, s, c), 0.41)
+
+
+def _gauntlet_palm(cast):
+    # A continuous palm fills the spaces between the curled fingers and meets the liner at wrist X = -7.
+    palm = [(-1, 0.51), (-0.71, 0.92), (-0.43, 1), (0.55, 1), (0.94, 0.66), (1, 0.25),
+            (1, -0.37), (0.71, -0.83), (0.14, -1), (-0.61, -0.93), (-1, -0.53)]
+    cast.loft([[(x, centre + u * width, v * height + z) for u, v in palm] for x, centre, width, height, z in
+               ((-7.35, 0, 5.74, 5.73, 0), (-5.74, 0.42, 6.88, 6.11, -0.22), (-1.6, 1.0, 8.24, 6.16, -0.45),
+                (1.74, 1.17, 8.2, 5.84, -0.38), (4.33, 1.14, 7.58, 5.23, -0.2), (5.5, 0.8, 6.8, 3.63, 0))], "body")
+
+    # Taper the articulated heel towards the finger pads on the palm side.
+    heel = [(-4.9, -3.4), (-3.12, -6.17), (0.58, -6.78), (2.03, -4.31), (0.42, 5.81),
+            (-0.57, 6.65), (-3.7, 5.76), (-5.67, 3.13)]
+    cast.relief(heel, lambda x, y, h: (x, y + 0.91, -h), ((3.96, 1), (5.77, 1), (6.48, 0.86),
+                (6.54, 0.78), (6.88, 0.64)), ("body", "body", "trim", "body"))
+    for y in (-2.82, 4.32):
+        cast.rivet((-2.74, y, -6.81), (0, 0, -1), 0.44)
+
+
+def _gauntlet_fingers(cast):
+    # Index to little finger. The crowns step down, and the fingertips curl back into the palm.
+    fingers = [(-5.23, 2.11, -0.26, -0.38), (-0.79, 2.19, 0.0, 0.0),
+               (3.59, 2.06, -0.54, -0.36), (7.52, 1.74, -1.74, -1.34)]
+    fractures = [
+        [(-1.97, 3.04, 0.06), (-1.44, 3.05, 0.09), (-1.07, 2.88, 0.11), (-0.46, 3.34, 0.18),
+         (-0.63, 4.17, 0.14), (0.52, 4.81, 0.11), (1.44, 4.62, 0.12), (1.93, 4.61, 0.06)],
+        [(-2, 4.41, 0.07), (-1.49, 4.41, 0.12), (-1.04, 4.73, 0.12), (-0.31, 4.15, 0.15),
+         (0.20, 4.31, 0.15), (0.34, 3.17, 0.14), (1.49, 2.79, 0.09), (2.02, 2.77, 0.06)],
+        [(-1.87, 2.88, 0.05), (-1.40, 2.88, 0.11), (-0.71, 3.31, 0.12), (0.23, 3.0, 0.14),
+         (0.82, 4.27, 0.14), (1.40, 4.16, 0.09), (1.9, 4.17, 0.05)],
+        [(-1.58, 4.68, 0.06), (-1.18, 4.68, 0.10), (-0.82, 3.61, 0.12), (0.15, 3.51, 0.14),
+         (0.31, 2.92, 0.11), (1.18, 2.62, 0.06), (1.55, 2.61, 0.03)],
+    ]
+    for i, (y, w, dx, dz) in enumerate(fingers):
+        # Each transverse course follows the clenched finger, from the pad under the hand up to the striking ridge.
+        # The first two curl a little tighter to leave room for the tip of the thumb.
+        tuck = 1.68 if i < 2 else 0
+        sections = [
+            (-8.13, 1.33, 5.73, 0.71), (-7.46, 0.63, 6.56, 0.96), (-5.53, 0.72, 7.4, 0.94),
+            (-5.03, 1.41, 7.06, 0.81), (-4.76, 2.42, 7.01, 0.79), (-4.22, 3.82, 8.84 - tuck, 0.96),
+            (-2.44, 4.21, 10.14 - tuck, 1), (-0.16, 4.6, 10.25 - tuck, 0.97),
+            (0.27, 4.81, 9.13 - 0.6 * tuck, 0.82), (0.78, 4.77, 9.14 - 0.6 * tuck, 0.82),
+            (1.54, 3.39, 10.92, 1), (5.12, 2.84, 10.92, 1), (6.11, 2.34, 10.42, 1),
+            (7.79, 1.81, 8.96, 0.97), (8.13, 2.23, 8.59, 0.91), (8.79, 3.34, 7.12, 0.73)]
+        contours = []
+        for z, back, front, k in sections:
+            z += dz * max(-0.6, z / 8.79)
+            back += dx * 0.39
+            front += dx
+            bevel = min(0.78, (front - back) * 0.24)
+            contours.append([(x, y + w * k * u, z) for x, u in
+                             ((back, -0.61), (back, 0.61), (back + bevel, 1), (front - bevel, 1),
+                              (front, 0.68), (front, -0.68), (front - bevel, -1), (back + bevel, -1))])
+        cast.loft(contours, ["body"] * 4 + ["trim"] + ["body"] * 8 + ["trim", "body"])
+
+        # Each flat striking face carries part of one wandering split across the line of knuckles.
+        def impact(u, v, h):
+            bevel = 0.78 * max(0, (abs(u) / w - 0.68) / 0.32)
+            return 10.92 + dx - bevel + h, y + u, v * (1 + dz / 8.79)
+
+        cast.crack(fractures[i], impact)
+        if i == 0:
+            cast.crack([(-0.49, 3.42, 0.12), (0.51, 2.94, 0.10), (0.63, 1.61, 0.03)], impact, branch=True)
+        if i == 1:
+            cast.crack([(0.24, 3.64, 0.10), (-0.64, 2.71, 0.08), (-0.6, 2.08, 0.025)], impact, branch=True)
+
+        # Riveted caps over the knuckles. Leave enough dark metal between them to count four fingers at a distance.
+        cap = [(-1.46, -0.64), (-0.63, -1.02), (0.65, -0.83), (1.85, 0),
+               (0.65, 0.83), (-0.63, 1.02), (-1.46, 0.64)]
+        cx = 5.05 + dx * 0.62
+        cast.relief(cap, lambda u, v, h: (cx + u, y + 0.48 * w * v, 8.79 + dz + h),
+                    ((-0.26, 1), (0.08, 1), (0.24, 0.80), (0.21, 0.63)), ("body", "trim", "body"))
+        cast.rivet((cx - 0.31, y, 9.00 + dz), (0, 0, 1), 0.4)
+        cast.rivet((3.1 + 0.4 * dx, y, -8.12 - 0.6 * dz), (0, 0, -1), 0.32)
+        if i in (0, 3):
+            # Wrap the fracture around the two exposed ends of the knuckle row.
+            side = -1 if i == 0 else 1
+
+            def cheek(u, v, h):
+                return 6.84 + 0.69 * dx + u, y + side * (w + h), (4.1 + v) * (1 + dz / 8.79)
+
+            guard = [(-2.8, -0.92), (-2.22, -1.88), (1.64, -1.92), (2.79, -0.81), (2.79, 1.11),
+                     (0.12, 2.58), (-2.2, 2.12)]
+            cast.relief(guard, cheek, ((-0.46, 1), (0.14, 1), (0.43, 0.86), (0.43, 0.78), (0.27, 0.67)),
+                        ("body", "body", "trim", "body"))
+
+            def enamel(u, v, h):
+                return cheek(u, v, h + 0.27)
+
+            cast.crack([(-1.58, 0.9, 0.03), (-0.53, 0.22, 0.1), (-0.87, -0.17, 0.14),
+                        (0.34, -0.5, 0.12), (0.89, 0.01, 0.14), (1.86, -0.35, 0.04)], enamel)
+            cast.crack([(0.82, -0.1, 0.1), (0.35, 0.88, 0.07), (0.51, 1.42, 0.03)], enamel, branch=True)
+
+
+def _gauntlet_thumb(cast):
+    # Sweep a bent thumb from its saddle on the inner edge to a tip tucked across the index and middle fingers.
+    rings = []
+    for x, y, z, degrees, width, height in (
+            (-5.49, -4.68, -1.76, -24, 1.65, 2.68), (-3.37, -6.28, -0.62, -17, 2.94, 3.78),
+            (-0.42, -6.93, 0.25, -8, 3.13, 3.48), (1.21, -7.19, 0.42, 0, 2.96, 3.18),
+            (1.72, -7.27, 0.38, 0, 2.39, 2.57), (2.18, -7.34, 0.26, 0, 2.36, 2.56),
+            (2.72, -7.51, -0.03, 0, 2.71, 2.85), (5.25, -7.56, -0.96, 8, 2.68, 2.81),
+            (6.91, -6.97, -1.81, 31, 2.71, 2.53), (7.44, -6.49, -2.16, 45, 2.36, 2.17),
+            (7.69, -6.04, -2.48, 56, 2.13, 2.05), (8.02, -5.43, -2.75, 65, 2.42, 2.36),
+            (8.29, -3.6, -3.38, 79, 2.15, 2.31), (8.36, -1.51, -3.96, 90, 1.87, 1.96),
+            (8.05, -0.6, -4.21, 92, 1.34, 1.37)):
+        a = math.radians(degrees)
+        rings.append([(x - math.sin(a) * width * u, y + math.cos(a) * width * u, z + height * v)
+                      for u, v in ((-1, 0.55), (-0.57, 1), (0.57, 1), (1, 0.55),
+                                   (1, -0.55), (0.57, -1), (-0.57, -1), (-1, -0.55))])
+    cast.loft(rings, ("body", "body", "body", "trim", "body", "body", "body",
+                      "body", "trim", "body", "body", "body", "body", "body"))
+    # A brass-edged nail and the last articulated plate follow the bend of the thumb.
+    scale = [(-1.88, -0.83), (-1.58, -1.27), (0.58, -1.18), (1.91, 0),
+             (0.58, 1.18), (-1.58, 1.27), (-1.88, 0.83)]
+    levels = ((-0.55, 1), (0.08, 1), (0.21, 0.83), (0.18, 0.68))
+    cast.relief(scale, lambda u, v, h: (4.9 + u, -10.19 - h, -0.65 + v - 0.37 * u),
+                levels, ("body", "trim", "body"))
+    cast.rivet((4.15, -10.37, -0.38), (0, -1, 0), 0.39)
+    cast.relief(scale, lambda u, v, h: (10.34 + h, -3.52 + u, -3.46 + v - 0.29 * u),
+                levels, ("body", "trim", "body"))
+
+
+def _gauntlet_trefoil(cast, transform, size):
+    # Three cusped lobes share one border, with the upper leaf pointing towards the crown of the arch.
+    leaf = [(0.23, -0.39), (0.56, -0.44), (0.84, -0.33), (1, 0),
+            (0.84, 0.33), (0.56, 0.44), (0.23, 0.39)]
+    border = []
+    for i in range(3):
+        s, c = math.sin(i * math.tau / 3), math.cos(i * math.tau / 3)
+        border.extend([(size * (u * c - v * s), size * (u * s + v * c)) for u, v in leaf[:-1]])
+    cast.relief(border, transform, ((-0.13, 1), (0.17, 0.91), (0.18, 0.68), (0.04, 0.58)),
+                ("body", "trim", "body"))
+
+
+def _gauntlet_back(cast):
+    # A low domed backplate steps down at the wrist and leaves the four knuckle crowns in silhouette.
+    shield = [(-4.81, -5.36), (-2.36, -7.73), (0.88, -8.22), (4.26, -7.66), (5.12, -4.21),
+              (5.44, 1.44), (4.15, 5.42), (2.64, 7.69), (0.36, 8.27), (-2.99, 7.42), (-5.07, 4.93)]
+    cast.relief(shield, lambda x, y, h: (x - 1.14, y + 0.96, h), ((2.13, 1), (3.93, 1),
+                (5.34, 0.93), (5.51, 0.88), (6.41, 0.77)), ("body", "body", "trim", "body"))
+    arch = [(-4, -3.53), (0.59, -3.45), (2.31, -2.71), (4.83, 0), (2.31, 2.71),
+            (0.59, 3.45), (-4, 3.53), (-4.35, 2.74), (-4.35, -2.74)]
+    cast.relief(arch, lambda x, y, h: (x - 1.99, y + 0.88, h),
+                ((4.89, 1), (6.65, 1), (7.1, 0.93), (7.14, 0.84), (6.86, 0.77)),
+                ("body", "body", "trim", "body"))
+    _gauntlet_trefoil(cast, lambda x, y, h: (x - 0.64, y + 0.88, h + 6.86), 1.76)
+
+    def field(x, y, h):
+        return x, y + 0.88, 6.86 + h
+
+    cast.crack([(-5.38, -0.95, 0.18), (-4.58, -0.6, 0.22), (-3.73, -0.89, 0.16),
+                (-2.94, 0.33, 0.2), (-2.27, 0.08, 0.15), (-1.67, 0.39, 0.15),
+                (-0.84, -0.38, 0.10), (0.75, -0.82, 0.02)], field)
+    cast.crack([(-3.12, 0.21, 0.07), (-3.54, 1.23, 0.13), (-3.24, 1.71, 0.08),
+                (-3.58, 2.59, 0.02)], field, branch=True)
+    for side in (-1, 1):
+        # Paired louvres guard the sides of the central arch.
+        fin = [(-2.67, -0.62), (0.93, -0.91), (2.73, 0), (0.93, 0.91), (-2.67, 0.62)]
+        cast.relief(fin, lambda x, y, h: (x - 1.33, 0.96 + side * (4.88 + y - 0.22 * x), h),
+                    ((4.99, 1), (6.75, 1), (7.01, 0.72), (6.76, 0.45), (6.71, 0.38)),
+                    ("body", "trim", "body", "ember"))
+        cast.rivet((-1.12, 0.96 + side * 6.47, 6.06), (0, side * 0.64, 0.77))
+
+
+def _gauntlet_hinges(cast):
+    # The large, bolted thumb joint and its smaller counterpart over the outer heel.
+    for side, x, y, z, radius in ((-1, -1.47, -9.78, 0.04, 3.54), (1, -1.77, 9.01, 0.36, 3.88)):
+        def disk(u, v, h):
+            return x + u, y + h * side, z + v
+
+        outline = [(radius * math.cos(a * math.pi / 8), radius * math.sin(a * math.pi / 8)) for a in range(16)]
+        cast.relief(outline, disk, ((-3.88, 0.93), (-0.02, 1), (0.4, 0.89), (0.4, 0.81),
+                    (0.23, 0.73), (0.23, 0.58), (0.49, 0.52)), ("body", "body", "trim", "body", "body", "body"))
+        _gauntlet_trefoil(cast, lambda u, v, h: disk(-v, u, h + 0.49), 0.46 * radius)
+        for j in range(4):
+            a = math.tau * j / 4
+            cast.rivet(disk(radius * 0.66 * math.sin(a), radius * 0.66 * math.cos(a), 0.24), (0, side, 0), 0.28)
+
+
+def _mirror_gauntlet(mesh):
+    # Reflect the finished geometry, then reverse winding. Keep the object scale positive for FBX.
+    for vertex in mesh.vertices:
+        vertex.co.y *= -1
+    mesh.flip_normals()
+    mesh.update()
+
+
+def gauntlets(w):
+    import bmesh
+    _gauntlet_finishes()
+    cuff, hand = _GauntletCasting(), _GauntletCasting()
+    _gauntlet_cuff(cuff)
+    _gauntlet_palm(hand)
+    _gauntlet_fingers(hand)
+    _gauntlet_thumb(hand)
+    _gauntlet_back(hand)
+    _gauntlet_hinges(hand)
+    for cast in (cuff, hand):
+        # Choose diagonals once in the right-hand frame, including on the curled finger joints.
+        cast.mesh.normal_update()
+        bmesh.ops.triangulate(cast.mesh, faces=list(cast.mesh.faces))
+        cast.finish(w)
+        if w.name == "GauntletsLeft":
+            _mirror_gauntlet(w.parts[-1].data)
 
 
 def grenade_launcher(w):
@@ -1107,6 +1428,7 @@ WEAPONS = {
     "SniperRifle": sniper_rifle,
     "SawedOff": sawed_off, "BoneDie": bone_die, "ChainHook": chain_hook, "ChainHookHead": chain_hook_head,
     "LightningGun": lightning_gun, "FreezeRay": freeze_ray,
+    "Gauntlets": gauntlets, "GauntletsLeft": gauntlets,
     "GrenadeLauncher": grenade_launcher, "GrenadeShell": grenade_shell, "StakeGun": stake_gun, "Stake": stake,
     "ReactorOrb": reactor_orb, "ReactorCore": reactor_core, "TrickCleaver": trick_cleaver, "TrickCleaverLong": trick_cleaver_long,
 }
@@ -1118,7 +1440,7 @@ def export_fbx(obj, path):
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={"MESH"}, use_mesh_modifiers=True, mesh_smooth_type="FACE",
                              apply_scale_options="FBX_SCALE_UNITS", axis_forward="X", axis_up="Z", bake_space_transform=True,
-                             use_triangles=(obj.name == "FreezeRay"), add_leaf_bones=False)
+                             use_triangles=(obj.name in ("FreezeRay", "Gauntlets", "GauntletsLeft")), add_leaf_bones=False)
 
 
 def _render_freeze_ray(path):
@@ -1216,7 +1538,114 @@ def _render_freeze_ray(path):
     scene.render.filepath = "//FreezeRay_FP.png"
 
 
+def _render_gauntlet(obj, path):
+    """Catalogue the individual fist. Temporarily stage both hands for the warm arena view."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 40
+    scene.cycles.adaptive_threshold = 0.022
+    scene.cycles.max_bounces = 3
+    scene.cycles.use_denoising = True
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.compression = 90
+    scene.render.dither_intensity = 0.35
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.world = bpy.data.worlds.new("Foundry")
+    tree = scene.world.node_tree
+    coords = tree.nodes.new("ShaderNodeTexCoord")
+    split = tree.nodes.new("ShaderNodeSeparateXYZ")
+    sky = tree.nodes.new("ShaderNodeValToRGB")
+    rays = tree.nodes.new("ShaderNodeLightPath")
+    mix = tree.nodes.new("ShaderNodeMixRGB")
+    coords.location, split.location = (-1400, 0), (-1190, 0)
+    sky.location, rays.location, mix.location = (-970, 0), (-920, 430), (-550, 80)
+    tree.links.new(coords.outputs["Window"], split.inputs[0])
+    tree.links.new(split.outputs["Y"], sky.inputs["Fac"])
+    tree.links.new(rays.outputs["Is Camera Ray"], mix.inputs[0])
+    tree.links.new(sky.outputs[0], mix.inputs[2])
+    tree.links.new(mix.outputs[0], tree.nodes["Background"].inputs["Color"])
+    sky.color_ramp.elements.new(0.46)
+    sky.color_ramp.interpolation = "EASE"
+    low, mid, high = sky.color_ramp.elements
+
+    cam = bpy.data.objects.new("Catalogue", bpy.data.cameras.new("Catalogue"))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    cam.data.clip_start = 0.01
+
+    def panel(name, position, target, size, height, power, colour):
+        light = bpy.data.lights.new(name, "AREA")
+        light.shape = "RECTANGLE"
+        light.size, light.size_y = size, height
+        light.energy, light.color = power, colour
+        lamp = bpy.data.objects.new(name, light)
+        scene.collection.objects.link(lamp)
+        lamp.location = position
+        lamp.rotation_euler = (Vector(target) - lamp.location).to_track_quat("-Z", "Y").to_euler()
+        return lamp
+
+    if obj.name == "Gauntlets":
+        # With the camera looking down +X, Blender's +Y appears on the left of the frame.
+        other = obj.copy()
+        other.data = obj.data.copy()
+        _mirror_gauntlet(other.data)
+        scene.collection.objects.link(other)
+        obj.location, other.location = (0.475, 0.235, -0.094), (0.437, -0.223, -0.125)
+        obj.rotation_euler = Euler(tuple(map(math.radians, (15, -35, -12))))
+        other.rotation_euler = Euler(tuple(map(math.radians, (-16, -31, 14))))
+        scene.render.resolution_x, scene.render.resolution_y = 1600, 900
+        cam.rotation_euler = Vector((1, 0, 0)).to_track_quat("-Z", "Y").to_euler()
+        cam.data.lens = 20.6
+        scene.view_settings.exposure = -0.47
+        low.color, mid.color, high.color = (0.12, 0.026, 0.012, 1), (0.79, 0.17, 0.032, 1), (0.21, 0.031, 0.012, 1)
+        mix.inputs[1].default_value = (0.28, 0.091, 0.047, 1)
+        aim = (0.42, 0, -0.1)
+        lamps = [
+            panel("Furnace", (0.14, 0.18, 0.68), aim, 0.84, 0.4, 32, (1, 0.38, 0.105)),
+            panel("Sky", (0.17, -0.07, 0.16), aim, 0.64, 0.065, 5.5, (0.51, 0.67, 1)),
+            panel("Rim", (0.98, -0.08, 0.26), aim, 0.81, 0.39, 60, (1, 0.255, 0.045)),
+        ]
+        scene.render.filepath = os.path.splitext(path)[0] + "_FP.png"
+        bpy.ops.render.render(write_still=True)
+        for lamp in lamps:
+            bpy.data.lights.remove(lamp.data, do_unlink=True)
+        bpy.data.meshes.remove(other.data, do_unlink=True)
+        obj.location = (0, 0, 0)
+        obj.rotation_euler = (0, 0, 0)
+
+    scene.render.resolution_x, scene.render.resolution_y = 1200, 900
+    scene.view_settings.exposure = -0.19
+    low.color, mid.color, high.color = (0.025, 0.034, 0.055, 1), (0.10, 0.133, 0.18, 1), (0.023, 0.033, 0.049, 1)
+    mix.inputs[1].default_value = (0.115, 0.14, 0.18, 1)
+    aim = Vector((-0.061, 0, 0))
+    panel("Softbox", (-0.03, -0.48, 0.57), aim, 0.48, 0.34, 11.3, (0.9, 0.94, 1))
+    panel("Fill", (0.63, 0.2, 0.22), aim, 0.31, 0.47, 9.45, (0.86, 0.91, 1))
+    panel("Edge", (-0.41, 0.4, 0.23), aim, 0.54, 0.11, 9.2, (1, 0.56, 0.22))
+    panel("Bounce", (-0.23, -0.44, -0.13), aim, 0.36, 0.17, 5.05, (0.42, 0.63, 0.99))
+    if obj.name == "Gauntlets":
+        view, aim, cam.data.lens = (0.95, -0.76, 0.61), Vector((-0.056, 0, -0.004)), 76
+    else:
+        view, aim, cam.data.lens = (-0.55, -0.71, 0.85), Vector((-0.095, 0, 0)), 71
+    cam.location = aim + Vector(view).normalized() * 0.98
+    cam.rotation_euler = (aim - cam.location).to_track_quat("-Z", "Y").to_euler()
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            space = area.spaces.active
+            space.region_3d.view_location = aim
+            space.region_3d.view_distance = 0.59
+            space.region_3d.view_rotation = cam.rotation_euler.to_quaternion()
+            space.overlay.show_extras = False
+            space.shading.color_type = "MATERIAL"
+            space.shading.show_cavity = True
+    scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    scene.render.filepath = "//" + obj.name + ".png"
+
+
 def render_preview(obj, path):
+    if obj.name in ("Gauntlets", "GauntletsLeft"):
+        return _render_gauntlet(obj, path)
     if obj.name == "FreezeRay":
         return _render_freeze_ray(path)
     scene = bpy.context.scene
@@ -1259,7 +1688,7 @@ def main():
         w = Weapon(name)
         build(w)
         obj = w.join()
-        if name == "FreezeRay":
+        if name in ("FreezeRay", "Gauntlets", "GauntletsLeft"):
             _freeze_ray_uv(obj.data)
         if name in ("AssaultRifle", "LightningGun", "GrenadeLauncher", "GrenadeShell", "StakeGun", "Stake",
                     "ReactorOrb", "ReactorCore", "TrickCleaver", "TrickCleaverLong"):

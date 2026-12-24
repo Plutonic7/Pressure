@@ -10,6 +10,8 @@
 // "PressureWeaponShots 6" chills you yourself (2026-12-22) and photographs the frost on your screen at half and full Chill, in
 // third person, and after it thaws.
 // "PressureWeaponShots 8" ices a wall with the freeze ray (2026-12-23): a strip, the corner at its foot, and a patch by its end.
+// "PressureWeaponShots 9" plays the gauntlets (2026-12-23): every move on a dummy, a ram into a wall, and as others see them.
+// "PressureWeaponShots 11" measures the gauntlets' moves over open floor and cut short, and logs PASS or FAIL.
 // Host only; it does nothing in shipping builds (Exec commands are compiled out).
 #include "PressureCharacter.h"
 #include "Camera/CameraComponent.h"
@@ -408,6 +410,159 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		});
 		At(7.2f, [Shot] { Shot(TEXT("wallice_edge")); });
 		At(7.9f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 9)
+	{
+		auto DummyAt = [this, PC, Near, Home](float Distance, float Pitch)
+		{
+			if (!Near.IsValid()) { return; }
+			const FVector Away = (Home - Near->GetActorLocation()).GetSafeNormal2D();
+			TeleportTo(FVector(Near->GetActorLocation().X, Near->GetActorLocation().Y, Home.Z) + Away * Distance, GetActorRotation());
+			GetCharacterMovement()->StopMovementImmediately();
+			PC->SetControlRotation(FRotator(Pitch, (-Away).Rotation().Yaw, 0.f));
+		};
+		struct FMark { int32 Hits = 0; FVector Me = FVector::ZeroVector; FVector Dummy = FVector::ZeroVector; };
+		TSharedRef<FMark> From = MakeShared<FMark>();
+		auto Mark = [this, Near, From] { From->Me = GetActorLocation(); if (Near.IsValid()) { From->Hits = Near->GetHits(); From->Dummy = Near->GetActorLocation(); } };
+		auto Report = [this, Near, From](const TCHAR* What)
+		{
+			if (!Near.IsValid()) { return; }
+			const FVector Me = GetActorLocation() - From->Me, It = Near->GetActorLocation() - From->Dummy;
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS gauntlets %s: %d hits, last damage %.2f; I moved %.0f flat %.0f up, the dummy %.0f flat %.0f up; charge %.2f; cooling: shove %.2f ram %.2f uppercut %.2f slam %.2f"),
+				What, Near->GetHits() - From->Hits, Near->GetLastDamage(), Me.Size2D(), Me.Z, It.Size2D(), It.Z, Arsenal->GetGauntletCharge(),
+				Arsenal->GetGauntletCooldown(0), Arsenal->GetGauntletCooldown(1), Arsenal->GetGauntletCooldown(2), Arsenal->GetGauntletCooldown(3));
+		};
+		At(1.5f, [this]
+		{
+			const EPressureWeapon Kit[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Knives, EPressureWeapon::HandCannon, EPressureWeapon::SniperRifle, EPressureWeapon::Coin,
+				EPressureWeapon::SuperShotgun, EPressureWeapon::ChainWhip, EPressureWeapon::Gauntlets };
+			Arsenal->ServerSetSlots(Kit);
+		});
+		At(2.f, [this] { Arsenal->RequestSlot(6); });
+		At(2.8f, [DummyAt] { DummyAt(500.f, 0.f); });
+		At(3.3f, [Shot] { Shot(TEXT("gauntlets_held")); });
+		// A shove, then one with the other fist.
+		At(3.6f, [this, DummyAt, Mark] { DummyAt(200.f, -5.f); Mark(); Arsenal->FirePressed(); });
+		At(3.68f, [this] { Arsenal->FireReleased(); });
+		At(3.82f, [Shot] { Shot(TEXT("gauntlets_shove_left")); });
+		At(4.5f, [Report] { Report(TEXT("shove")); });
+		At(4.6f, [this, DummyAt, Mark] { DummyAt(200.f, -5.f); Arsenal->FirePressed(); });
+		At(4.68f, [this] { Arsenal->FireReleased(); });
+		At(4.82f, [Shot] { Shot(TEXT("gauntlets_shove_right")); });
+		// A full ram from 8 m.
+		At(5.6f, [this, DummyAt, Mark] { DummyAt(800.f, 0.f); Mark(); Arsenal->FirePressed(); });
+		At(6.2f, [Shot] { Shot(TEXT("gauntlets_charge_half")); });
+		At(6.75f, [Shot, Report] { Shot(TEXT("gauntlets_charge_full")); Report(TEXT("charged")); });
+		At(6.85f, [this] { Arsenal->FireReleased(); });
+		At(7.0f, [Shot] { Shot(TEXT("gauntlets_ram")); });
+		At(7.9f, [Report] { Report(TEXT("ram from 8 m")); });
+		At(8.4f, [this, DummyAt, Mark] { DummyAt(200.f, 0.f); Mark(); Arsenal->AltFirePressed(); });
+		At(8.6f, [Shot] { Shot(TEXT("gauntlets_uppercut")); });
+		At(9.2f, [Report] { Report(TEXT("uppercut, near the top")); });
+		At(10.8f, [Report] { Report(TEXT("uppercut, landed")); });
+		At(11.f, [this, DummyAt, Mark] { DummyAt(200.f, -60.f); Mark(); Arsenal->AltFirePressed(); });
+		for (int32 i = 0; i < 3; ++i) { At(11.2f + 0.13f * i, [Shot, i] { Shot(FString::Printf(TEXT("gauntlets_pound_%d"), i)); }); }
+		At(11.6f, [Report] { Report(TEXT("pound from the ground")); });
+		// Full ram with the dummy 3 m from a wall: a second hit when it reaches the wall.
+		At(11.8f, [this, PC, Near, Mark]
+		{
+			FPressureDrillWall Wall;
+			if (!Near.IsValid() || !FPressureDrillWall::Find(GetWorld(), GetActorLocation(), 400.f, 100.f, this, Wall)) { UE_LOG(LogPressureWeaponShots, Warning, TEXT("WEAPONSHOTS no wall")); return; }
+			const FVector Spot = Wall.Start + Wall.Along * 200.f;
+			FHitResult Floor;
+			FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureWeaponShots), false, this);
+			Params.AddIgnoredActor(Near.Get());
+			if (!GetWorld()->LineTraceSingleByChannel(Floor, Spot + Wall.Normal * 300.f, Spot + Wall.Normal * 300.f - FVector(0.f, 0.f, 1000.f), ECC_Visibility, Params)) { return; }
+			Near->SetActorLocation(Floor.ImpactPoint);
+			const bool bRoom = TeleportTo(Floor.ImpactPoint + Wall.Normal * 500.f + FVector(0.f, 0.f, GetSimpleCollisionHalfHeight() + 5.f), GetActorRotation());
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS gauntlets at a wall, room %d"), bRoom);
+			PC->SetControlRotation(FRotator(0.f, (-Wall.Normal).Rotation().Yaw, 0.f));
+			Mark();
+			Arsenal->FirePressed();
+		});
+		At(12.9f, [this] { Arsenal->FireReleased(); });
+		At(13.2f, [Shot] { Shot(TEXT("gauntlets_wall")); });
+		At(13.3f, [Shot] { Shot(TEXT("gauntlets_cooldowns")); });
+		At(14.f, [Report] { Report(TEXT("ram into a wall (2 hits)")); });
+		// Up with the uppercut, down with the pound. A pound that is still cooling must not become an uppercut.
+		At(15.f, [this, DummyAt, Mark, GoHome] { GoHome(); DummyAt(200.f, -60.f); Mark(); Arsenal->AltFirePressed(); });
+		At(15.3f, [Report, Shot] { Report(TEXT("pound while cooling (nothing)")); Shot(TEXT("gauntlets_cooling_notice")); });
+		At(17.6f, [this, DummyAt, Mark] { DummyAt(200.f, 0.f); Mark(); Arsenal->AltFirePressed(); });
+		At(18.4f, [this, PC, Report] { Report(TEXT("uppercut again")); PC->SetControlRotation(FRotator(-80.f, GetControlRotation().Yaw, 0.f)); Arsenal->AltFirePressed(); });
+		for (int32 i = 0; i < 3; ++i) { At(18.45f + 0.13f * i, [Shot, i] { Shot(FString::Printf(TEXT("gauntlets_dive_%d"), i)); }); }
+		At(19.2f, [Report] { Report(TEXT("pound from the top")); });
+		At(19.4f, [this, DummyAt] { DummyAt(180.f, 0.f); Arsenal->MeleePressed(); });
+		At(19.5f, [Shot] { Shot(TEXT("gauntlets_punch")); });
+		// Letting go as you switch away throws nothing and keeps nothing.
+		At(20.f, [this, DummyAt, Mark] { DummyAt(200.f, 0.f); Mark(); Arsenal->FirePressed(); });
+		At(20.6f, [this] { Arsenal->RequestSlot(1); });
+		At(20.7f, [this] { Arsenal->FireReleased(); });
+		At(21.4f, [Report, Shot] { Report(TEXT("switched away while charging (nothing)")); Shot(TEXT("gauntlets_gone")); });
+		// As others see it.
+		At(21.5f, [this, DummyAt] { DummyAt(400.f, 0.f); Arsenal->RequestSlot(6); PressureThirdPerson(); OrbitOffset = FRotator(-5.f, 145.f, 0.f); });
+		At(22.6f, [this, Shot] { Shot(TEXT("gauntlets_body")); });
+		At(22.7f, [this] { Arsenal->FirePressed(); });
+		At(23.7f, [Shot] { Shot(TEXT("gauntlets_body_charge")); });
+		At(23.8f, [this] { Arsenal->FireReleased(); });
+		At(23.9f, [Shot] { Shot(TEXT("gauntlets_body_ram")); });
+		At(24.6f, [this, DummyAt] { DummyAt(200.f, 0.f); Arsenal->AltFirePressed(); });
+		At(24.8f, [Shot] { Shot(TEXT("gauntlets_body_uppercut")); });
+		// The pound's ring, which your own body hides from your own eyes.
+		At(26.5f, [this, PC, DummyAt] { DummyAt(200.f, -60.f); Arsenal->AltFirePressed(); PC->SetControlRotation(FRotator(-10.f, GetControlRotation().Yaw, 0.f)); });
+		for (int32 i = 0; i < 3; ++i) { At(26.75f + 0.12f * i, [Shot, i] { Shot(FString::Printf(TEXT("gauntlets_body_pound_%d"), i)); }); }
+		At(27.4f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 11)
+	{
+		// Each gauntlet move over open floor, and cut short: none may fling you further than the move itself (2026-12-23).
+		float Yaw = 0.f, Room = 0.f;
+		for (int32 i = 0; i < 16; ++i)
+		{
+			FHitResult Hit;
+			const FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureWeaponShots), false, this);
+			const float Clear = GetWorld()->SweepSingleByChannel(Hit, Home, Home + FRotator(0.f, i * 22.5f, 0.f).Vector() * 4000.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(50.f), Params) ? Hit.Distance : 4000.f;
+			if (Clear > Room) { Room = Clear; Yaw = i * 22.5f; }
+		}
+		UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS open floor: %.0f cm"), Room);
+		TSharedRef<float> Top = MakeShared<float>(0.f);
+		for (int32 i = 0; i < 320; ++i) { At(3.f + i * 0.05f, [this, Top] { *Top = FMath::Max<float>(*Top, GetActorLocation().Z); }); }
+		auto Ready = [this, PC, GoHome, Yaw, Top](float Pitch) { GoHome(); *Top = GetActorLocation().Z; PC->SetControlRotation(FRotator(Pitch, Yaw, 0.f)); };
+		auto Judge = [this, Home, Top](const TCHAR* What, float Value, float Min, float Max)
+		{
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS %s %s: %.0f cm, allowed %.0f to %.0f"), Value >= Min && Value <= Max ? TEXT("PASS") : TEXT("FAIL"), What, Value, Min, Max);
+		};
+		auto Flat = [this, Home] { return static_cast<float>(FVector::Dist2D(GetActorLocation(), Home)); };
+		At(1.5f, [this]
+		{
+			const EPressureWeapon Kit[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Knives, EPressureWeapon::HandCannon, EPressureWeapon::SniperRifle, EPressureWeapon::Coin,
+				EPressureWeapon::SuperShotgun, EPressureWeapon::ChainWhip, EPressureWeapon::Gauntlets };
+			Arsenal->ServerSetSlots(Kit);
+		});
+		At(2.f, [this] { Arsenal->RequestSlot(6); });
+		At(3.f, [this, Ready] { Ready(85.f); Arsenal->FirePressed(); });
+		At(4.15f, [this] { Arsenal->FireReleased(); });
+		At(4.25f, [this] { Arsenal->RequestSlot(1); });
+		At(7.4f, [Judge, Top, Home] { Judge(TEXT("ram up, switched away: height"), *Top - Home.Z, 150.f, 1200.f); });
+		At(7.5f, [this] { Arsenal->RequestSlot(6); });
+		At(8.4f, [this, Ready, Near]
+		{
+			Ready(0.f);
+			if (Near.IsValid()) { Near->SetActorLocation(GetActorLocation() - GetControlRotation().Vector() * 80.f - FVector(0.f, 0.f, GetSimpleCollisionHalfHeight())); }
+			Arsenal->FirePressed();
+		});
+		At(9.55f, [this] { Arsenal->FireReleased(); });
+		At(10.4f, [this, Judge, Flat, Near] { Judge(TEXT("ram with an enemy at your back: distance"), Flat(), 800.f, 1500.f); if (Near.IsValid()) { Near->SetActorLocation(Near->GetActorLocation() + FVector(0.f, 0.f, 3000.f)); } });
+		At(10.5f, [this, Ready] { Ready(-30.f); Arsenal->AltFirePressed(); });
+		At(12.4f, [Judge, Flat] { Judge(TEXT("pound looking 30 degrees down: distance"), Flat(), 0.f, 400.f); });
+		At(12.6f, [this, Ready] { Ready(0.f); Arsenal->FirePressed(); });
+		At(13.75f, [this] { Arsenal->FireReleased(); });
+		At(13.9f, [this] { Arsenal->AltFirePressed(); });
+		At(16.2f, [Judge, Flat] { Judge(TEXT("ram cut short by an uppercut: distance"), Flat(), 300.f, 1700.f); });
+		At(16.4f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
 		return;
 	}
 
