@@ -1,4 +1,6 @@
 #include "UI/PressureCrosshairPreview.h"
+#include "PressureHUDAmmo.h"
+#include "PressureHUDStyle.h"
 #include "UI/PressureCrosshairShape.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -30,6 +32,23 @@ namespace
 			const FLinearColor Color = Settings->GetCrosshairColor();
 			const FLinearColor Outline(0.f, 0.f, 0.f, Color.A);
 			const FPressureCrosshairShape Shape = FPressureCrosshairShape::Make(*Settings, 1.f, Size * 0.5f);
+			if (Settings->bShowAmmo)
+			{
+				// The ammo display as it looks on an unlimited weapon part way through a cooldown.
+				const PressureHUDAmmo::FLayout Ammo = PressureHUDAmmo::FLayout::Make(Shape, 1.f);
+				TArray<FVector2D> Track, Fill;
+				for (int32 i = 0; i <= 10; ++i)
+				{
+					Track.Add(PressureHUDAmmo::OnArc(Size * 0.5f, Ammo.Radius, i / 10.f));
+					Fill.Add(PressureHUDAmmo::OnArc(Size * 0.5f, Ammo.Radius, 0.6f * i / 10.f));
+				}
+				TArray<FVector2D> Mark = PressureHUDAmmo::UnlimitedMark(Size * 0.5f + Ammo.Corner, PressureHUDAmmo::MarkWidth);
+				Mark.Add(FVector2D(Mark[0])); // closed
+				using namespace PressureHUDStyle;
+				FSlateDrawElement::MakeLines(Out, Layer + 1, Geo.ToPaintGeometry(), Track, ESlateDrawEffect::None, HudWithAlpha(HudWhite, 0.2f), true, Ammo.Thick);
+				FSlateDrawElement::MakeLines(Out, Layer + 2, Geo.ToPaintGeometry(), Fill, ESlateDrawEffect::None, HudHeatOrange, true, Ammo.Thick);
+				FSlateDrawElement::MakeLines(Out, Layer + 2, Geo.ToPaintGeometry(), Mark, ESlateDrawEffect::None, HudWithAlpha(HudWhite, 0.65f), true, 2.f);
+			}
 			if (Shape.bCircle)
 			{
 				TArray<FVector2D> Ring;

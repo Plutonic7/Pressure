@@ -126,6 +126,7 @@ public:
 	UPROPERTY(Config) float CrosshairGap;
 	UPROPERTY(Config) float CrosshairOpacity;
 	UPROPERTY(Config) bool bCrosshairOutline;
+	UPROPERTY(Config) bool bShowAmmo; // the ammo display beside the crosshair (PressureHUDAmmo.h)
 	UPROPERTY(Config) bool bShowHitMarker;
 
 	// ---- Audio

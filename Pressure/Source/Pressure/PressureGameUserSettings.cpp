@@ -75,6 +75,7 @@ void UPressureGameUserSettings::ResetPressureSettings()
 	CrosshairGap = 3.f;
 	CrosshairOpacity = 1.f;
 	bCrosshairOutline = true;
+	bShowAmmo = true;
 	bShowHitMarker = true;
 
 	MasterVolume = 0.75f;

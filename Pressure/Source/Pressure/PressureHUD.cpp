@@ -191,6 +191,7 @@ void APressureHUD::DrawHUD()
 	if (!DrawScope(Center)) // through the sniper's scope its reticle replaces the crosshair
 	{
 		DrawCrosshair(Center, Settings);
+		DrawAmmo(Center, Settings);
 	}
 	DrawMovementInfo(Center);
 	DrawComboMeter(Center, false);

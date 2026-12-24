@@ -477,9 +477,10 @@ protected:
 	 *  logging WEAPONSHOTS lines and saving screenshots to Saved/WeaponShots, then quits. "PressureWeaponShots 1": the scope only;
 	 *  "PressureWeaponShots 2": the greatsword's string (swing, swing, stab) and whirlwind;
 	 *  "PressureWeaponShots 3": the machine gun; "PressureWeaponShots 4": the lightning gun;
-	 *  "PressureWeaponShots 5": the melee attack on V. */
+	 *  "PressureWeaponShots 5": the melee attack on V; "PressureWeaponShots 10": the ammo display by the crosshair. */
 	UFUNCTION(Exec)
 	void PressureWeaponShots(int32 Mode = 0);
+	void PressureAmmoShots(); // mode 10 (Weapons/PressureAmmoShots.cpp)
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */
 	UFUNCTION(Exec)
 	void PressureUpgrade(int32 Item = 0);

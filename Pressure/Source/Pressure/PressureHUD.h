@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "Combat/PressureRules.h"
+#include "PressureHUDAmmo.h"
 #include "PressureHUDCombo.h"
 #include "PressureHUDGauge.h"
 #include "PressureHUD.generated.h"
@@ -26,7 +27,7 @@ class UTextureRenderTarget2D;
  *   top right      combo meter: a steel letter in broken glass, its heat the charge and time left; title, feed of hits
  *   top centre     the enemy in front of you: name and pressure
  *   bottom left    seven weapon slots, pressure valve, dash charges, grapple, melee
- *   centre         crosshair with hit marker
+ *   centre         crosshair with hit marker, and the held weapon's ammo up and right of it
  *   top left       speedometer and FPS, small, both toggled in Settings > Gameplay (testing aids)
  *   screen edges   red flash when you take damage, pulsing when your pressure is critical
  *
@@ -79,6 +80,8 @@ protected:
 	// ---- panels shared with the ship
 	/** The player's crosshair, plus the hit marker. */
 	void DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings);
+	/** Up and right of the crosshair: charges left or the unlimited mark, and how ready the next shot is (PressureHUDAmmo.cpp). */
+	void DrawAmmo(const FVector2D& Center, const UPressureGameUserSettings& Settings);
 	/** Grapple-in-range brackets around the crosshair. */
 	void DrawMovementInfo(const FVector2D& Center);
 	/** The bottom-left status block (weapon, pressure, dash, grapple) and the damage flash. */
@@ -249,6 +252,7 @@ private:
 
 	// Hits and pressure
 	float HitMarkerTime = -10.f;
+	PressureHUDAmmo::FGlint AmmoGlint; // when the held weapon last became ready
 	float ShownLeft = 1.f; // the combo time bar as drawn: smoothed so it drains evenly
 	bool bHitMarkerKill = false;
 	float LastPressure = -1.f;

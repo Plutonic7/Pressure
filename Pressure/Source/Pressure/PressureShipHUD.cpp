@@ -40,6 +40,7 @@ void APressureShipHUD::DrawHUD()
 
 	DrawStationMarkers();
 	DrawCrosshair(Center, Settings);
+	DrawAmmo(Center, Settings);
 	DrawMovementInfo(Center);
 	DrawComboMeter(Center, bAtDummy);
 	DrawReadouts(Settings);

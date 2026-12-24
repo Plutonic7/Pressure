@@ -5,6 +5,7 @@
 // "PressureWeaponShots 2" plays the reworked greatsword (2026-12-21): its string (slash, slash, stab) on a dummy, then the whirlwind.
 // "PressureWeaponShots 4" holds the lightning gun on a dummy, sweeps it off, and lets go (2026-12-21).
 // "PressureWeaponShots 5" punches a dummy (V) at ranks D, B and S, with weapons in either hand and both, and flicks and shoots a coin (2026-12-21).
+// "PressureWeaponShots 10" photographs the ammo display by the crosshair (PressureAmmoShots.cpp).
 // Host only; it does nothing in shipping builds (Exec commands are compiled out).
 #include "PressureCharacter.h"
 #include "Camera/CameraComponent.h"
@@ -99,6 +100,7 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 	}
 	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("WeaponShots"));
 	IFileManager::Get().MakeDirectory(*Folder, true);
+	if (Mode == 10) { PressureAmmoShots(); return; }
 	float Clock = 0.f;
 	auto At = [this](float Seconds, TFunction<void()> Step)
 	{

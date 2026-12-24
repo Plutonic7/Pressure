@@ -833,6 +833,7 @@ UWidget* UPressureMenuWidget::BuildOptionsPage()
 		AddRow(P)->InitSlider(LOCTEXT("XGap", "Gap"), TEXT("CrosshairGap"), 0.f, 30.f, 1.f, 0);
 		AddRow(P)->InitSlider(LOCTEXT("XOpacity", "Opacity"), TEXT("CrosshairOpacity"), 0.1f, 1.f, 0.05f, 2);
 		AddRow(P)->InitCheck(LOCTEXT("XOutline", "Black outline"), TEXT("bCrosshairOutline"));
+		AddRow(P)->InitCheck(LOCTEXT("XAmmo", "Show ammo by the crosshair"), TEXT("bShowAmmo"));
 	}
 
 	// ---- Video (applied with the "Apply" button)
@@ -989,6 +990,7 @@ void UPressureMenuWidget::CaptureForReview(const FString& Folder)
 	Steps.Add({ TEXT("04-options.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); } });
 	Steps.Add({ TEXT("05-multiplayer.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabMultiplayer); } });
 	Steps.Add({ TEXT("08-controls.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); M.SelectTab(1); } });
+	Steps.Add({ TEXT("09-crosshair.png"), [](UPressureMenuWidget& M) { M.SelectTopTab(TabOptions); M.SelectTab(2); } });
 
 	// Even ticks show a page, odd ticks shoot it, so the shot sees the laid-out page. Real time: the game is paused.
 	TWeakObjectPtr<UPressureMenuWidget> Weak(this);
