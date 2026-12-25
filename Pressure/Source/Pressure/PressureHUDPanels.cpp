@@ -167,6 +167,32 @@ void APressureHUD::DrawMovementInfo(const FVector2D& Center)
 		}
 	}
 	DrawMeatHookInfo(*Character, *Move, Center);
+	DrawGauntletInfo(*Character, Center);
+}
+
+void APressureHUD::DrawGauntletInfo(const APressureCharacter& Me, const FVector2D& Center)
+{
+	const UPressureArsenalComponent* Arsenal = Me.GetArsenal();
+	if (!Arsenal || Me.IsDead() || Arsenal->GetCurrent() != EPressureWeapon::Gauntlets) { return; }
+	using EMove = FPressureGauntletRules::EMove;
+	const float T = FMath::Max(2.f, FMath::RoundToFloat(S(2.f)));
+	const float W = S(56.f), X = Center.X - W * 0.5f;
+	if (const float Charge = Arsenal->GetGauntletCharge(); Charge > 0.f)
+	{
+		DrawRect(HudWithAlpha(HudWhite, 0.2f), X, Center.Y + S(30.f), W, T * 2.f);
+		DrawRect(Charge >= 1.f ? HudWhite : HudHeatOrange, X, Center.Y + S(30.f), W * Charge, T * 2.f);
+	}
+	// Each bar shows only while its move recovers, always in the same place: ram, uppercut, ground pound.
+	const TPair<EMove, const TCHAR*> Rows[] = { { EMove::Ram, TEXT("RAM") }, { EMove::Uppercut, TEXT("UPPERCUT") }, { EMove::Slam, TEXT("POUND") } };
+	for (int32 i = 0; i < UE_ARRAY_COUNT(Rows); ++i)
+	{
+		const float Left = Arsenal->GetGauntletCooldown(static_cast<int32>(Rows[i].Key));
+		if (Left <= 0.f) { continue; }
+		const float Y = Center.Y + S(42.f + 13.f * i);
+		DrawRect(HudWithAlpha(HudWhite, 0.2f), X, Y, W, T);
+		DrawRect(HudHeatOrange, X, Y, W * (1.f - Left), T);
+		Text(Rows[i].Value, X + W + S(8.f), Y - S(6.f), S(11.f), HudLabel);
+	}
 }
 
 void APressureHUD::DrawMeatHookInfo(const APressureCharacter& Me, const UPressureMovementComponent& Move, const FVector2D& Center)

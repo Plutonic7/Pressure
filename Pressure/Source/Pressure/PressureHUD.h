@@ -213,6 +213,8 @@ private:
 	TMap<const AActor*, bool> SightCache;
 	void GatherFrameActors();
 	/** With the chain hook in hand: the meat hook's lock marker on the enemy right click would hook, or its recharge bar, and the throw's recharge. */
+	/** The gauntlets: the charge, and the ram, uppercut and ground pound recovering. */
+	void DrawGauntletInfo(const APressureCharacter& Me, const FVector2D& Center);
 	void DrawMeatHookInfo(const APressureCharacter& Me, const class UPressureMovementComponent& Move, const FVector2D& Center);
 	/** The sniper's scope lens over the whole view once it is raised (PressureHUDScope.cpp). True if drawn: then no crosshair. */
 	bool DrawScope(const FVector2D& Center);

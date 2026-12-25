@@ -335,7 +335,8 @@ void APressureCharacter::MulticastAirPuff_Implementation(FVector_NetQuantize Fee
 bool APressureCharacter::CanJumpWhileFalling() const
 {
 	const UPressureMovementComponent* PressureMovement = GetPressureMovement();
-	return PressureMovement && UPressureMovementComponent::InJumpWindow(PressureMovement->GetTimeSinceGrounded(), PressureMovement->CoyoteTime);
+	return PressureMovement && (PressureMovement->IsRamOffGround()
+		|| UPressureMovementComponent::InJumpWindow(PressureMovement->GetTimeSinceGrounded(), PressureMovement->CoyoteTime));
 }
 
 float APressureCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)

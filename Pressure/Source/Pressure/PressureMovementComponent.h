@@ -401,6 +401,13 @@ public:
 	/** Staggered: no steering, jumping, dashing or grappling. */
 	void SetStaggered(bool bIn) { bStaggered = bIn; }
 	bool IsStaggered() const { return bStaggered; }
+	/** The gauntlets' ram, on the owner's machine and the server: jumps from here on are jumps in the ram. */
+	void BeginRam() { bRamJumped = false; }
+	bool HasRamJumped() const { return bRamJumped; }
+	/** Whether the launch about to be applied is a ram's, which keeps the rise of a jump made in it. */
+	void SetLaunchKeepsJump(bool bKeep) { bLaunchKeepsJump = bKeep; }
+	/** A ram took you off the ground, not a jump: your first jump is still to come. */
+	bool IsRamOffGround() const { return bRamOffGround; }
 	virtual FVector ScaleInputAcceleration(const FVector& InputAcceleration) const override;
 
 	struct FGrappleState
@@ -540,6 +547,7 @@ public:
 	virtual float GetMaxBrakingDeceleration() const override;
 	virtual bool CanAttemptJump() const override;
 	virtual bool DoJump(bool bReplayingMoves, float DeltaTime) override;
+	virtual bool HandlePendingLaunch() override;
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 
 protected:
@@ -644,6 +652,9 @@ private:
 	float ReelSpeed = 0.f;
 	TOptional<FVector> ReelFrozenAt;
 	bool bStaggered = false;
+	bool bRamJumped = false;
+	bool bRamOffGround = false;
+	bool bLaunchKeepsJump = false;
 	void ReleaseGrapple();
 
 	void UpdateMeatHook(float DeltaSeconds);

@@ -45,6 +45,10 @@ public:
 	float GetWhirlwindCooldown() const;
 	/** Every machine: true while the whirlwind spins the body, and how far round it is (0 with Reduce motion). */
 	bool GetWhirlwindSpin(float& OutDegrees) const;
+	/** Every machine: how far the Gauntlets' push is charged, 0 (not charging) to 1. */
+	float GetGauntletCharge() const;
+	/** Owner: 1 just used, 0 ready. Move: FPressureGauntletRules::EMove. For the HUD. */
+	float GetGauntletCooldown(int32 Move) const;
 	/** True on every machine while this character is spinning. */
 	bool IsWhirling() const { return bWhirling; }
 
@@ -197,7 +201,7 @@ private:
 	/** How far you can rush along Dir, up to Max, before a wall (Wall: the one in the way, if any). */
 	float RushRoom(const FVector& Dir, float Max, FHitResult& Wall) const;
 	/** The first living enemy within Distance along Dir. */
-	AActor* EnemyAhead(const FVector& Dir, float Distance, float Radius) const;
+	AActor* EnemyAhead(const FVector& Dir, float Distance, float Radius, bool bSkipBehind = false) const;
 	FTimerHandle SwordTimer;
 	int32 SwordAttackStep = 0;
 	float SwordAttackStart = 0.f;
@@ -242,6 +246,69 @@ private:
 	bool bWhirling = false;                       // every machine
 	bool bWhirlHeld = false;                      // owner: alt fire still down
 	TArray<TWeakObjectPtr<AActor>> WhirlwindCut;  // server: each victim is cut once per whirlwind
+	// ---- the Gauntlets (PressureArsenalGauntlets.cpp, rules in PressureGauntlets.h). Moves are FPressureGauntletRules::EMove.
+	bool CanUseGauntlets() const;
+	void GauntletPressed();   // owner
+	void GauntletReleased();
+	void GauntletPush(float Held);
+	void GauntletAlt();
+	void DropGauntletCharge();
+	void UpdateGauntlets();
+	UFUNCTION(Server, Reliable)
+	void ServerGauntletHold(bool bHold);
+	UFUNCTION(Server, Reliable)
+	void ServerGauntletPush(FVector_NetQuantizeNormal Dir, bool bRam, float Charge);
+	UFUNCTION(Server, Reliable)
+	void ServerGauntletAlt(FVector_NetQuantizeNormal Dir);
+	bool TakeGauntlet(int32 Move); // server: off cooldown? Then it starts again.
+	/** Living enemies in the open within Reach, in the greatsword's arc about Aim. */
+	TArray<AActor*> GauntletFront(const FRotator& Aim, float Reach) const;
+	void GauntletStrike(AActor* Victim, float Scale, const FVector& Dir, bool bCountHit);
+	void StartGauntletMove(int32 Move, const FVector& Dir, float Charge); // server: the ram and the ground pound take time
+	void EndGauntletMove();
+	void ServerGauntletTick();
+	void ServerRamTick(float T);
+	void ServerSlamTick(float T);
+	void GauntletShockwave(float Fall);
+	void WatchForWall(AActor* Victim, const FVector& Dir);
+	UFUNCTION()
+	void OnGauntletLanded(const FHitResult& Hit);
+	/** Move: EMove, or FPressureArsenalRules::GauntletLeftShove. */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastGauntletMove(uint8 Move);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastGauntletToll(FVector_NetQuantize Point, float Weight);
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastGauntletSlam(FVector_NetQuantize At, float Radius);
+	UFUNCTION()
+	void OnRep_GauntletCharging();
+	UPROPERTY(ReplicatedUsing=OnRep_GauntletCharging) bool bGauntletCharging = false; // for the other screens
+	/** The left fist and the glow in the cracks, for the held weapon. */
+	void ShowGauntletPair();
+	void SetGauntletGlow(float Charge);
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> LeftView;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> LeftBody;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> GauntletGlow;
+	bool bGauntletHeld = false;           // owner
+	bool bGauntletQueued = false;         // owner: tapped before it could shove
+	float GauntletHoldStart = 0.f;        // owner, and other screens
+	float NextGauntlet[4] = {};           // owner
+	float ServerNextGauntlet[4] = {};     // server, as is the rest
+	float ServerGauntletHoldStart = -1.f;
+	bool bGauntletLeft = true;            // the hand that shoved last
+	FTimerHandle GauntletTimer;
+	FTimerHandle WallTimer;
+	int32 GauntletMove = 0;
+	FVector GauntletDir = FVector::ForwardVector;
+	FVector GauntletFrom = FVector::ZeroVector;
+	float GauntletStart = 0.f;
+	float GauntletCharge = 0.f;
+	float GauntletLength = 0.f;           // how far this ram goes
+	bool bGauntletHit = false;
+	float GauntletTop = 0.f;              // the dive's highest point
+	bool bGauntletHop = false;
+	bool bGauntletAirborne = false;
+	bool bGauntletLanded = false;
 	APressureProjectile* Launch(EPressureWeapon W, const FVector& Origin, const FVector& Dir, float Speed);
 	void ServerNail();
 	void ShowWeapon();
