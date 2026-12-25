@@ -45,6 +45,20 @@ Top tier, like the Greatsword. Damage follows your combo rank; as shares of a Gr
 - Astra makes the models and materials. A blockout is enough to start playing.
 - On the HUD: the charge, and a cooldown for each of the three.
 
+## Jumping during a charged push (approved by the user 2026-12-24)
+
+- Jump works in the middle of the charge and the charge goes on: same speed, distance, damage and cooldown. It can still hit.
+- A normal jump's height. One made in a charge that began on the ground leaves the double jump.
+- Hitting someone stops you at them and cancels the rest of the jump. A miss keeps it, with the usual exit speed.
+- A charge that already climbs faster than a jump gains nothing until it ends.
+- Low cover no longer ends the charge once you have jumped: the level itself blocks you, until you are over it.
+
+Approaches: **the charge goes on (picked)**, so it can climb and cross cover but can pass over an enemy; or the jump ends the
+charge and throws you on, which is an escape but gives up the hit.
+
+How: both machines keep the jump's own upward speed at the moment each push of the charge is applied, so a jump is not lost in the
+same frame or to pushes still on their way to a joined player.
+
 ## Approaches for the look rule
 
 1. **Split at 20 degrees below level (proposed).** Every right click does something. You must look clearly down to slam.

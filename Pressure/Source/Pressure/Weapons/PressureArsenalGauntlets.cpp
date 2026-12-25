@@ -86,7 +86,11 @@ void UPressureArsenalComponent::GauntletPush(float Held)
 	const EMove Move = GR::PushMove(Held, Now >= NextGauntlet[static_cast<int32>(EMove::Ram)]);
 	NextGauntlet[static_cast<int32>(EMove::Shove)] = Now + GR::Cooldown(EMove::Shove);
 	NextShot[static_cast<int32>(EPressureWeapon::Gauntlets)] = Now + GR::Cooldown(EMove::Shove); // the HUD's
-	if (Move == EMove::Ram) { NextGauntlet[static_cast<int32>(EMove::Ram)] = Now + GR::Cooldown(EMove::Ram); }
+	if (Move == EMove::Ram)
+	{
+		NextGauntlet[static_cast<int32>(EMove::Ram)] = Now + GR::Cooldown(EMove::Ram);
+		Owner->GetPressureMovement()->BeginRam();
+	}
 	Owner->GetPressureMovement()->ClearHoming();
 	ServerGauntletPush(Owner->GetControlRotation().Vector(), Move == EMove::Ram, GR::Charge(Held));
 }
@@ -286,6 +290,7 @@ void UPressureArsenalComponent::StartGauntletMove(int32 Move, const FVector& Dir
 		if (Dir.Z < 0.f && Owner->GetPressureMovement()->IsMovingOnGround()) { GauntletDir = FPressureGreatswordRules::WhirlwindDir(Dir, Owner->GetActorForwardVector()); }
 		FHitResult Wall;
 		GauntletLength = RushRoom(GauntletDir, GR::RamDistance(Charge), Wall);
+		Owner->GetPressureMovement()->BeginRam();
 	}
 	else
 	{
@@ -324,7 +329,7 @@ void UPressureArsenalComponent::ServerGauntletTick()
 		// Without this the last launch's speed would carry you on. Not if something else has already thrown you another way.
 		if (!Owner->IsDead() && !Owner->GetPressureMovement()->IsMantling() && FVector::DotProduct(Owner->GetVelocity(), GauntletDir) > GR::RamExitSpeed)
 		{
-			Owner->ServerLaunch(FPressureGreatswordRules::Flat(GauntletDir) * GR::RamExitSpeed + FVector::UpVector);
+			Owner->ServerLaunch(FPressureGreatswordRules::Flat(GauntletDir) * GR::RamExitSpeed + FVector::UpVector, 0.f, true);
 		}
 		return;
 	}
@@ -340,6 +345,8 @@ void UPressureArsenalComponent::ServerRamTick(float T)
 	const float Gone = FVector::DotProduct(Here - GauntletFrom, GauntletDir);
 	if (!bGauntletHit)
 	{
+		// Jumped: the wall found at the start may be low enough to clear, so let the level itself block you.
+		if (Owner->GetPressureMovement()->HasRamJumped()) { GauntletLength = GR::RamDistance(GauntletCharge); }
 		AActor* Victim = EnemyAhead(GauntletDir, FMath::Clamp(GauntletLength - Gone, 0.f, GR::RamSpeed * GauntletTick) + GR::RamStopShort, GR::RamRadius, true);
 		if (Victim && PressureCombat::CanSee(GetWorld(), Owner->GetPawnViewLocation(), Victim))
 		{
@@ -356,12 +363,12 @@ void UPressureArsenalComponent::ServerRamTick(float T)
 	if (Left > 5.f && T < GR::RamDistance(GauntletCharge) / GR::RamSpeed + 0.3f) // some room for a joined player's delay
 	{
 		// Re-sent every tick so friction and gravity do not cut it short.
-		Owner->ServerLaunch(GauntletDir * FMath::Min(GR::RamSpeed, Left / GauntletTick), 0.1f);
+		Owner->ServerLaunch(GauntletDir * FMath::Min(GR::RamSpeed, Left / GauntletTick), 0.1f, !bGauntletHit);
 		return;
 	}
 	EndGauntletMove();
-	// Stop at them; a miss keeps some speed. (A zero launch is ignored by the engine.)
-	Owner->ServerLaunch((bGauntletHit ? FVector::ZeroVector : FPressureGreatswordRules::Flat(GauntletDir) * GR::RamExitSpeed) + FVector::UpVector);
+	// Stop at them, jump and all; a miss keeps some speed and the jump. (A zero launch is ignored by the engine.)
+	Owner->ServerLaunch((bGauntletHit ? FVector::ZeroVector : FPressureGreatswordRules::Flat(GauntletDir) * GR::RamExitSpeed) + FVector::UpVector, 0.f, !bGauntletHit);
 }
 
 void UPressureArsenalComponent::ServerSlamTick(float T)

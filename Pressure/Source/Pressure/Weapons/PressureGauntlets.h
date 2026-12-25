@@ -53,6 +53,9 @@ struct FPressureGauntletRules
 	static float RamDistance(float Charged) { return FMath::Lerp(400.f, 1000.f, FMath::Clamp(Charged, 0.f, 1.f)); }
 	static float RamDamage(float Charged) { return FMath::Lerp(1.5f, 2.5f, FMath::Clamp(Charged, 0.f, 1.f)); }
 
+	/** Upward speed for the next push of a ram you jumped in: the jump's own, never more than a jump gives, unless the ram climbs faster. */
+	static double RamJumpRise(double PushUp, double CurrentUp, double JumpSpeed) { return FMath::Max(PushUp, FMath::Min(CurrentUp, JumpSpeed)); }
+
 	// Driven into a wall: one more strike.
 	static constexpr float WallWithin = 600.f;
 	static constexpr float WallTime = 0.6f;

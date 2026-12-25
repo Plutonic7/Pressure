@@ -58,6 +58,18 @@ bool FGauntletsCharge::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGauntletsRamJump, "Pressure.Gauntlets.RamJump", GauntletFlags)
+bool FGauntletsRamJump::RunTest(const FString&)
+{
+	TestEqual(TEXT("a level ram keeps the jump"), GR::RamJumpRise(0.0, 690.0, 690.0), 690.0);
+	TestEqual(TEXT("and lets it slow down as it rises"), GR::RamJumpRise(0.0, 300.0, 690.0), 300.0);
+	TestEqual(TEXT("a jump lifts you out of a dive"), GR::RamJumpRise(-1000.0, 690.0, 690.0), 690.0);
+	TestEqual(TEXT("a steep ram climbs faster than a jump"), GR::RamJumpRise(2000.0, 690.0, 690.0), 2000.0);
+	TestEqual(TEXT("but ends with no more than a jump"), GR::RamJumpRise(1.0, 2000.0, 690.0), 690.0);
+	TestEqual(TEXT("falling is never kept"), GR::RamJumpRise(1.0, -400.0, 690.0), 1.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGauntletsFall, "Pressure.Gauntlets.Fall", GauntletFlags)
 bool FGauntletsFall::RunTest(const FString&)
 {

@@ -15,6 +15,9 @@
 // Host only; it does nothing in shipping builds (Exec commands are compiled out).
 #include "PressureCharacter.h"
 #include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -529,7 +532,7 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		}
 		UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS open floor: %.0f cm"), Room);
 		TSharedRef<float> Top = MakeShared<float>(0.f);
-		for (int32 i = 0; i < 320; ++i) { At(3.f + i * 0.05f, [this, Top] { *Top = FMath::Max<float>(*Top, GetActorLocation().Z); }); }
+		for (int32 i = 0; i < 500; ++i) { At(3.f + i * 0.05f, [this, Top] { *Top = FMath::Max<float>(*Top, GetActorLocation().Z); }); }
 		auto Ready = [this, PC, GoHome, Yaw, Top](float Pitch) { GoHome(); *Top = GetActorLocation().Z; PC->SetControlRotation(FRotator(Pitch, Yaw, 0.f)); };
 		auto Judge = [this, Home, Top](const TCHAR* What, float Value, float Min, float Max)
 		{
@@ -562,7 +565,46 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		At(13.75f, [this] { Arsenal->FireReleased(); });
 		At(13.9f, [this] { Arsenal->AltFirePressed(); });
 		At(16.2f, [Judge, Flat] { Judge(TEXT("ram cut short by an uppercut: distance"), Flat(), 300.f, 1700.f); });
-		At(16.4f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
+		// Jumps in the ram (2026-12-24): over open floor, into an enemy, and over cover 80 cm high.
+		At(16.4f, [Ready] { Ready(0.f); });
+		At(17.f, [this] { Arsenal->FirePressed(); });
+		At(18.2f, [this] { Arsenal->FireReleased(); });
+		At(18.35f, [this] { DoJumpStart(); });
+		At(18.45f, [this] { DoJumpEnd(); });
+		At(18.7f, [this, Judge] { Judge(TEXT("jump in a ram: jumps used"), JumpCurrentCount, 1.f, 1.f); });
+		At(19.1f, [Judge, Flat, Top, Home] { Judge(TEXT("jump in a ram: height"), *Top - Home.Z, 150.f, 230.f); Judge(TEXT("jump in a ram: distance"), Flat(), 900.f, 1700.f); });
+		At(21.f, [this, Ready, Near]
+		{
+			Ready(0.f);
+			if (Near.IsValid()) { Near->SetActorLocation(GetActorLocation() + GetControlRotation().Vector() * 500.f - FVector(0.f, 0.f, GetSimpleCollisionHalfHeight())); }
+		});
+		At(21.2f, [this] { Arsenal->FirePressed(); });
+		At(22.5f, [this] { Arsenal->FireReleased(); });
+		At(22.55f, [this] { DoJumpStart(); });
+		At(22.65f, [this] { DoJumpEnd(); });
+		At(23.3f, [Judge, Flat, Top, Home, Near]
+		{
+			Judge(TEXT("jump in a ram that hits: height"), *Top - Home.Z, 5.f, 120.f);
+			Judge(TEXT("jump in a ram that hits: distance"), Flat(), 250.f, 520.f);
+			if (Near.IsValid()) { Near->SetActorLocation(Near->GetActorLocation() + FVector(0.f, 0.f, 3000.f)); }
+		});
+		At(25.f, [this, Ready]
+		{
+			Ready(0.f);
+			const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetSimpleCollisionHalfHeight());
+			if (AStaticMeshActor* Cover = GetWorld()->SpawnActor<AStaticMeshActor>(Feet + GetControlRotation().Vector() * 450.f + FVector(0.f, 0.f, 40.f), FRotator(0.f, GetControlRotation().Yaw, 0.f)))
+			{
+				Cover->SetMobility(EComponentMobility::Movable);
+				Cover->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+				Cover->SetActorScale3D(FVector(0.5f, 6.f, 0.8f));
+			}
+		});
+		At(25.3f, [this] { Arsenal->FirePressed(); });
+		At(26.6f, [this] { Arsenal->FireReleased(); });
+		At(26.63f, [this] { DoJumpStart(); });
+		At(26.73f, [this] { DoJumpEnd(); });
+		At(27.5f, [Judge, Flat] { Judge(TEXT("jump in a ram over cover: distance"), Flat(), 700.f, 1700.f); });
+		At(27.7f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
 		return;
 	}
 

@@ -69,7 +69,8 @@ namespace
 	}
 
 	// The host faces the joined player for each one; the pitch says which it is, so nothing else needs sending.
-	const TCHAR* const Moves[] = { TEXT("greatsword"), TEXT("shove"), TEXT("ram"), TEXT("uppercut"), TEXT("pound"), TEXT("rest"), TEXT("up_and_down") };
+	const TCHAR* const Moves[] = { TEXT("greatsword"), TEXT("shove"), TEXT("ram"), TEXT("uppercut"), TEXT("pound"), TEXT("rest"), TEXT("up_and_down"),
+		TEXT("ram_jump"), TEXT("rest_2"), TEXT("ram_late_jump") };
 	constexpr float MovePitch = 2.f; // degrees up per move
 	constexpr float MoveReady = 1.4f, MoveTime = 3.4f; // the teleport and the switch, then the move
 
@@ -157,7 +158,13 @@ namespace
 		case 4:
 			if (Due(1, Go)) { LookDown(); Arsenal->AltFirePressed(); }
 			break;
-		case 5: break; // standing still, while the uppercut and the pound cool
+		case 5: case 8: break; // standing still, while the uppercut and the pound, or the ram, cool
+		case 7: case 9: // level, so the jump is all the height; the ram reaches this screen a round trip after the release
+			if (Due(1, Go - 1.f)) { PC->SetControlRotation(FRotator(0.f, PC->GetControlRotation().Yaw, 0.f)); Arsenal->FirePressed(); }
+			if (Due(2, Go + 0.1f)) { Arsenal->FireReleased(); }
+			if (Due(3, Go + (D.Doing == 7 ? 0.25f : 0.45f))) { Me->Jump(); }
+			if (Due(4, Go + 0.55f)) { Me->StopJumping(); }
+			break;
 		default:
 			if (Due(1, Go)) { Arsenal->AltFirePressed(); }
 			if (Due(2, Go + 0.8f)) { LookDown(); Arsenal->AltFirePressed(); }

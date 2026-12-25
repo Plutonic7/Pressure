@@ -237,7 +237,7 @@ void APressureCharacter::BeginPassThrough(float Seconds)
 		[this] { GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block); }), Seconds, false);
 }
 
-void APressureCharacter::ServerLaunch(const FVector& Velocity, float PassThroughSeconds)
+void APressureCharacter::ServerLaunch(const FVector& Velocity, float PassThroughSeconds, bool bKeepJump)
 {
 	if (IsLocallyControlled() || !GetController())
 	{
@@ -245,21 +245,24 @@ void APressureCharacter::ServerLaunch(const FVector& Velocity, float PassThrough
 		GetPressureMovement()->StopReel();
 		{
 			TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
+			GetPressureMovement()->SetLaunchKeepsJump(bKeepJump);
 			LaunchCharacter(Velocity, true, true);
 		}
 		return;
 	}
 	PendingLaunch = FVector(FVector_NetQuantize(Velocity));
 	PendingPass = PassThroughSeconds;
-	ClientLaunch(Velocity, PassThroughSeconds);
+	bPendingKeepJump = bKeepJump;
+	ClientLaunch(Velocity, PassThroughSeconds, bKeepJump);
 }
 
-void APressureCharacter::ClientLaunch_Implementation(FVector_NetQuantize Velocity, float PassThroughSeconds)
+void APressureCharacter::ClientLaunch_Implementation(FVector_NetQuantize Velocity, float PassThroughSeconds, bool bKeepJump)
 {
 	BeginPassThrough(PassThroughSeconds);
 	GetPressureMovement()->StopReel();
 	{
 		TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
+		GetPressureMovement()->SetLaunchKeepsJump(bKeepJump);
 		LaunchCharacter(Velocity, true, true);
 	}
 	ServerLaunched();
@@ -273,6 +276,7 @@ void APressureCharacter::ServerLaunched_Implementation()
 		GetPressureMovement()->StopReel(); // here, not earlier, so the reel ends on the same move as on their side
 		{
 			TGuardValue<bool> Own(bOwnLaunch, true); // ours, not a jump pad's
+			GetPressureMovement()->SetLaunchKeepsJump(bPendingKeepJump);
 			LaunchCharacter(PendingLaunch.GetValue(), true, true);
 		}
 		PendingLaunch.Reset();

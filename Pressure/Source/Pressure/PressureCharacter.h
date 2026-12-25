@@ -398,8 +398,9 @@ public:
 	/** Server: reel this character toward another one. */
 	void ServerStartReel(APressureCharacter* Towards, float Speed);
 	void ServerStopReel();
-	/** Server: launch this character (kick, rocket jump). Their own machine goes first, as with the reel. */
-	void ServerLaunch(const FVector& Velocity, float PassThroughSeconds = 0.f);
+	/** Server: launch this character (kick, rocket jump). Their own machine goes first, as with the reel.
+	 *  bKeepJump: a gauntlet ram's, which keeps the rise of a jump made during the ram. */
+	void ServerLaunch(const FVector& Velocity, float PassThroughSeconds = 0.f, bool bKeepJump = false);
 	/** Both machines: other pawns stop blocking you for a moment (the greatsword dash cuts through). */
 	void BeginPassThrough(float Seconds);
 	/** Server: no movement or harpoon for a moment (LOOM's pull). */
@@ -587,11 +588,12 @@ private:
 	void ClientStagger(float Seconds);
 	void SetStaggeredFor(float Seconds);
 	UFUNCTION(Client, Reliable)
-	void ClientLaunch(FVector_NetQuantize Velocity, float PassThroughSeconds);
+	void ClientLaunch(FVector_NetQuantize Velocity, float PassThroughSeconds, bool bKeepJump);
 	UFUNCTION(Server, Reliable)
 	void ServerLaunched();
 	TOptional<FVector> PendingLaunch;
 	float PendingPass = 0.f;
+	bool bPendingKeepJump = false;
 	FTimerHandle PassTimer;
 	bool bOwnLaunch = false;
 	UPROPERTY(Transient) TObjectPtr<APressureCharacter> PendingReel;
