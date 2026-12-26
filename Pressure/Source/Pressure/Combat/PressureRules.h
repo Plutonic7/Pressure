@@ -51,7 +51,7 @@ struct FPressureRules
 		case EPressureWeapon::HandCannon: case EPressureWeapon::SuperShotgun: case EPressureWeapon::Nailgun:
 		case EPressureWeapon::RocketArm: case EPressureWeapon::Axe: case EPressureWeapon::Coin:
 		case EPressureWeapon::GrenadeLauncher: case EPressureWeapon::StakeGun: case EPressureWeapon::FreezeRay: return 2;
-		case EPressureWeapon::Railcannon: case EPressureWeapon::Greatsword: case EPressureWeapon::ReactorOrb: return 6;
+		case EPressureWeapon::Railcannon: case EPressureWeapon::Greatsword: case EPressureWeapon::ReactorOrb: case EPressureWeapon::Gauntlets: return 6;
 		default: return 1;
 		}
 	}

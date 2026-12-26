@@ -51,10 +51,10 @@ public:
 		GripAlpha[0] = GripAlpha[1] = 1.f;
 		CurlScale[0] = CurlScale[1] = 1.f;
 		bFollowCamera = false;
-		SleeveAxis = FVector::ZeroVector;
+		SleeveAxis[0] = SleeveAxis[1] = FVector::ZeroVector;
 	}
-	/** With a gauntlet the right glove is enclosed and the forearm follows the housing. */
-	FVector SleeveAxis = FVector::ZeroVector;
+	/** Left (0) or right (1): the glove is enclosed by an arm weapon and the forearm follows its housing. Zero: not. */
+	FVector SleeveAxis[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	/** The coin-flick grip: the thumb tucked under the curled index finger (not wrapped over the fingers); cleared with Release. */
 	/** How far the fingers close on a grip: 1 as the grip asks, under 1 opening the hand, over 1 cupping it (the kusarigama ball). */
 	void SetCurl(int32 Side, float Curl) { CurlScale[Side] = Curl; }

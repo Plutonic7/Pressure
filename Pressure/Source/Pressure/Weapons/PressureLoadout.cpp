@@ -10,7 +10,7 @@ namespace
 		EPressureWeapon::SawedOff, EPressureWeapon::BoneDie, EPressureWeapon::SniperRifle, EPressureWeapon::ChainHook, EPressureWeapon::MachineGun,
 		EPressureWeapon::SuperShotgun, EPressureWeapon::RocketArm, EPressureWeapon::HandCannon, EPressureWeapon::Nailgun, EPressureWeapon::Axe,
 		EPressureWeapon::Coin, EPressureWeapon::GrenadeLauncher, EPressureWeapon::StakeGun, EPressureWeapon::FreezeRay,
-		EPressureWeapon::Greatsword, EPressureWeapon::Railcannon, EPressureWeapon::ReactorOrb };
+		EPressureWeapon::Greatsword, EPressureWeapon::Railcannon, EPressureWeapon::ReactorOrb, EPressureWeapon::Gauntlets };
 	constexpr EPressureWeapon DefaultPicks[] = { EPressureWeapon::AssaultRifle, EPressureWeapon::Shotgun, EPressureWeapon::Knives,
 		EPressureWeapon::ChainWhip, EPressureWeapon::SuperShotgun, EPressureWeapon::RocketArm, EPressureWeapon::Greatsword };
 	static_assert(UE_ARRAY_COUNT(DefaultPicks) == FPressureLoadoutRules::LoadoutSize);

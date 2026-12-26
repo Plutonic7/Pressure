@@ -3,7 +3,9 @@
 // "p.NetShowCorrections 1". The client's player runs in circles. The host chills them, lets it drain, then lays ice under
 // them, and logs where each phase starts (lines start "NETDRILL"); the corrections logged in between are the result. Both
 // copies quit at the end. "PressureNetDrill wall" (2026-12-23), in both copies, has them wall run instead: a plain wall, one
-// iced beforehand, and one iced under them as they go. Does nothing in shipping builds.
+// iced beforehand, and one iced under them as they go. "PressureNetDrill gauntlets" (2026-12-23), in both copies: the joined
+// player does each gauntlet move, and the greatsword's string and stab to compare with; "gauntlets_hit"
+// puts the host's player in front of them. Does nothing in shipping builds.
 
 #include "CoreMinimal.h"
 
@@ -19,6 +21,7 @@
 #include "PressureMovementComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureDrillWall.h"
 #include "Weapons/PressureIcePatch.h"
 #include "Weapons/PressureIceSubsystem.h"
@@ -36,6 +39,14 @@ namespace
 		float IceTime = 0.f;
 		bool bWasClient = false;
 		bool bWall = false;
+		bool bMoves = false;
+		bool bInWay = false; // the host's player stands in front, to be hit
+		FVector Spot = FVector::ZeroVector; // host: where each move starts
+		float Yaw = 0.f;
+		float Top = 0.f;
+		int32 Doing = -1;                   // client: the move the host asked for
+		float Since = 0.f;
+		int32 Step = 0;
 		FPressureDrillWall Wall;
 		float StartZ = 0.f;
 	};
@@ -55,6 +66,110 @@ namespace
 	void Quit(UWorld* World)
 	{
 		if (APlayerController* PC = World->GetFirstPlayerController()) { PC->ConsoleCommand(TEXT("quit")); }
+	}
+
+	// The host faces the joined player for each one; the pitch says which it is, so nothing else needs sending.
+	const TCHAR* const Moves[] = { TEXT("greatsword"), TEXT("shove"), TEXT("ram"), TEXT("uppercut"), TEXT("pound"), TEXT("rest"), TEXT("up_and_down"),
+		TEXT("ram_jump"), TEXT("rest_2"), TEXT("ram_late_jump") };
+	constexpr float MovePitch = 2.f; // degrees up per move
+	constexpr float MoveReady = 1.4f, MoveTime = 3.4f; // the teleport and the switch, then the move
+
+	/** Host: one tick of the gauntlets drill. False when it is over. */
+	bool TickMoves(FNetDrill& D, UWorld* World, APressureCharacter* Runner)
+	{
+		const int32 Move = FMath::FloorToInt32(D.Clock / MoveTime);
+		const int32 Now = Move * 2 + (D.Clock - Move * MoveTime >= MoveReady ? 1 : 0);
+		D.Top = FMath::Max<float>(D.Top, Runner->GetActorLocation().Z);
+		if (Now == D.Phase) { return true; }
+		if (D.Phase >= 0 && D.Phase % 2 == 1)
+		{
+			UE_LOG(LogPressureNetDrill, Display, TEXT("NETDRILL result %s: moved %.0f cm flat, top %.0f cm up, ended %.0f cm up"), Moves[D.Phase / 2],
+				FVector::Dist2D(Runner->GetActorLocation(), D.Spot), D.Top - D.StartZ, Runner->GetActorLocation().Z - D.StartZ);
+		}
+		const bool bFirst = D.Phase < 0;
+		D.Phase = Now;
+		if (Move >= UE_ARRAY_COUNT(Moves)) { UE_LOG(LogPressureNetDrill, Display, TEXT("NETDRILL phase done")); return false; }
+		UE_LOG(LogPressureNetDrill, Display, TEXT("NETDRILL phase %s%s"), Now % 2 == 0 ? TEXT("ready_") : TEXT(""), Moves[Move]);
+		D.StartZ = D.Top = Runner->GetActorLocation().Z;
+		if (Now % 2 == 1) { return true; }
+		if (bFirst)
+		{
+			D.Spot = Runner->GetActorLocation();
+			// The clearest way to go, so the moves are not cut short by a wall.
+			float Best = 0.f;
+			for (int32 i = 0; i < 16; ++i)
+			{
+				FHitResult Hit;
+				const float Yaw = i * 22.5f;
+				const FVector Dir = FRotator(0.f, Yaw, 0.f).Vector();
+				const float Room = World->SweepSingleByChannel(Hit, D.Spot, D.Spot + Dir * 2500.f, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(50.f), FCollisionQueryParams(SCENE_QUERY_STAT(PressureNetDrill), false, Runner)) ? Hit.Distance : 2500.f;
+				if (Room > Best) { Best = Room; D.Yaw = Yaw; }
+			}
+			UE_LOG(LogPressureNetDrill, Display, TEXT("NETDRILL room ahead: %.0f cm"), Best);
+			// The host's own player may have spawned in the way, and would stop the stab and the ram.
+			for (TActorIterator<APressureCharacter> It(World); It; ++It)
+			{
+				if (*It == Runner) { continue; }
+				const FVector To = It->GetActorLocation() - D.Spot, Dir = FRotator(0.f, D.Yaw, 0.f).Vector();
+				UE_LOG(LogPressureNetDrill, Display, TEXT("NETDRILL host's player: %.0f cm ahead, %.0f cm aside"), FVector::DotProduct(To, Dir), (To - Dir * FVector::DotProduct(To, Dir)).Size());
+				It->TeleportTo(D.Spot + Dir * (D.bInWay ? 100.f : -600.f), It->GetActorRotation(), false, true);
+			}
+			const EPressureWeapon Kit[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Knives, EPressureWeapon::HandCannon, EPressureWeapon::SniperRifle, EPressureWeapon::Coin,
+				EPressureWeapon::SuperShotgun, EPressureWeapon::Greatsword, EPressureWeapon::Gauntlets };
+			Runner->GetArsenal()->ServerSetSlots(Kit);
+		}
+		const FRotator Facing((Move + 1) * MovePitch, D.Yaw, 0.f);
+		Runner->GetController<APlayerController>()->ClientSetRotation(Facing);
+		Runner->GetCharacterMovement()->StopMovementImmediately();
+		Runner->TeleportTo(D.Spot, FRotator(0.f, D.Yaw, 0.f));
+		return true;
+	}
+
+	/** Client: does whichever move the host's facing asks for. */
+	void PlayMoves(FNetDrill& D, APlayerController* PC, APressureCharacter* Me, float DeltaSeconds)
+	{
+		const float Pitch = FRotator::NormalizeAxis(PC->GetControlRotation().Pitch);
+		const int32 Asked = FMath::RoundToInt32(Pitch / MovePitch) - 1;
+		if (Asked >= 0 && Asked < UE_ARRAY_COUNT(Moves) && Asked != D.Doing && FMath::Abs(Pitch - (Asked + 1) * MovePitch) < 0.2f) { D.Doing = Asked; D.Since = 0.f; D.Step = 0; }
+		if (D.Doing < 0) { return; }
+		D.Since += DeltaSeconds;
+		UPressureArsenalComponent* Arsenal = Me->GetArsenal();
+		auto Due = [&](int32 Step, float When) { if (D.Step != Step || D.Since < When) { return false; } ++D.Step; return true; };
+		auto LookDown = [&] { PC->SetControlRotation(FRotator(-80.f, PC->GetControlRotation().Yaw, 0.f)); };
+		constexpr float Go = MoveReady + 0.05f;
+		if (Due(0, 0.3f)) { Arsenal->RequestSlot(D.Doing == 0 ? 5 : 6); }
+		switch (D.Doing)
+		{
+		case 0: // held through slash, slash, stab
+			if (Due(1, Go)) { Arsenal->FirePressed(); }
+			if (Due(2, Go + 1.2f)) { Arsenal->FireReleased(); }
+			break;
+		case 1:
+			if (Due(1, Go)) { Arsenal->FirePressed(); }
+			if (Due(2, Go + 0.08f)) { Arsenal->FireReleased(); }
+			break;
+		case 2:
+			if (Due(1, Go - 1.f)) { Arsenal->FirePressed(); }
+			if (Due(2, Go + 0.1f)) { Arsenal->FireReleased(); }
+			break;
+		case 3:
+			if (Due(1, Go)) { Arsenal->AltFirePressed(); }
+			break;
+		case 4:
+			if (Due(1, Go)) { LookDown(); Arsenal->AltFirePressed(); }
+			break;
+		case 5: case 8: break; // standing still, while the uppercut and the pound, or the ram, cool
+		case 7: case 9: // level, so the jump is all the height; the ram reaches this screen a round trip after the release
+			if (Due(1, Go - 1.f)) { PC->SetControlRotation(FRotator(0.f, PC->GetControlRotation().Yaw, 0.f)); Arsenal->FirePressed(); }
+			if (Due(2, Go + 0.1f)) { Arsenal->FireReleased(); }
+			if (Due(3, Go + (D.Doing == 7 ? 0.25f : 0.45f))) { Me->Jump(); }
+			if (Due(4, Go + 0.55f)) { Me->StopJumping(); }
+			break;
+		default:
+			if (Due(1, Go)) { Arsenal->AltFirePressed(); }
+			if (Due(2, Go + 0.8f)) { LookDown(); Arsenal->AltFirePressed(); }
+			break;
+		}
 	}
 
 	/** Host: one tick of the wall drill. False when it is over. */
@@ -119,6 +234,7 @@ namespace
 			if (APawn* Mine = PC ? PC->GetPawn() : nullptr)
 			{
 				D->bWasClient = true;
+				if (D->bMoves) { if (APressureCharacter* Me = Cast<APressureCharacter>(Mine)) { PlayMoves(*D, PC, Me, DeltaSeconds); } return true; }
 				// One lap every 4 s: always turning, so any difference in speed shows as a position error.
 				if (D->bWall) { Mine->AddMovementInput(FRotator(0.f, PC->GetControlRotation().Yaw, 0.f).Vector()); return true; } // the way the host faced you
 				const float Angle = World->GetTimeSeconds() * UE_TWO_PI / 4.f;
@@ -135,6 +251,12 @@ namespace
 		if (!Runner) { return true; }
 		D->Clock += DeltaSeconds;
 		if (D->Clock < 0.f) { return true; }
+		if (D->bMoves)
+		{
+			if (TickMoves(*D, World, Runner)) { return true; }
+			Quit(World);
+			return false;
+		}
 		if (D->bWall)
 		{
 			if (TickWall(*D, World, Runner)) { return true; }
@@ -178,6 +300,8 @@ namespace
 		{
 			TSharedRef<FNetDrill> D = MakeShared<FNetDrill>();
 			D->bWall = Args.Contains(TEXT("wall"));
+			D->bInWay = Args.Contains(TEXT("gauntlets_hit"));
+			D->bMoves = D->bInWay || Args.Contains(TEXT("gauntlets"));
 			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([D](float DeltaSeconds) { return TickDrill(D, DeltaSeconds); }));
 		}));
 }

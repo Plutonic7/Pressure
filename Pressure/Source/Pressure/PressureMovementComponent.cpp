@@ -20,6 +20,7 @@
 #include "EngineUtils.h"
 #include "PressureLadder.h"
 #include "PressureMapMarkers.h"
+#include "Weapons/PressureGauntlets.h"
 
 static TAutoConsoleVariable<int32> CVarPressureMovementDebug(
 	TEXT("pressure.MovementDebug"),
@@ -911,6 +912,8 @@ bool UPressureMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
 		return false;
 	}
 
+	if (!bReplayingMoves) { bRamJumped = true; } // only read during a ram, which clears it first
+
 	if (CharacterOwner->HasAuthority() && !bReplayingMoves) // combo points are the server's
 	{
 		if (bWallJump)
@@ -954,8 +957,22 @@ bool UPressureMovementComponent::DoJump(bool bReplayingMoves, float DeltaTime)
 	return true;
 }
 
+bool UPressureMovementComponent::HandlePendingLaunch()
+{
+	if (PendingLaunchVelocity.IsZero()) { return Super::HandlePendingLaunch(); }
+	// Here and not when the launch is sent: a jump pressed this frame is already in Velocity, and would be overwritten.
+	bRamOffGround = bLaunchKeepsJump && (bRamOffGround || IsMovingOnGround());
+	if (bLaunchKeepsJump && bRamJumped)
+	{
+		PendingLaunchVelocity.Z = FPressureGauntletRules::RamJumpRise(PendingLaunchVelocity.Z, Velocity.Z, JumpZVelocity);
+	}
+	bLaunchKeepsJump = false;
+	return Super::HandlePendingLaunch();
+}
+
 void UPressureMovementComponent::ProcessLanded(const FHitResult& Hit, float remainingTime, int32 Iterations)
 {
+	bRamOffGround = false;
 	bGrappleAir = false;
 	const bool bHop = bHoldToBunnyHop && bWantsToHop;
 	const bool bSlideHop = !bHop && bWantsToSlide && Velocity.SizeSquared2D() >= FMath::Square(MinSlideEnterSpeed);

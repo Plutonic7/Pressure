@@ -35,7 +35,7 @@ float UPressureArsenalComponent::RushRoom(const FVector& Dir, float Max, FHitRes
 	return GetWorld()->LineTraceSingleByChannel(Wall, From, From + Dir * Max, ECC_Visibility, Params) ? FMath::Max(0.f, Wall.Distance - 60.f) : Max;
 }
 
-AActor* UPressureArsenalComponent::EnemyAhead(const FVector& Dir, float Distance, float Radius) const
+AActor* UPressureArsenalComponent::EnemyAhead(const FVector& Dir, float Distance, float Radius, bool bSkipBehind) const
 {
 	const FVector From = GetOwner()->GetActorLocation();
 	TArray<FHitResult> Hits;
@@ -43,7 +43,8 @@ AActor* UPressureArsenalComponent::EnemyAhead(const FVector& Dir, float Distance
 		FCollisionShape::MakeSphere(Radius), FCollisionQueryParams(SCENE_QUERY_STAT(PressureRush), false, GetOwner()));
 	for (const FHitResult& Hit : Hits)
 	{
-		if (Hit.GetActor() && PressureCombat::IsEnemy(Character(), Hit.GetActor()) && PressureCombat::IsAlive(Hit.GetActor()))
+		if (Hit.GetActor() && PressureCombat::IsEnemy(Character(), Hit.GetActor()) && PressureCombat::IsAlive(Hit.GetActor())
+			&& (!bSkipBehind || FVector::DotProduct(UPressureMovementComponent::MeatHookPoint(Hit.GetActor()) - From, Dir) > 0.0))
 		{
 			return Hit.GetActor();
 		}

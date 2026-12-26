@@ -37,10 +37,10 @@ void APressureGameMode::BeginPlay()
 	// shortcut: placed beside a player start from code; give the maps real pickup spots when they are designed.
 	if (TActorIterator<APlayerStart> Start{ GetWorld() }; Start)
 	{
-		const EPressureWeapon Weapons[] = { EPressureWeapon::Railcannon, EPressureWeapon::Greatsword, EPressureWeapon::ReactorOrb, EPressureWeapon::FreezeRay };
+		const EPressureWeapon Weapons[] = { EPressureWeapon::Railcannon, EPressureWeapon::Greatsword, EPressureWeapon::ReactorOrb, EPressureWeapon::FreezeRay, EPressureWeapon::Gauntlets };
 		// The rail left, the greatsword right, the reactor orb between them; the freeze ray further left, to try it on the
-		// dummies without earning a pick (2026-12-21).
-		const float Side[] = { -250.f, 250.f, 0.f, -500.f };
+		// dummies without earning a pick (2026-12-21); the gauntlets further right (2026-12-23).
+		const float Side[] = { -250.f, 250.f, 0.f, -500.f, 500.f };
 		static_assert(UE_ARRAY_COUNT(Side) == UE_ARRAY_COUNT(Weapons), "one spot per weapon");
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Weapons); ++i)
 		{

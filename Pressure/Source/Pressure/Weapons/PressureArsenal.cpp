@@ -54,6 +54,8 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		// 2026-12-21. A held beam like the lightning gun's, 12 m long: a little damage, Chill on whoever it hits and ice where it
 		// lands on a floor. Half the combo per hit, since an Intermediate scores double: it charges the meter like the lightning gun.
 		{ TEXT("FREEZE RAY"),      TEXT("FRZE"), M::Beam,        1,  0.f, 0.05f,  1200.f, false, false, 0, 0.f,   0.f,   0.f,     0.f, 0.1f, 0.5f },
+		// 2026-12-23. Interval and Range are the shove's; the ram, uppercut and ground pound keep their own time (FPressureGauntletRules).
+		{ TEXT("GAUNTLETS"),       TEXT("FIST"), M::Melee,       1,  0.f,  0.6f,   300.f, false, false, 0, 0.f,   0.f,   0.f,     0.f },
 	};
 	static_assert(UE_ARRAY_COUNT(Specs) == static_cast<int32>(EPressureWeapon::Count), "one spec per weapon");
 	return Specs[FMath::Min(static_cast<int32>(W), static_cast<int32>(EPressureWeapon::Count) - 1)];

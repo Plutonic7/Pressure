@@ -27,11 +27,13 @@ NAMES = ("AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "Ro
          "SniperRifle",  # 2026-12-20: Astra's blockout; no Ashen Forge version yet, so import it with PRESSURE_ART_STYLE=Blockout
          "SawedOff", "BoneDie", "ChainHook", "ChainHookHead",  # 2026-12-21: Astra's blockouts, the same way (ChainHookHead: the thrown hook)
          "MachineGun",  # 2026-12-21: Astra's blockout
-         "FreezeRay")  # 2026-12-21: Astra's coolant beam projector, PRESSURE_ART_STYLE=Blockout
+         "FreezeRay",  # 2026-12-21: Astra's coolant beam projector, PRESSURE_ART_STYLE=Blockout
+         "Gauntlets", "GauntletsLeft")  # The pair also uses PRESSURE_ART_STYLE=Blockout.
 
 PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
           "ShotoSheath": "Shoto", "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",
-          "ReactorCore": "ReactorOrb", "TrickCleaverLong": "TrickCleaver"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
+          "ReactorCore": "ReactorOrb", "TrickCleaverLong": "TrickCleaver",
+          "GauntletsLeft": "Gauntlets"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
 
 
 def folder_of(root, name):
@@ -82,6 +84,34 @@ def freeze_ray_materials():
     slots = {}
     for slot, (colour, metallic, roughness, glow) in finishes.items():
         name = "MI_Weapon_Frost" + ("Inlay" if slot == "frost" else slot.capitalize())
+        path = mat_dir + "/" + name
+        mi = unreal.load_asset(path) if eal.does_asset_exist(path) else asset_tools.create_asset(
+            name, mat_dir, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, base)
+        mel.set_material_instance_vector_parameter_value(mi, "Colour", unreal.LinearColor(*colour, 1.0))
+        mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metallic)
+        mel.set_material_instance_scalar_parameter_value(mi, "Roughness", roughness)
+        mel.set_material_instance_scalar_parameter_value(mi, "GlowStrength", glow)
+        if not eal.save_loaded_asset(mi, False):
+            raise RuntimeError("Failed to save " + path)
+        slots[slot] = mi
+    return slots
+
+
+def gauntlets_materials():
+    """Both fists share three instances. Only the fractures and vents respond to charge."""
+    mat_dir = "/Game/Pressure/Weapons/Materials"
+    base = unreal.load_asset(mat_dir + "/M_Weapon_Base")
+    mel = unreal.MaterialEditingLibrary
+    # Linear Colour, Metallic, Roughness, GlowStrength. Match _gauntlet_finishes() in the builder.
+    finishes = {
+        "body":  ((0.048, 0.037, 0.036), 0.75, 0.39, 0.0),
+        "trim":  ((0.470, 0.259, 0.086), 0.83, 0.33, 0.0),
+        "ember": ((0.860, 0.036, 0.001), 0.18, 0.32, 2.35),
+    }
+    slots = {}
+    for slot, (colour, metallic, roughness, glow) in finishes.items():
+        name = "MI_Weapon_Gauntlets" + slot.capitalize()
         path = mat_dir + "/" + name
         mi = unreal.load_asset(path) if eal.does_asset_exist(path) else asset_tools.create_asset(
             name, mat_dir, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
@@ -189,6 +219,7 @@ def main():
     body = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Body")
     trim = unreal.load_asset("/Game/Pressure/Weapons/Materials/MI_Weapon_Trim")
     by_slot = {"body": body, "trim": trim}
+    gauntlet_slots = None
     only = {s for s in os.environ.get("PRESSURE_BLOCKOUT_ONLY", "").split(",") if s}
     for item in NAMES:
         if only and item not in only:
@@ -198,6 +229,10 @@ def main():
         slots = kusarigama_materials() if item in ("ChainWhip", "KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold") else by_slot
         if item == "FreezeRay":
             slots = freeze_ray_materials()
+        elif item in ("Gauntlets", "GauntletsLeft"):
+            if gauntlet_slots is None:
+                gauntlet_slots = gauntlets_materials()
+            slots = gauntlet_slots
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             key = str(slot.get_editor_property("material_slot_name")).lower()
             mesh.set_material(i, slots[next(k for k in slots if key.startswith(k))])

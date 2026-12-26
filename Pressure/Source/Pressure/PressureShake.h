@@ -48,6 +48,7 @@ struct FPressureShakeRules
 			0.f,   // ChainHook: a throw
 			0.05f, // MachineGun: per round, 12.5 a second; HeldCap keeps it from building
 			0.01f, // FreezeRay: per tick, a steady hiss rather than a kick
+			0.f,   // Gauntlets: the shake comes when they land
 		};
 		static_assert(UE_ARRAY_COUNT(Kicks) == static_cast<int32>(EPressureWeapon::Count), "one kick per weapon");
 		return W < EPressureWeapon::Count ? Kicks[static_cast<int32>(W)] : 0.f;

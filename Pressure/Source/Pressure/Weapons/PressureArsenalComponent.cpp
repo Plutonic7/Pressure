@@ -62,7 +62,7 @@ namespace
 	// Placeholder block per weapon (cm: length, width, height), so you can tell them apart until the art exists.
 	const FVector BlockSizes[] = { {44, 4, 14}, {34, 7, 7}, {30, 14, 9}, {38, 18, 10}, {30, 12, 16}, {48, 14, 14}, {60, 8, 6},
 		{20, 2, 5}, {16, 10, 10}, {32, 12, 12}, {28, 4, 22}, {8, 8, 2}, {70, 3, 10}, {40, 2, 4}, {10, 10, 10}, {30, 12, 14},
-		{36, 14, 16}, {56, 8, 12}, {50, 18, 18}, {40, 4, 18}, {26, 12, 9}, {7, 7, 7}, {110, 6, 14}, {20, 8, 20}, {100, 10, 20}, {52, 10, 16} };
+		{36, 14, 16}, {56, 8, 12}, {50, 18, 18}, {40, 4, 18}, {26, 12, 9}, {7, 7, 7}, {110, 6, 14}, {20, 8, 20}, {100, 10, 20}, {52, 10, 16}, {30, 14, 14} };
 	static_assert(UE_ARRAY_COUNT(BlockSizes) == static_cast<int32>(EPressureWeapon::Count), "one block per attack");
 
 	/** The held beams: the lightning gun and the freeze ray. */
@@ -94,6 +94,7 @@ void UPressureArsenalComponent::GetLifetimeReplicatedProps(TArray<FLifetimePrope
 	DOREPLIFETIME_CONDITION(UPressureArsenalComponent, Current, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(UPressureArsenalComponent, RepCharges, COND_OwnerOnly);
 	DOREPLIFETIME(UPressureArsenalComponent, RepSlots);
+	DOREPLIFETIME_CONDITION(UPressureArsenalComponent, bGauntletCharging, COND_SkipOwner);
 }
 
 EPressureWeapon UPressureArsenalComponent::GetSlot(int32 Index) const
@@ -167,6 +168,16 @@ void UPressureArsenalComponent::BeginPlay()
 	ViewBlock = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
 	ViewBlock->SetOnlyOwnerSee(true);
 	ViewBlock->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	// The gauntlets are a pair: the left one, hidden with any other weapon.
+	LeftView = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
+	LeftView->SetOnlyOwnerSee(true);
+	LeftView->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::FirstPerson;
+	LeftView->SetHiddenInGame(true);
+	LeftBody = MakeBlock(Body, NAME_None);
+	LeftBody->SetOwnerNoSee(true);
+	LeftBody->SetHiddenInGame(true);
+	LeftBody->SetUsingAbsoluteLocation(true);
+	LeftBody->SetUsingAbsoluteRotation(true);
 	// F inspect: a target for the free hand and, for the kusarigama, a ball it tosses.
 	InspectHand = MakeBlock(Owner->GetFirstPersonCameraComponent(), NAME_None);
 	InspectHand->SetOnlyOwnerSee(true);
@@ -237,6 +248,7 @@ void UPressureArsenalComponent::BeginPlay()
 void UPressureArsenalComponent::SetOwnerSeesBody(bool bSee)
 {
 	if (BodyBlock) { BodyBlock->SetOwnerNoSee(!bSee); }
+	if (LeftBody) { LeftBody->SetOwnerNoSee(!bSee); }
 	if (BodyModule) { BodyModule->SetOwnerNoSee(!bSee); }
 	if (BodyBall) { BodyBall->SetOwnerNoSee(!bSee); }
 }
@@ -274,6 +286,7 @@ void UPressureArsenalComponent::ShowWeapon()
 	ViewBlock->SetStaticMesh(Shape);
 	BodyBlock->SetStaticMesh(Shape);
 	if (Switch.Weapon == EPressureWeapon::TrickCleaver) { ShowCleaverForm(); }
+	ShowGauntletPair();
 	const FString Deploy = AssetPath(Switch.Weapon, TEXT("A_"), TEXT("_Deploy"));
 	if (UAnimSequenceBase* Clip = Module && FPackageName::DoesPackageExist(Deploy) ? LoadObject<UAnimSequenceBase>(nullptr, *Deploy) : nullptr)
 	{
@@ -381,7 +394,8 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 			{TEXT("S_Throw"), 1.4f}, {TEXT("S_Shot"), 0.55f}, // bone die: a light toss; sniper: a deep crack
 			{nullptr, 1.f}, // chain hook: its component plays the throw
 			{TEXT("S_Shot"), 0.9f}, // machine gun: a heavier rifle report
-			{nullptr, 1.f} }; // freeze ray (Beam below)
+			{nullptr, 1.f}, // freeze ray (Beam below)
+			{nullptr, 1.f} }; // gauntlets: each move has its own (MulticastGauntletMove)
 		static_assert(UE_ARRAY_COUNT(Sounds) == static_cast<int32>(EPressureWeapon::Count), "one fire sound per weapon (null = none)");
 		// The beams tick 20 times a second: a quiet sound at most every BeamSoundGap, not one per tick. The lightning gun
 		// crackles high; the freeze ray hisses lower, like coolant venting.
@@ -511,6 +525,9 @@ void UPressureArsenalComponent::Equip(EPressureWeapon W)
 	CoinTossEnd = 0.f;
 	bCoinGone = false;
 	CancelInspect();
+	DropGauntletCharge();
+	ServerGauntletHoldStart = -1.f;
+	if (GetOwner()->HasAuthority()) { bGauntletCharging = false; }
 	Switch.Start(W, GetWorld()->GetTimeSeconds());
 	ShowWeapon();
 }
@@ -637,6 +654,12 @@ void UPressureArsenalComponent::FirePressed()
 		}
 		return;
 	}
+	// The Gauntlets (2026-12-23): the push goes when you let go (PressureArsenalGauntlets.cpp), never through Shoot.
+	if (Switch.Weapon == EPressureWeapon::Gauntlets)
+	{
+		GauntletPressed();
+		return;
+	}
 	bTriggerHeld = true;
 	const APressureCharacter* Owner = Character();
 	APlayerController* PC = Cast<APlayerController>(Owner->GetController());
@@ -672,6 +695,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	{
 		SetScope(false); // switched away or died: the scope comes down
 	}
+	UpdateGauntlets();
 	// The camera normally picks up control rotation after skeletal animation. Use this frame's aim for the view attachments too.
 	UCameraComponent* ViewCamera = Owner->GetFirstPersonCameraComponent();
 	if (Owner->SeesFirstPerson() && ViewCamera->bUsePawnControlRotation)
@@ -715,7 +739,15 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		{
 			SwingAlpha = FPressureGreatswordRules::WhirlwindPoseAlpha(SwingAlpha); // keep turning while it lasts
 		}
-		const FPressureArsenalRules::FPulloutPose Swing = FPressureArsenalRules::FireSwingPose(Switch.Weapon, SwingAlpha, FireVariant);
+		FPressureArsenalRules::FPulloutPose Swing = FPressureArsenalRules::FireSwingPose(Switch.Weapon, SwingAlpha, FireVariant);
+		const bool bFists = Switch.Weapon == EPressureWeapon::Gauntlets; // one on each hand
+		if (bFists)
+		{
+			const float Charge = GetGauntletCharge();
+			Swing.Offset += FVector(-14.f, 4.f, -3.f) * Charge; // drawn back for the ram
+			Swing.Rotation = FPressureArsenalRules::GauntletTurn(Swing.Offset);
+			SetGauntletGlow(Charge);
+		}
 		// A left-handed weapon sits on the left and its motion is mirrored.
 		const int32 Hand = FPressureArsenalRules::Hand(Switch.Weapon);
 		const float Side = Hand < 0 ? -1.f : 1.f;
@@ -776,6 +808,24 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		{
 			ViewBlock->AddRelativeLocation(-ViewBlock->GetRelativeRotation().RotateVector(Grip.Point * ViewSize));
 		}
+		// The left gauntlet: the right one's place mirrored, with its own part of each move. V punches with it.
+		FVector LeftMotion = FVector::ZeroVector;
+		if (bFists && LeftView)
+		{
+			FRotator LeftTurn = FRotator::ZeroRotator;
+			if (!bCalm)
+			{
+				const FPressureArsenalRules::FPulloutPose Part = FPressureArsenalRules::FireSwingPose(Switch.Weapon, SwingAlpha, FPressureArsenalRules::GauntletLeftPart(FireVariant));
+				LeftMotion = Pose.Offset + Part.Offset;
+				const FRotator Turn = FPressureArsenalRules::GauntletTurn(Part.Offset);
+				LeftTurn = FRotator(Pose.Rotation.Pitch + Turn.Pitch, -Pose.Rotation.Yaw - Turn.Yaw, -Pose.Rotation.Roll);
+			}
+			const FVector Rest = FVector(55.f + LeftMotion.X, -24.f - LeftMotion.Y, -15.f + LeftMotion.Z - 20.f * Insp.Lift) + FeelOffset;
+			const FVector Fist = FMath::Lerp(Rest, FPressureMeleeRules::ViewStrike(-1.f), Punch);
+			LeftView->SetRelativeLocation(Fist);
+			LeftView->SetRelativeRotation(LeftTurn + FeelTurn + FPressureArsenalRules::GauntletTurn(Fist - Rest));
+			LeftView->SetRelativeScale3D(ViewSize);
+		}
 		// The coin lies flat on the curled index finger (the model's face is its Y axis, so it is rolled flat). A click flicks it
 		// up, tumbling, and it drops back onto the finger: only the coin moves, the hand stays where it rests. Shot out of the air,
 		// it is gone until it would have landed.
@@ -813,6 +863,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		float SpinDegrees = 0.f;
 		const bool bSpinning = GetWhirlwindSpin(SpinDegrees) && !Owner->IsDead();
 		const FQuat SpinFacing = FRotator(0.f, AimFull.Yaw + SpinDegrees, 0.f).Quaternion();
+		FVector LeftFist = FVector::ZeroVector; // the left gauntlet, when the pair is worn
 		FVector BodyFist = FVector::ZeroVector; // where the body's holding fist closes (zero: an arm-mounted weapon, no reach)
 		if (!bOnArm)
 		{
@@ -833,6 +884,25 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				const FVector Pocket = Shoulder + Facing.RotateVector(FVector(4.f, 6.f * Side, -52.f));
 				BodyFist = FMath::Lerp(Pocket, Held3P, FMath::SmoothStep(0.25f, 1.f, FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f)));
 				BodyBlock->SetWorldLocation(BodyFist - BodyBlock->GetComponentTransform().TransformVector(Grip.Point));
+				if (bFists)
+				{
+					// Each cuff lies along its forearm (last frame's elbow), so the fist and the arm stay one line.
+					auto Along = [&](const TCHAR* Elbow, const FVector& Fist)
+					{
+						const FVector Arm = Mesh->GetBoneIndex(Elbow) != INDEX_NONE ? (Fist - Mesh->GetBoneLocation(Elbow)).GetSafeNormal() : FVector::ZeroVector;
+						return Arm.IsNearlyZero() ? Aim : FRotationMatrix::MakeFromXZ(Arm, FVector::UpVector).ToQuat();
+					};
+					BodyBlock->SetWorldRotation(Along(TEXT("lowerarm_r"), BodyFist));
+					if (LeftBody && Mesh->GetBoneIndex(TEXT("upperarm_l")) != INDEX_NONE)
+					{
+						const FVector LeftShoulder = Mesh->GetBoneLocation(TEXT("upperarm_l"));
+						const FVector LeftHold = FMath::Lerp(FVector(HoldAt.X + LeftMotion.X * 0.5f, -HoldAt.Y - LeftMotion.Y * 0.5f, HoldAt.Z + LeftMotion.Z * 0.5f), FPressureMeleeRules::BodyStrike(-1.f), Punch);
+						const FVector LeftPocket = LeftShoulder + Facing.RotateVector(FVector(4.f, -6.f, -52.f));
+						LeftFist = FMath::Lerp(LeftPocket, LeftShoulder + Lean.RotateVector(LeftHold), FMath::SmoothStep(0.25f, 1.f, FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f)));
+						LeftBody->SetWorldLocationAndRotation(LeftFist, Along(TEXT("lowerarm_l"), LeftFist));
+						LeftBody->SetWorldScale3D(Full * Alpha);
+					}
+				}
 				if (bSpinning) // the whirlwind: held out level in both hands, turning with the body, the blade trailing behind the turn
 				{
 					BodyFist = Shoulder + SpinFacing.RotateVector(FVector(42.f, -20.f, -12.f));
@@ -869,7 +939,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		if (BodyModule) { BodyModule->SetWorldRotation(Aim * InView.Quaternion()); }
 		if (UPressureBodyMesh* BodyMesh = Cast<UPressureBodyMesh>(Owner->GetMesh()))
 		{
-			BodyMesh->HoldHand = Owner->IsDead() ? UPressureBodyMesh::NoHold : Hand;
+			BodyMesh->HoldHand = Owner->IsDead() ? UPressureBodyMesh::NoHold : bFists ? 0 : Hand;
 			BodyMesh->AimPitch = FRotator::NormalizeAxis(Owner->GetBaseAimRotation().Pitch);
 			// Blades are held up at the shoulder (vom Tag); the upright sickle lower, so the chain hand on its coil stays at the chest.
 			const float HoldLift = Switch.Weapon == EPressureWeapon::ChainWhip ? -25.f : FPressureArsenalRules::BodyHold(Switch.Weapon).IsZero() ? 0.f : 15.f;
@@ -877,7 +947,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			BodyMesh->Draw = FMath::Clamp((Now - Switch.StartTime) / FPressureArsenalRules::PulloutTime, 0.f, 1.f); // same clock as the first-person pullout
 			BodyMesh->OffReach = Insp.Hand;
 			BodyMesh->Release();
-			if (bOnArm && !Owner->IsDead()) { BodyMesh->SleeveAxis = BodyBlock->GetForwardVector(); }
+			if (bOnArm && !Owner->IsDead()) { BodyMesh->SleeveAxis[1] = BodyBlock->GetForwardVector(); }
 			// The hands are locked to the weapon (placed above from the shoulder), turned to its handle; the elbows bend down and out
 			// in the aim, so neither the grip nor the arm moves as the player looks around.
 			const FRotator AimNow = Owner->GetBaseAimRotation();
@@ -885,6 +955,16 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			if (!BodyFist.IsZero() && !Owner->IsDead())
 			{
 				const int32 HoldSide = Hand < 0 ? 0 : 1;
+				if (bFists)
+				{
+					BodyMesh->SleeveAxis[1] = BodyBlock->GetForwardVector();
+					if (LeftBody && !LeftFist.IsZero())
+					{
+						BodyMesh->SleeveAxis[0] = LeftBody->GetForwardVector();
+						BodyMesh->Reach(0, LeftFist);
+						BodyMesh->SetPole(0, Elbows.RotateVector(FVector(-0.3f, -0.9f, -1.f)));
+					}
+				}
 				BodyMesh->ReachGrip(HoldSide, bCoin ? FTransform(Aim, BodyFist) : BodyBlock->GetComponentTransform(), Grip);
 				BodyMesh->SetFlick(HoldSide, bCoin, ThumbLift);
 				BodyMesh->SetPole(HoldSide, Elbows.RotateVector(FVector(-0.3f, HoldSide == 1 ? 0.9f : -0.9f, -1.f)));
@@ -915,7 +995,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				BodyMesh->SetPole(0, Elbows.RotateVector(FVector(-0.3f, -0.9f, -1.f)));
 			}
 			const FName Shoulder = PunchHand == 0 ? TEXT("upperarm_l") : TEXT("upperarm_r");
-			if (Punch > 0.f && Owner->GetMesh()->GetBoneIndex(Shoulder) != INDEX_NONE)
+			if (Punch > 0.f && !bFists && Owner->GetMesh()->GetBoneIndex(Shoulder) != INDEX_NONE)
 			{
 				// From the weapon's support grip, or from wherever the animation has the free hand (the grip's blend), out along the aim.
 				const FVector Strike = Owner->GetMesh()->GetBoneLocation(Shoulder) + Elbows.RotateVector(FPressureMeleeRules::BodyStrike(-Side));
@@ -947,6 +1027,11 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		// Mantling in your own view: both hands are on the ledge, so the weapon is put away until the clip ends.
 		ViewBlock->SetHiddenInGame(Owner->IsDead() || !Owner->SeesFirstPerson() || bCoinHidden || Owner->IsMantleArmsPlaying());
+		if (LeftView && LeftBody)
+		{
+			LeftView->SetHiddenInGame(!bFists || ViewBlock->bHiddenInGame);
+			LeftBody->SetHiddenInGame(!bFists || Owner->IsBodyMantling());
+		}
 		BodyBlock->SetHiddenInGame(bCoinHidden || Owner->IsBodyMantling()); // the body mantles with both hands too, on every screen
 		if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))
 		{
@@ -961,9 +1046,18 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 				Arms->FollowCamera(Camera);
 				Arms->SetPole(1, Camera.GetRotation().RotateVector(FVector(-0.2f, 0.7f, -1.f)));
 				Arms->SetPole(0, Camera.GetRotation().RotateVector(FVector(-0.2f, -0.7f, -1.f)));
-				if (bOnArm)
+				// Behind the gauntlets, not below them, or the arm hangs in the bottom of the open cuff.
+				Arms->ViewShoulder = bFists ? FVector(9.f, 24.f, -14.f) : GetDefault<UPressureViewArms>()->ViewShoulder;
+				if (bFists)
 				{
-					Arms->SleeveAxis = ViewBlock->GetForwardVector();
+					Arms->SleeveAxis[1] = ViewBlock->GetForwardVector();
+					Arms->SleeveAxis[0] = LeftView->GetForwardVector();
+					Arms->Reach(1, BlockToWorld.TransformPosition(FVector(13, 0, 0))); // well in, so the arm is straight in the cuff
+					Arms->Reach(0, LeftView->GetComponentTransform().TransformPosition(FVector(13, 0, 0)));
+				}
+				else if (bOnArm)
+				{
+					Arms->SleeveAxis[1] = ViewBlock->GetForwardVector();
 					Arms->Reach(1, BlockToWorld.TransformPosition(FVector(13, 0, 0)));
 				}
 				else
@@ -982,7 +1076,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 					Arms->ReachGrip(1 - Hold, FTransform(Camera.GetRotation(), InspectHand->GetComponentLocation()), FPressureArsenalRules::KusaBallHand(), Insp.Hand);
 					Arms->SetCurl(1 - Hold, FPressureArsenalRules::KusaBallCurl(Insp.HandClosed));
 				}
-				if (Punch > 0.f)
+				if (Punch > 0.f && !bFists)
 				{
 					const FVector From = Hand == 0 ? BlockToWorld.TransformPosition(FPressureArsenalRules::SupportGrip(Switch.Weapon).Point) : Camera.TransformPosition(FPressureMeleeRules::ViewRest(-Side));
 					const FVector Strike = Camera.TransformPosition(FPressureMeleeRules::ViewStrike(-Side));
@@ -1149,9 +1243,9 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		return;
 	}
-	if (Switch.Weapon == EPressureWeapon::Grapple || Switch.Weapon == EPressureWeapon::ChainHook)
+	if (Switch.Weapon == EPressureWeapon::Grapple || Switch.Weapon == EPressureWeapon::ChainHook || Switch.Weapon == EPressureWeapon::Gauntlets)
 	{
-		bTriggerHeld = false; // the grapple and chain hook fire from FirePressed only
+		bTriggerHeld = false; // the grapple, chain hook and gauntlets fire from FirePressed only
 		return;
 	}
 	// No slashing in the middle of a spin.
@@ -1239,7 +1333,7 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 	// The backhand finisher is never refused for a fast click: the client already spent the string step on it.
 	const bool bFinisher = W == EPressureWeapon::ChainWhip
 		&& FPressureArsenalRules::NextWhipStep(ServerWhipStep, GetWorld()->GetTimeSeconds() - ServerWhipTime) == 2;
-	if (Spec.Mode == EPressureFireMode::Harpoon || Spec.Mode == EPressureFireMode::None
+	if (Spec.Mode == EPressureFireMode::Harpoon || Spec.Mode == EPressureFireMode::None || W == EPressureWeapon::Gauntlets // its own calls
 		|| (Spec.Mode == EPressureFireMode::Axe && OutAxe.IsValid())
 		|| !(bFinisher || FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), IntervalFor(W)))
 		|| !Charges.TrySpend(W))
@@ -1545,6 +1639,7 @@ void UPressureArsenalComponent::ServerSwing(const FVector& Origin, const FVector
 void UPressureArsenalComponent::FireReleased()
 {
 	bTriggerHeld = false;
+	GauntletReleased();
 	if (Switch.Weapon == EPressureWeapon::Grapple)
 	{
 		if (APressureCharacter* Owner = Character())
@@ -1571,6 +1666,12 @@ void UPressureArsenalComponent::AltFirePressed()
 		{
 			FireWhirlwind();
 		}
+		return;
+	}
+	// The Gauntlets: an uppercut, or a ground pound looking down.
+	if (Switch.Weapon == EPressureWeapon::Gauntlets)
+	{
+		GauntletAlt();
 		return;
 	}
 	// The chain hook's alt fire is the meat hook (PressureArsenalMeatHook.cpp); it was the super shotgun's until 2026-12-20.
@@ -1730,7 +1831,7 @@ void UPressureArsenalComponent::MulticastWallHit_Implementation(FVector_NetQuant
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(Point), 0.7f, W == EPressureWeapon::Melee ? 1.7f : 1.25f); // a dull thud
 	}
-	if (W == EPressureWeapon::Melee) { return; } // a fist leaves no cut
+	if (W == EPressureWeapon::Melee || W == EPressureWeapon::Gauntlets) { return; } // a fist leaves no cut
 	// A slash cut that stays for 15 s, fading out over the last second, rolled to a random diagonal.
 	MarkWall(World, TEXT("/Game/Pressure/Effects/M_WallDent"), FVector(6.f, 45.f, 45.f), FVector(Point), FVector(Normal));
 }

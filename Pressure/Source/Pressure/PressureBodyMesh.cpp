@@ -41,7 +41,7 @@ void UPressureBodyMesh::FinalizeBoneTransform()
 				const int32 Hand = GetBoneIndex(bRight ? TEXT("hand_r") : TEXT("hand_l"));
 				const float A = FMath::DegreesToRadians(Angle), B = FMath::DegreesToRadians(Angle - ElbowBend);
 				Point(Upper, Lower, Dir(FMath::Sin(B), 0.18f * Side, -FMath::Cos(B)), Alpha);
-				const FVector Direction = bRight && !SleeveAxis.IsNearlyZero() ? GetComponentTransform().InverseTransformVectorNoScale(SleeveAxis)
+				const FVector Direction = !SleeveAxis[bRight].IsNearlyZero() ? GetComponentTransform().InverseTransformVectorNoScale(SleeveAxis[bRight])
 					: Dir(FMath::Sin(A), -Inward * Side, -FMath::Cos(A));
 				Point(Lower, Hand, Direction, Alpha);
 			};
@@ -203,8 +203,8 @@ void UPressureBodyMesh::ApplyReach()
 // ABP_FP_Copy can already contain the body's closed fingers. Always curl from the bind pose.
 void UPressureBodyMesh::ApplyGrip()
 {
-	const bool bSleeve = !SleeveAxis.IsNearlyZero();
-	if ((!bTurn[0] && !bTurn[1] && !bSleeve) || !GetSkinnedAsset() || !CanPoseArms()) { return; }
+	const bool bSleeve[2] = { !SleeveAxis[0].IsNearlyZero(), !SleeveAxis[1].IsNearlyZero() };
+	if ((!bTurn[0] && !bTurn[1] && !bSleeve[0] && !bSleeve[1]) || !GetSkinnedAsset() || !CanPoseArms()) { return; }
 	TArray<FTransform>& Space = GetEditableComponentSpaceTransforms();
 	const FReferenceSkeleton& Ref = GetSkinnedAsset()->GetRefSkeleton();
 	const TArray<FTransform>& Local = Ref.GetRefBonePose();
@@ -223,13 +223,13 @@ void UPressureBodyMesh::ApplyGrip()
 	static const TCHAR* const Fingers[] = { TEXT("index"), TEXT("middle"), TEXT("ring"), TEXT("pinky") };
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
-		if (!bTurn[Side] && !(bSleeve && Side == 1)) { continue; }
+		if (!bTurn[Side] && !bSleeve[Side]) { continue; }
 		const TCHAR* Suffix = Side == 1 ? TEXT("r") : TEXT("l");
 		auto Bone = [&](const FString& Name) { return GetBoneIndex(*(Name + TEXT("_") + Suffix)); };
 		auto At = [&](int32 B) { return Space[B].GetLocation(); };
 		const int32 Hand = Bone(TEXT("hand")), IndexK = Bone(TEXT("index_01")), PinkyK = Bone(TEXT("pinky_01")), MiddleK = Bone(TEXT("middle_01"));
 		if (Hand == INDEX_NONE || IndexK == INDEX_NONE || MiddleK == INDEX_NONE || PinkyK == INDEX_NONE) { continue; }
-		if (bSleeve && Side == 1)
+		if (bSleeve[Side])
 		{
 			// Only this pose hides the glove. Switching weapons or mantling restores it.
 			Space[Hand].SetScale3D(FVector::ZeroVector);

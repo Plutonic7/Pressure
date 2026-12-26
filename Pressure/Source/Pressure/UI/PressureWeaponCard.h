@@ -84,6 +84,8 @@ namespace PressureWeaponCard
 			"A held beam that chills: targets slow down, up to half speed. It leaves ice: on floors it keeps your speed, on walls it stops you sinking as you run.");
 		case EPressureWeapon::Greatsword: return NSLOCTEXT("PressureWeaponCard", "Greatsword",
 			"Hold to swing twice, then dash forward with a stab. Hold alt fire for a whirlwind you can steer, up to 3 s.");
+		case EPressureWeapon::Gauntlets: return NSLOCTEXT("PressureWeaponCard", "Gauntlets",
+			"Tap to shove, hold and let go to ram them into a wall. Alt fire: an uppercut, or look down for a ground pound.");
 		case EPressureWeapon::Railcannon: return NSLOCTEXT("PressureWeaponCard", "Railcannon",
 			"One charge. A short wind-up, then a shot that pierces everything in its line.");
 		case EPressureWeapon::ReactorOrb: return NSLOCTEXT("PressureWeaponCard", "ReactorOrb",

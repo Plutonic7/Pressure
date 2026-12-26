@@ -34,6 +34,8 @@ public:
 	bool IsDown() const { return FPressureGauge::IsFull(Pressure); }
 	/** Server: someone close by exploded. */
 	void ServerCaughtInBurst();
+	/** Server: thrown by the Gauntlets, in a simple arc that walls and floors stop (2026-12-23). */
+	void ServerKnock(const FVector& Velocity);
 
 	virtual float TakeDamage(float Amount, FDamageEvent const& Event, AController* EventInstigator, AActor* Causer) override;
 	virtual void BeginPlay() override;
@@ -50,6 +52,10 @@ private:
 	UFUNCTION()
 	void OnRep_Throws();
 	void ServerShoot();
+	void UpdateKnock(float DeltaSeconds);
+	FVector KnockVelocity = FVector::ZeroVector; // server
+	FVector KnockFrom = FVector::ZeroVector;     // where the first knock found it, in case it falls off the map
+	float KnockAge = -1.f;                       // below 0: standing
 	void Release(TWeakObjectPtr<AActor> At);
 	/** Every part back to its own colour (black, orange belt, red head while armed), or all flashed by a hit. */
 	void Paint(bool bFlash);

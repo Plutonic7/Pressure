@@ -21,7 +21,7 @@ bool FFreezeRaySpecTest::RunTest(const FString&)
 	using W = EPressureWeapon;
 	const FPressureWeaponSpec& F = FPressureArsenalRules::Spec(W::FreezeRay);
 	const FPressureWeaponSpec& L = FPressureArsenalRules::Spec(W::LightningGun);
-	TestEqual(TEXT("26 attacks: the Freeze Ray is the last"), static_cast<int32>(W::Count), 26);
+	TestEqual(TEXT("the Freeze Ray is the 26th attack"), static_cast<int32>(W::FreezeRay), 25);
 	TestEqual(TEXT("named FREEZE RAY"), FString(F.Name), FString(TEXT("FREEZE RAY")));
 	TestEqual(TEXT("short name FRZE"), FString(F.Short), FString(TEXT("FRZE")));
 	TestTrue(TEXT("a held beam"), F.Mode == EPressureFireMode::Beam && !F.bPerPress && !F.bPierces);
