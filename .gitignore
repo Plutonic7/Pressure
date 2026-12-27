@@ -203,3 +203,11 @@ $RECYCLE.BIN/
 # the project root. Anchored so a reports/ folder elsewhere stays tracked.
 /reports/
 /test-results/
+
+# Pressure art: Blender's backup saves and work-in-progress renders stay on your own disk (docs/pressure-engineering.md).
+*.blend[0-9]*
+*.blend@
+__pycache__/
+Pressure/ArtSource/**/renders/
+Pressure/ArtSource/**/checks/
+Pressure/ArtSource/**/wip/

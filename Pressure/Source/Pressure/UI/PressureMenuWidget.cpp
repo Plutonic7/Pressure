@@ -351,12 +351,12 @@ UWidget* UPressureMenuWidget::BuildSystemPage()
 	Button = AddCommand(Left, LOCTEXT("CmdMultiplayer", "MULTIPLAYER"));
 	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnMultiplayerClicked);
 	Left->AddChildToVerticalBox(MakeStrip(WidgetTree, Edge, 460.f, 1.f))->SetPadding(FMargin(0.f, 12.f));
-	if (APressurePlayerController* PC = Cast<APressurePlayerController>(GetOwningPlayer()); PC && !PC->IsOnShipHub())
+	if (APressurePlayerController* PC = Cast<APressurePlayerController>(GetOwningPlayer()); PC && !PC->IsOnDefaultMap())
 	{
 		const FText Label = PC->GetNetMode() == NM_ListenServer
-			? LOCTEXT("PartyHub", "RETURN PARTY TO HUB") : LOCTEXT("Hub", "RETURN TO HUB");
+			? LOCTEXT("PartyArena", "RETURN PARTY TO ARENA") : LOCTEXT("Arena", "RETURN TO ARENA");
 		Button = AddCommand(Left, Label);
-		Button->OnClicked.AddDynamic(PC, &APressurePlayerController::ReturnToShip);
+		Button->OnClicked.AddDynamic(PC, &APressurePlayerController::ReturnToDefaultMap);
 	}
 	Button = AddCommand(Left, LOCTEXT("QuitGame", "QUIT GAME"), true);
 	Button->OnClicked.AddDynamic(this, &UPressureMenuWidget::OnQuitClicked);
@@ -1126,7 +1126,7 @@ void UPressureMenuWidget::OnQuitClicked()
 void UPressureMenuWidget::OnHostClicked()
 {
 	OnResumeClicked();
-	UGameplayStatics::OpenLevel(this, APressurePlayerController::HubMap(), true, TEXT("listen"));
+	UGameplayStatics::OpenLevel(this, APressurePlayerController::DefaultMap(), true, TEXT("listen"));
 }
 
 void UPressureMenuWidget::OnJoinClicked()

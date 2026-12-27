@@ -17,8 +17,6 @@ enum class EPressureMovementMode : uint8
 	WallRun  UMETA(DisplayName="Wall Run"),
 	Mantle   UMETA(DisplayName="Mantle"),
 	MonkeyBar UMETA(DisplayName="Monkey Bar"),
-	LadderUp  UMETA(DisplayName="Ladder Up"),
-	LadderDown UMETA(DisplayName="Ladder Down"),
 };
 
 /**
@@ -533,15 +531,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Ground", meta=(ClampMin="0", ClampMax="1"))
 	float OverspeedFrictionScale = 0.15f;
 
-	/** Walking speed inside a ship (a map zone with sector code "SHIP"). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Ship", meta=(Units="CentimetersPerSecond"))
-	float ShipWalkSpeed = 360.f; // 450 before the 20% nerf (2026-12-10)
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Ladder", meta=(Units="CentimetersPerSecond"))
-	float LadderClimbSpeed = 240.f; // 300 before the 20% nerf (2026-12-10)
-
-	UFUNCTION(BlueprintPure, Category="Pressure") bool IsOnLadder() const;
-	bool IsInShip() const;
 	/** WallRunAcceleration on a wall, MaxAcceleration everywhere else. */
 	virtual float GetMaxAcceleration() const override;
 	virtual float GetMaxBrakingDeceleration() const override;
@@ -663,14 +652,7 @@ private:
 	TWeakObjectPtr<AActor> RefusedHook; // owner: not saved, so a replayed move can't bring back a hook the server refused
 	EMeatHookEnd LastHookEnd = EMeatHookEnd::None;
 
-	bool TryLadder();
-	void PhysLadder(float deltaTime, int32 Iterations);
 
-	// Map actors that never move, found once. shortcut: a ladder or ship streamed in later is missed.
-	TArray<TWeakObjectPtr<class APressureLadder>> Ladders;
-	TArray<TWeakObjectPtr<class APressureMapZone>> ShipZones;
-	/** Stops you being caught again right after stepping off. */
-	float LadderCooldown = 0.f;
 	float TimeSinceGrounded = -1.f;
 
 	FCollisionQueryParams IgnoreOwnerParams() const;

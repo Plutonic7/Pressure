@@ -50,7 +50,7 @@ APressureHUD::APressureHUD()
 void APressureHUD::BeginPlay()
 {
 	Super::BeginPlay();
-	// Both match and ship HUDs draw the gauge. Keep these references across respawns.
+	// Keep these references across respawns.
 	GaugeEdge = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugeEdge.T_GaugeEdge"));
 	GaugePanel = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugePanel.T_GaugePanel"));
 	GaugePanes = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Pressure/UI/Gauge/T_GaugePanes.T_GaugePanes"));
@@ -59,10 +59,6 @@ void APressureHUD::BeginPlay()
 	if (UMaterial* Ink = LoadObject<UMaterial>(nullptr, TEXT("/Game/Pressure/UI/Gauge/M_GaugeGlass.M_GaugeGlass")))
 	{
 		GaugeGlass = UMaterialInstanceDynamic::Create(Ink, this);
-	}
-	if (!IsMatchHUD())
-	{
-		return;
 	}
 	RefreshMapActors();
 	if (!HasObjectives())

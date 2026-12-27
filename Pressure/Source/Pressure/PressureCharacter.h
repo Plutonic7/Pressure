@@ -538,13 +538,7 @@ private:
 	bool bPendingLoadout = false;
 	/** Server: the loadout becomes slots 1-4 now. */
 	void ApplyLoadout(const EPressureWeapon (&NewLoadout)[FPressureLoadoutRules::LoadoutSize]);
-	/** Your machine asks for the grapple level you had on the ship. */
-	UFUNCTION(Server, Reliable)
-	void ServerRestoreLoadout(uint8 GrappleLevel);
-	bool bLoadoutRestored = false;
-	bool bLoadoutSyncStarted = false;
 	bool bLoadoutSent = false;
-	bool bOnShip = false;
 
 	/** Plays a clip on the first-person arms with the camera held still. False if there is no world. */
 	bool PlayArmClip(UAnimSequenceBase* Clip, float Rate, bool bIsAttack);

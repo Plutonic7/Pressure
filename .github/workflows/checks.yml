@@ -1,0 +1,21 @@
+# Checks that run without Unreal, on GitHub's own machines. The build and the game's tests run locally
+# with Pressure/Scripts/check.ps1: this repository is public, so do not attach a self-hosted runner to it.
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scripts parse
+        run: python -m compileall -q Pressure/Scripts Pressure/ArtSource
+      - name: Sound generator tests
+        run: python -I Pressure/Scripts/tests/test_sfx_dsp.py

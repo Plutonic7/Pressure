@@ -1,4 +1,4 @@
-// PRESSURE - the HUD panels the match and the ship share (layout: PressureHUD.h).
+// PRESSURE - the shared HUD panels (layout: PressureHUD.h).
 
 #include "PressureHUD.h"
 #include "PressureHUDStyle.h"
@@ -14,7 +14,6 @@
 #include "PressureMovementComponent.h"
 #include "Rendering/SlateRenderer.h"
 #include "UI/PressureFont.h"
-#include "Weapons/PressureStation.h"
 #include "Combat/PressureComboComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
 #include "Weapons/PressureMeatHook.h"
@@ -272,54 +271,6 @@ void APressureHUD::DrawPrompts(const FVector2D& Center)
 	{
 		TGuardValue<int32> Painted(BrushLevel, 2); // the painted lettering
 		Text(Notice, Center.X, Center.Y + S(64.f), S(20.f), HudWithAlpha(HudHeatOrange, FMath::Min(1.f, (NoticeEnd - Time) / 0.4f)), 1);
-	}
-
-	const APressureCharacter* Character = Cast<APressureCharacter>(GetOwningPawn());
-	const APressureStation* Station = Character ? APressureStation::FindInReach(Character) : nullptr;
-	if (!Station || Station->Kind != EPressureStationKind::Storage)
-	{
-		bStorageOpen = false; // walking away shuts the locker
-	}
-	if (bStorageOpen)
-	{
-		DrawStorage(Center);
-		return;
-	}
-	if (Station && !Character->IsDead())
-	{
-		const FString Prompt = Station->Prompt(*Character);
-		const float W = Measure(Prompt, S(20.f)).X + S(40.f);
-		DrawRect(HudWithAlpha(FLinearColor::Black, 0.75f), Center.X - W * 0.5f, Center.Y + S(120.f), W, S(40.f));
-		DrawRect(HudRed, Center.X - W * 0.5f, Center.Y + S(120.f), W, S(3.f));
-		Text(Prompt, Center.X, Center.Y + S(128.f), S(20.f), HudWhite, 1);
-	}
-}
-
-void APressureHUD::DrawStorage(const FVector2D& Center)
-{
-	// shortcut: a view-only list; placing furniture and lights comes when ship decorating exists.
-	static const TCHAR* Furniture[] = { TEXT("CREW BUNK"), TEXT("GALLEY TABLE"), TEXT("BRIDGE CHAIR"), TEXT("WEAPON RACK"), TEXT("SUPPLY CRATE") };
-	static const TCHAR* Lighting[] = { TEXT("STRIP LIGHT  COOL"), TEXT("STRIP LIGHT  RED"), TEXT("FLOOR LAMP"), TEXT("HAZARD BEACON"), TEXT("HOLO PANEL") };
-
-	const float W = S(640.f);
-	const float H = S(300.f);
-	const float X = Center.X - W * 0.5f;
-	const float Y = Center.Y - H * 0.5f;
-	Panel(X, Y, W, H, HudWithAlpha(HudPanelBg, 0.92f), HudRed);
-	Text(TEXT("STORAGE"), X + S(24.f), Y + S(14.f), S(30.f), HudWhite, 0, true);
-	Text(TEXT("[E]  CLOSE"), X + W - S(24.f), Y + S(24.f), S(14.f), HudLabel, 2);
-	const TCHAR* const* Columns[] = { Furniture, Lighting };
-	const TCHAR* Titles[] = { TEXT("FURNITURE"), TEXT("LIGHTING") };
-	for (int32 c = 0; c < 2; ++c)
-	{
-		const float CX = X + S(24.f) + c * W * 0.5f;
-		Text(Titles[c], CX, Y + S(70.f), S(14.f), HudHeatOrange);
-		for (int32 i = 0; i < 5; ++i)
-		{
-			const float RowY = Y + S(98.f) + i * S(36.f);
-			DrawRect(HudDim, CX, RowY, W * 0.5f - S(48.f), S(30.f));
-			Text(Columns[c][i], CX + S(10.f), RowY + S(6.f), S(14.f), HudWhite);
-		}
 	}
 }
 

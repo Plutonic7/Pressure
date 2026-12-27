@@ -50,14 +50,16 @@ Art lives in Git LFS, and every version of a changed file is kept for good. Savi
 
 ## Code quality
 
-- **Rules live in plain structs** with static functions and no world access (`FPressureGauge`, `FPressureMirrorRules`), each with a test in `Source/Pressure/Tests/`. Components and actors call them.
-- A new system gets its own file pair. `PressureArsenalComponent.cpp` is already over 2,000 lines, so put new weapon behaviour beside it.
+- **Rules live in plain structs** with static functions and no world access (`FPressureGauge`, `FPressureLoadoutRules`), each with a test in `Source/Pressure/Tests/`. Components and actors call them.
+- A new system gets its own file pair. The arsenal is split across `PressureArsenal*.cpp` (input, tick, firing, effects, one file per larger weapon), so put new weapon behaviour beside them.
 - The server decides damage, pressure and hits. Clients predict only their own movement and effects.
 - Every effect respects **Reduce motion** (`UPressureGameUserSettings::bReduceMotion`).
 - HUD drawing scales through `S()`, and is checked at 16:10, 16:9 and 21:9.
 - Plugins and modules stay only while something uses them. Each one slows compiling and grows the download: the engine's path tracer denoiser, on by default, added 133 MB to the packaged game until it was switched off.
 
 ## Done means
+
+`powershell -File Pressure/Scripts/check.ps1` does the first two.
 
 1. `PressureEditor Win64 Development` builds with no errors or new warnings.
 2. Every `Pressure` automation test passes. Run headless with `-nullrhi` and `"-ExecCmds=Automation RunTests Pressure;Quit"`, then count `Result={Success}` and `Result={Fail` in the log: the exit code alone can hide a failure.

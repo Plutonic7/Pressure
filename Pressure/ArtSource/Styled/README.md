@@ -1,6 +1,6 @@
 ﻿# Pressure | AshenForgeDark arsenal
 
-The [AshenForge folder](AshenForge/) contains 19 weapons and 10 parts in the darker [Ashen Forge style](../StylePrototypes/README.md). Each model has its own folder with a Blender scene, a static FBX and a 384 × 384 preview. The previews use the saved blockout cameras and Cycles studio lighting. Small pieces such as the chain links keep their original framing.
+The [AshenForge folder](AshenForge/) contains 19 weapons and 10 parts in the darker Ashen Forge style. Each model has its own folder with a Blender scene, a static FBX and a 384 × 384 preview. The previews use the saved blockout cameras and Cycles studio lighting. Small pieces such as the chain links keep their original framing.
 
 | [TrickCleaver](AshenForge/TrickCleaver/) | [StakeGun](AshenForge/StakeGun/) | [ReactorOrb](AshenForge/ReactorOrb/) |
 | --- | --- | --- |

@@ -1,5 +1,4 @@
 // PRESSURE - item models on the first-person arms, upgrades, and the one-time "inspect" animation.
-// Design: docs/superpowers/specs/2026-12-09-upgrade-inspect-and-weapon-models-design.md
 //
 // - Arms (the first-person mesh) stay hidden except while an inspect plays or while you look down.
 // - ApplyItemUpgrade is the hook the shop / Weapon Fusion will call. Levels replicate; the model swap,

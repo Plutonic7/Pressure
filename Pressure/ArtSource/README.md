@@ -9,7 +9,6 @@ One folder for every weapon in the game (the names are the `EPressureWeapon` val
 |---|---|---|
 | `AssaultRifle`, `HandCannon`, `Shotgun`, `SuperShotgun`, `Nailgun`, `RocketArm`, `Railcannon`, `FlameArm`, `Axe`, `Coin`, `Greatsword`, `Knives`, `LightningGun` | one model each | none |
 | `ChainWhip` | the kusarigama, whole, with a 30-link chain (8 from the pommel to a coil well forward of the right hand, 16 coiled for the left hand, 6 hanging to the ball). The layout is `kusa_chain_points()` in the build script and `KusaCoilLink` etc. in `PressureArsenal.h`; keep them in step | `KusaHandle` (handle, stays in your hand when it is thrown), `KusaSickle` (the thrown sickle), `KusaBall` (the black weight tossed in the F inspect), `KusaLink` and `KusaLinkGold` (chain links) |
-| `Shoto` | the Shoto blade | `ShotoSheath` (the back sheath) |
 | `GrenadeLauncher` | short, wide barrel with a fluted drum | `GrenadeShell` (round-nosed projectile) |
 | `StakeGun` | twin rails with a barbed stake loaded on top | `Stake` (the same stake in flight) |
 | `ReactorOrb` | heavy launcher with an exposed cyan core | `ReactorCore` (the core in flight) |
@@ -30,7 +29,7 @@ One folder for every weapon in the game (the names are the `EPressureWeapon` val
 - The slash that melee weapons cut in walls (`M_WallDent`) and the bullet holes guns leave (`M_BulletHole`) are made by `Scripts/make_wall_dent_material.py`.
 
 ## Animations: `Animations/`
-`A_Inspect_LeftHand`, `A_Inspect_RightHand` (the F inspect) and `A_ShotoDraw` (third person), each `.blend` plus `.fbx`. Built by `build_inspect_anims.py` / `build_attack_anims.py`; imported by `Scripts/import_inspect_anims.py` / `Scripts/import_attack_anims.py`. `Mannequin/` holds the exported mannequin and its idle clip.
+`A_Inspect_LeftHand`, `A_Inspect_RightHand` (the F inspect), each `.blend` plus `.fbx`. Built by `build_inspect_anims.py`; imported by `Scripts/import_inspect_anims.py`. `Mannequin/` holds the exported mannequin and its idle clip.
 
 ## Other
-`Ship/` (the ship hub models, textures and wake-up clip), `UI/` (HUD art), `Fonts/` (the PressureTech font).
+`UI/` (HUD art), `Fonts/` (the PressureTech font).

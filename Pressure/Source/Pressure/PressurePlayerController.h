@@ -10,7 +10,6 @@ class UInputAction;
 class UInputMappingContext;
 class UUserWidget;
 class UPressureMenuWidget;
-class APressureStation;
 
 /**
  *  First person Player Controller.
@@ -38,11 +37,11 @@ public:
 	UInputAction* GetWeaponPrevAction() const { return WeaponPrevAction; }
 
 	/** The game default map is also the host and return destination. */
-	static FName HubMap();
+	static FName DefaultMap();
 
 	/** A listen server takes its party, a guest travels alone. */
 	UFUNCTION()
-	void ReturnToShip();
+	void ReturnToDefaultMap();
 	void DebugHurt() { ConsoleCommand(TEXT("PressureDamage 20")); } // F7, debug
 	/** Debug only: F6 or the console command "PressureRangeRings" draws labelled blue rings on the floor every 3 units (1 unit = 1 m) out to 15. */
 	UFUNCTION(Exec) void PressureRangeRings() { bRangeRings = !bRangeRings; }
@@ -53,7 +52,7 @@ public:
 	void OrbitOff();
 	void ZoomIn();  // + (or numpad +), debug third person
 	void ZoomOut(); // - (or numpad -)
-	bool IsOnShipHub() const;
+	bool IsOnDefaultMap() const;
 
 	/** Rebuilds the runtime input mapping from the saved key bindings. */
 	void RebuildKeyBindings();
@@ -67,12 +66,9 @@ public:
 	UFUNCTION(Exec)
 	void PressurePhase(int32 Phase = 2);
 
-	/** Ship hub: use the launch table (E / gamepad Y). Also the console command "PressureForceStart",
-	 *  which skips the reach check and can wait first ("PressureForceStart 20"), for testing. Host only. */
+	/** E / gamepad Y: use the dummy in reach. */
 	void Interact();
 	void Inspect(); // F: look your weapon over
-	UFUNCTION(Exec)
-	void PressureForceStart(float DelaySeconds = 0.f);
 
 protected:
 	/** Template mapping contexts: only used for mobile touch controls now. */
@@ -127,11 +123,6 @@ protected:
 	bool ShouldUseTouchControls() const;
 
 private:
-	/** A server RPC lives here because clients don't own the table actor. */
-	UFUNCTION(Server, Reliable)
-	void ServerRequestForceStart(bool bNeedReach);
-	UFUNCTION(Server, Reliable)
-	void ServerUseStation(APressureStation* Station);
 	UFUNCTION(Server, Reliable)
 	void ServerToggleDummy(class APressureTarget* Dummy);
 	void OpenMenu();

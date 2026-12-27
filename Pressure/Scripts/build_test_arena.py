@@ -10,7 +10,7 @@ anything by eye), bold red/orange/bone blocks, red and orange emissive strips, h
 Layout (90 m x 70 m inside the outer walls; +X east, +Y north; you spawn in the west bay facing +X):
 
   outer ring    SPEED LOOP: a 5 m lane inside 10 m walls (wall-runnable), chamfered corners
-  west          SPAWN BAY + ARMORY (walk up, press E): GRAPPLE locker.
+  west          SPAWN BAY.
                 Weapons come from your loadout (Esc > LOADOUT).
   west, south   DUMMIES: training targets with a floor ring at punch (2.6 m) range
   west, north   MONKEY BARS: three bars up to a 16.5 m perch
@@ -24,7 +24,7 @@ Layout (90 m x 70 m inside the outer walls; +X east, +Y north; you spawn in the 
                 a forward launch pad at its start)
 
 Weapons: everyone carries the 7-slot arsenal and the harpoon. The dummies and range targets are
-APressureTarget actors that show the damage you did. The armory stations are APressureStation actors.
+APressureTarget actors that show the damage you did.
 ship hub used), so swapping a kit is: walk up, press E.
 
 Numbers (UPressureMovementComponent on 2026-12-10, after PR #9): see METRICS below. Change them here
@@ -297,21 +297,6 @@ def monkey_bar(x, y, z, length, label, folder):
     return bar
 
 
-def _enum(enum_type, *names):
-    for n in names:
-        if hasattr(enum_type, n):
-            return getattr(enum_type, n)
-    raise RuntimeError("no {} in {}".format(names, enum_type))
-
-
-def station(x, y, kind, label, folder):
-    """An APressureStation (walk up and press E). kind: 'Locker' (the grapple)."""
-    a = actors.spawn_actor_from_class(unreal.PressureStation, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0))
-    upper = {"Locker": "LOCKER"}[kind]
-    a.set_editor_property("kind", _enum(unreal.PressureStationKind, upper, kind))
-    return _finish(a, label, folder)
-
-
 def target(x, y, label, folder):
     """An APressureTarget: shoot it, cut it, punch it."""
     return _finish(actors.spawn_actor_from_class(unreal.PressureTarget, unreal.Vector(x, y, 0), unreal.Rotator(0, 0, 0)), label, folder)
@@ -433,7 +418,7 @@ def build_lighting():
 # ================================================================ spawn, armory, dummies
 
 def build_spawn_and_armory():
-    """A 10 m bay at the west end. Armory stations line its side walls: walk up and press E."""
+    """A 10 m bay at the west end."""
     f = "Stations/Armory"
     x0, x1, yw = -XI, -XI + 1000, 800
     box(x0, x1, -yw - 100, -yw, 0, 450, "Bay_WallSouth", f, "wall")
@@ -448,27 +433,8 @@ def build_spawn_and_armory():
         start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(x0 + 400, y, 100), unreal.Rotator(0, 0, 0))
         _finish(start, "PlayerStart_{}".format(i + 1), "Spawn")
     sign("PRESSURE  //  TEST ARENA", x0 + 850, 0, 380, f, facing="-X", size=70, color=RED)
-    sign("LOADOUT: Esc > LOADOUT   //   GRAPPLE: walk up, press E", x0 + 850, 0, 310, f, facing="-X", size=28, color=WHITE)
+    sign("LOADOUT: Esc > LOADOUT   //   the grapple is a weapon, pick it there", x0 + 850, 0, 310, f, facing="-X", size=28, color=WHITE)
     sign("console: pressure.MovementDebug 1", x0 + 850, 0, 270, f, facing="-X", size=22, color=WHITE)
-
-    # (x, wall side, kind, title, sub, colour)
-    bays = (
-        (x0 + 500, 1, "Locker", "GRAPPLE", "take the grapple (Q)", CYAN),
-    )
-    for x, side, kind, title, sub, color in bays:
-        wall_y = side * yw
-        face = "+Y" if side < 0 else "-Y"
-        station(x, wall_y - side * 150, kind, "Armory_" + title.replace(" ", ""), f)
-        # A glowing frame on the wall and a plinth under the sign.
-        inner = wall_y - side * 4
-        mat = {ORANGE: "e_orange", WHITE: "e_white", CYAN: "e_cyan", YELLOW: "e_yellow"}[color]
-        for zz in (40, 300):
-            strip(x - 110, x + 110, min(wall_y, inner), max(wall_y, inner), zz, zz + 10, "Frame_{}_{}".format(title, zz), f, mat)
-        for xx in (x - 110, x + 100):
-            strip(xx, xx + 10, min(wall_y, inner), max(wall_y, inner), 40, 310, "Frame_{}_{}".format(title, xx), f, mat)
-        box(x - 80, x + 80, wall_y - side * 60, wall_y, 0, 60, "Plinth_" + title.replace(" ", ""), f, "red")
-        sign(title, x, wall_y - side * 8, 230, f, facing=face, size=40, color=color)
-        sign(sub, x, wall_y - side * 8, 180, f, facing=face, size=18, color=WHITE)
     light(x0 + 500, 0, 420, (1.0, 0.45, 0.2), 900, 1400, "Armory", shadows=True, label="Light_Armory")
 
 
@@ -627,7 +593,7 @@ def build_grapple():
     f = "Stations/Grapple"
     gx, gy = 3600, -700
     strip(gx - 10, gx + 10, gy - 300, gy + 300, 0, 3, "Grapple_Line", f, "e_cyan")
-    sign("GRAPPLE LINE: look west, Q to hook, jump or Q to let go\nrange {} m".format(int(GRAPPLE_RANGE / 100)),
+    sign("GRAPPLE LINE: equip the grapple, look west, left click to hook\njump or click again to let go,\nrange {} m".format(int(GRAPPLE_RANGE / 100)),
          gx + 150, gy, 300, f, facing="-X", size=24, color=CYAN)
     for dist, z in ((1500, 900), (2500, 1000), (3400, 1100)):
         horiz = math.sqrt(dist ** 2 - (z + 60 - EYE) ** 2)
