@@ -103,7 +103,12 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 	const EPressureWeapon W = Character->GetArsenal()->GetTrailWeapon();
 	const FLinearColor Color = W == EPressureWeapon::ChainWhip ? FLinearColor(1.f, 0.62f, 0.08f) : // the kusarigama's trail is all gold
 		 W == EPressureWeapon::Greatsword ? HudRed : W == EPressureWeapon::Axe ? HudCyan : HudGreen;
-	const float Life = W == EPressureWeapon::Greatsword ? 0.5f : 0.35f;
+	// The greatsword's swings cross the whole screen, so its trail is a thin, brief streak you can see an enemy through (Quinn, 2026-12-27).
+	const bool bGreatsword = W == EPressureWeapon::Greatsword;
+	const float Life = bGreatsword ? 0.18f : 0.35f;
+	const float BodyAlpha = bGreatsword ? 0.3f : 0.9f;
+	const FLinearColor EdgeColor = bGreatsword ? FMath::Lerp(HudWhite, HudRed, 0.25f) : HudWhite;
+	const float EdgeWidth = bGreatsword ? FMath::Max(1.5f, S(3.f)) : FMath::Max(2.f, S(5.f));
 	const float Now = GetWorld()->GetTimeSeconds();
 	const float Focal = Canvas->ClipX * 0.5f / FMath::Tan(FMath::DegreesToRadians(Character->GetFirstPersonCameraComponent()->FirstPersonFieldOfView * 0.5f));
 	auto Project = [&](const FVector& P, FVector2D& Out)
@@ -112,8 +117,8 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 		Out = Center + FVector2D(P.Y, -P.Z) / P.X * Focal;
 		return true;
 	};
-	// Three passes: a wide faint ghost, the coloured body, and a white-hot edge along the tip.
-	for (int32 Pass = 0; Pass < 3; ++Pass)
+	// Three passes: a wide faint ghost (not for the greatsword), the coloured body, and a white-hot edge along the tip.
+	for (int32 Pass = bGreatsword ? 1 : 0; Pass < 3; ++Pass)
 	{
 		for (int32 i = 0; i + 1 < Trail.Num(); ++i)
 		{
@@ -132,11 +137,11 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 			if (Pass == 2)
 			{
 				if (W == EPressureWeapon::ChainWhip) { continue; } // the kusarigama's trail is all gold
-				DrawLine(P1.X, P1.Y, P2.X, P2.Y, HudWithAlpha(HudWhite, Alpha), FMath::Max(2.f, S(5.f)));
+				DrawLine(P1.X, P1.Y, P2.X, P2.Y, HudWithAlpha(EdgeColor, Alpha), EdgeWidth);
 			}
 			else
 			{
-				Quad(P0, P1, P2, P3, HudWithAlpha(Pass == 0 ? (W == EPressureWeapon::ChainWhip ? FLinearColor(1.f, 0.62f, 0.08f) : HudRed) : Color, Alpha * (Pass == 0 ? (W == EPressureWeapon::ChainWhip ? 0.25f : 0.35f) : 0.9f)));
+				Quad(P0, P1, P2, P3, HudWithAlpha(Pass == 0 ? (W == EPressureWeapon::ChainWhip ? FLinearColor(1.f, 0.62f, 0.08f) : HudRed) : Color, Alpha * (Pass == 0 ? (W == EPressureWeapon::ChainWhip ? 0.25f : 0.35f) : BodyAlpha)));
 			}
 		}
 	}

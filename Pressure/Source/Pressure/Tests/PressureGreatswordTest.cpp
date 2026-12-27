@@ -1,6 +1,7 @@
 // The greatsword (Weapons/PressureGreatsword.h): the string (swing, swing, stab) and the whirlwind.
 
 #include "Misc/AutomationTest.h"
+#include "Weapons/PressureArsenal.h"
 #include "Weapons/PressureGreatsword.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -29,6 +30,38 @@ bool FGreatswordStringTest::RunTest(const FString&)
 	TestTrue(TEXT("second swing: 0.4 s"), FMath::IsNearlyEqual(G::Attack(1).Cycle(), 0.4f, 1e-4f));
 	TestTrue(TEXT("the stab hits 120 / 45 as hard"), FMath::IsNearlyEqual(G::Attack(2).DamageScale, 120.f / 45.f, 1e-4f));
 	TestTrue(TEXT("and carries you further than a swing reaches"), G::StabRange > G::Attack(0).Reach);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGreatswordSwingPoseTest, "Pressure.Greatsword.SwingPose", GreatswordFlags)
+bool FGreatswordSwingPoseTest::RunTest(const FString&)
+{
+	using R = FPressureArsenalRules;
+	// Where the blade points in your view (X ahead, Y right, Z up). The blade runs along the model's X axis.
+	auto Blade = [](int32 Move, float Alpha)
+	{
+		constexpr float Big = 1.3f; // the greatsword's swing scale in PressureArsenalTick.cpp
+		return (R::HeldPose(EPressureWeapon::Greatsword).Rotation + R::FireSwingPose(EPressureWeapon::Greatsword, Alpha, Move).Rotation * Big).Vector();
+	};
+	TestTrue(TEXT("held upright"), Blade(0, 0.f).Z > 0.9f);
+	const FVector SlashFrom = Blade(0, 0.2f), SlashTo = Blade(0, 0.6f);
+	TestTrue(TEXT("the slash cuts right to left"), SlashFrom.Y > 0.4f && SlashTo.Y < -0.4f);
+	TestTrue(TEXT("and ends laid over, not upright"), SlashTo.Z < 0.5f && SlashTo.Z < SlashFrom.Z);
+	const FVector BackFrom = Blade(FPressureGreatswordRules::BackslashMove, 0.1f), BackTo = Blade(FPressureGreatswordRules::BackslashMove, 0.42f);
+	TestTrue(TEXT("the backslash cuts left to right"), BackFrom.Y < -0.4f && BackTo.Y > 0.4f);
+	TestTrue(TEXT("and ends laid over, not upright"), BackTo.Z < 0.5f && BackTo.Z < BackFrom.Z);
+	// At both ends of a swing the hands and the blade are off the side of the screen (Quinn, 2026-12-27), at the default 120 degree view.
+	auto OffScreen = [&Blade](int32 Move, float Alpha)
+	{
+		constexpr float Big = 1.3f;
+		const FVector Fist = FVector(55.f, 12.f, -21.f) + R::HeldPose(EPressureWeapon::Greatsword).Offset // the two-handed rest in PressureArsenalTick.cpp
+			+ R::FireSwingPose(EPressureWeapon::Greatsword, Alpha, Move).Offset * Big;
+		const FVector Tip = Fist + Blade(Move, Alpha) * 100.f;
+		const float Edge = FMath::Tan(FMath::DegreesToRadians(60.f));
+		return FMath::Abs(Fist.Y) > Fist.X * Edge && FMath::Abs(Tip.Y) > Tip.X * Edge && Fist.Y * Tip.Y > 0.f;
+	};
+	TestTrue(TEXT("the slash starts and ends off screen"), OffScreen(0, 0.2f) && OffScreen(0, 0.6f));
+	TestTrue(TEXT("so does the backslash"), OffScreen(FPressureGreatswordRules::BackslashMove, 0.1f) && OffScreen(FPressureGreatswordRules::BackslashMove, 0.42f));
 	return true;
 }
 

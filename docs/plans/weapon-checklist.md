@@ -36,7 +36,8 @@ Last checked against the code and assets: 2026-12-21.
   - Nobody has read a landed die in the game to confirm the face on top matches the roll.
 - [ ] **Greatsword**
   - Blockout model in the game. An older Ashen Forge greatsword exists, but it is not the current design.
-  - The combined version (two swings, a 5.5 m stab, a held whirlwind) is on `feature/greatsword-vendetta`, not on main yet.
+  - The combined version (two swings, a 5.5 m stab, a held whirlwind) is on main.
+  - The two swings lay the blade over and cut right across the view, off screen at both ends (2026-12-27), with a thin, brief trail; before, it stayed upright and slid sideways.
   - Steering during the whirlwind has not been tried by hand.
 
 - [ ] **Freeze Ray** (new, 2026-12-22)

@@ -288,8 +288,8 @@ void UPressureArsenalComponent::SampleBlade(const UStaticMeshComponent* Mesh, EP
 	FVector LocalTip = B.Origin + Axis * Len;
 	FVector LocalOther = B.Origin - Axis * Len;
 	if (LocalOther.SizeSquared() > LocalTip.SizeSquared()) { Swap(LocalTip, LocalOther); }
-	// The greatsword's blade is so long that half of it swept a wall of colour over the view: only its outer quarter trails.
-	const float Cover = W == EPressureWeapon::ChainWhip || W == EPressureWeapon::Axe ? 0.2f : W == EPressureWeapon::Greatsword ? 0.25f : 0.5f;
+	// The greatsword's blade is so long that half of it swept a wall of colour over the view: only its outer tenth trails.
+	const float Cover = W == EPressureWeapon::ChainWhip || W == EPressureWeapon::Axe ? 0.2f : W == EPressureWeapon::Greatsword ? 0.1f : 0.5f;
 	const FTransform ToCamera = Owner->GetFirstPersonCameraComponent()->GetComponentTransform();
 	const FTransform World = Mesh->GetComponentTransform();
 	const FVector Tip = ToCamera.InverseTransformPosition(World.TransformPosition(LocalTip));
