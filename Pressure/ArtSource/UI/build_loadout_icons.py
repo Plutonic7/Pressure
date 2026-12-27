@@ -1,12 +1,13 @@
 """
-Renders the pause menu's loadout icons: each Ashen Forge weapon on a transparent background,
+Renders the pause menu's loadout icons: each weapon on a transparent background,
 seen from the side with a slight turn, framed tight. The game loads these PNGs at runtime
 (UI/PressureLoadoutIcons.h), the same way it loads its TTF fonts, so no editor import is needed.
 
   blender -b --factory-startup --python-exit-code 1 --python Pressure/ArtSource/UI/build_loadout_icons.py
   blender -b ... --python Pressure/ArtSource/UI/build_loadout_icons.py -- Shotgun Knives
 
-Reads  Pressure/ArtSource/Styled/AshenForge/<Name>/<Name>.blend (its studio world lights the model)
+Reads  Pressure/ArtSource/Styled/AshenForge/<Name>/<Name>.blend (its studio world lights the model); a weapon with no
+       Ashen Forge version yet uses Pressure/ArtSource/Weapons/<Name>/<Name>.blend under the same studio world
 Writes Pressure/Content/Pressure/UI/LoadoutIcons/<Name>.png, 512 x 288, RGBA
 """
 import math
@@ -18,10 +19,20 @@ from mathutils import Euler, Matrix, Vector
 
 HERE = pathlib.Path(__file__).resolve().parent
 SOURCE = HERE.parent / "Styled" / "AshenForge"
+BLOCKOUT = HERE.parent / "Weapons"
 OUT = HERE.parents[1] / "Content" / "Pressure" / "UI" / "LoadoutIcons"
 
-# The seven light weapons, the only ones a loadout can hold (FPressureLoadoutRules::IsLight).
-LIGHT = ["AssaultRifle", "Shotgun", "Knives", "ChainWhip", "FlameArm", "LightningGun", "TrickCleaver"]
+# Every weapon the loadout offers (FPressureLoadoutRules::Weapons).
+WEAPONS = ["AssaultRifle", "Shotgun", "Knives", "ChainWhip", "FlameArm", "LightningGun", "TrickCleaver", "Grapple",
+           "SawedOff", "BoneDie", "SniperRifle", "ChainHook", "MachineGun", "SuperShotgun", "RocketArm", "HandCannon",
+           "Nailgun", "Axe", "Coin", "GrenadeLauncher", "StakeGun", "FreezeRay", "Greatsword", "Railcannon", "ReactorOrb",
+           "Gauntlets"]
+
+
+def source(name):
+    styled = SOURCE / name / (name + ".blend")
+    return styled if styled.exists() else BLOCKOUT / name / (name + ".blend")
+
 
 WIDTH, HEIGHT = 512, 288
 MARGIN = 1.12  # empty space around the weapon, as a fraction of its size
@@ -52,15 +63,23 @@ def frame(scene, meshes):
 
 
 def render(name):
-    blend = SOURCE / name / (name + ".blend")
+    blend = source(name)
     if not blend.exists():
         raise FileNotFoundError(blend)
     bpy.ops.wm.open_mainfile(filepath=str(blend), load_ui=False)
     scene = bpy.context.scene
     meshes = [o for o in scene.objects if o.type == "MESH" and o.visible_get()]
+    if name == "Grapple":  # its file holds the three upgrade levels side by side; the loadout's is level 1
+        for o in [o for o in meshes if o.name != "SM_Grapple_L1"]:
+            o.hide_render = True
+            meshes.remove(o)
     if not meshes:
         raise RuntimeError(f"{name}: no visible mesh")
     frame(scene, meshes)
+    if blend.parent.parent == BLOCKOUT:  # borrow the studio world, so every icon is lit alike
+        with bpy.data.libraries.load(str(source(WEAPONS[0]))) as (library, loaded):
+            loaded.worlds = library.worlds[:1]
+        scene.world = loaded.worlds[0]
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 64
     scene.cycles.use_denoising = True
@@ -75,10 +94,10 @@ def render(name):
 
 
 if __name__ == "__main__":
-    names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else LIGHT
-    unknown = [n for n in names if not (SOURCE / n).is_dir()]
+    names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else WEAPONS
+    unknown = [n for n in names if not source(n).exists()]
     if unknown:
-        raise ValueError(f"No Ashen Forge model for: {unknown}")
+        raise ValueError(f"No model for: {unknown}")
     OUT.mkdir(parents=True, exist_ok=True)
     for n in names:
         render(n)

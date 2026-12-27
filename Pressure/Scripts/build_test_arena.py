@@ -10,9 +10,8 @@ anything by eye), bold red/orange/bone blocks, red and orange emissive strips, h
 Layout (90 m x 70 m inside the outer walls; +X east, +Y north; you spawn in the west bay facing +X):
 
   outer ring    SPEED LOOP: a 5 m lane inside 10 m walls (wall-runnable), chamfered corners
-  west          SPAWN BAY + ARMORY (walk up, press E): GRAPPLE locker, weapon rack for slots 5 and 6,
-                and a MIRROR on the south wall (turn right from spawn) for checking player models.
-                Weapons 1-4 come from your loadout (Esc > LOADOUT).
+  west          SPAWN BAY + ARMORY (walk up, press E): GRAPPLE locker.
+                Weapons come from your loadout (Esc > LOADOUT).
   west, south   DUMMIES: training targets with a floor ring at punch (2.6 m) range
   west, north   MONKEY BARS: three bars up to a 16.5 m perch
   south strip   WEAPON RANGE: firing line, targets at 10 / 25 / 50 m, backstop
@@ -110,23 +109,6 @@ def _master_emissive():
     return m
 
 
-def _mirror_material():
-    """A chrome-like surface. The planar reflection in build_mirror() draws the actual mirror image on it."""
-    path = MAT_DIR + "/M_AR_Mirror"
-    if eal.does_asset_exist(path):
-        return unreal.load_asset(path)
-    m = tools.create_asset("M_AR_Mirror", MAT_DIR, unreal.Material, unreal.MaterialFactoryNew())
-    m.set_editor_property("used_with_nanite", True)  # it goes on SM_Cube, a Nanite mesh
-    for prop, value, y in ((unreal.MaterialProperty.MP_BASE_COLOR, 0.92, 0), (unreal.MaterialProperty.MP_METALLIC, 1.0, 150),
-                           (unreal.MaterialProperty.MP_SPECULAR, 1.0, 300), (unreal.MaterialProperty.MP_ROUGHNESS, 0.0, 450)):
-        c = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -300, y)
-        c.set_editor_property("r", value)
-        mel.connect_material_property(c, "", prop)
-    mel.recompile_material(m)
-    eal.save_loaded_asset(m)
-    return m
-
-
 def _instance(name, parent):
     path = MAT_DIR + "/" + name
     if eal.does_asset_exist(path):
@@ -182,7 +164,6 @@ def build_materials():
         "e_yellow": glow("MI_AR_E_Yellow", em, [1.0, 0.7, 0.1], 8.0),
         "e_white": glow("MI_AR_E_White", em, [1.0, 0.9, 0.8], 5.0),
         "e_cyan": glow("MI_AR_E_Cyan", em, [0.1, 0.85, 1.0], 10.0),  # grapple anchors (the HUD's grapple colour)
-        "mirror": _mirror_material(),
     }
 
 
@@ -451,22 +432,6 @@ def build_lighting():
 
 # ================================================================ spawn, armory, dummies
 
-def build_weapon_rack():
-    """Slots 5 and 6 on the back wall of the bay, behind spawn: walk up and press E."""
-    f = "Stations/WeaponRack"
-    x0 = -XI
-    # y stays within 450 so no weapon is in reach of the stations on the side walls.
-    rack = ("HAND_CANNON", "SUPER_SHOTGUN", "NAILGUN", "ROCKET_ARM", "AXE", "COIN", "GRENADE_LAUNCHER", "STAKE_GUN")
-    for i, name in enumerate(rack):
-        a = actors.spawn_actor_from_class(unreal.PressureWeaponPickup, unreal.Vector(x0 + 60, -450 + 900 * i / (len(rack) - 1), 0),
-                                          unreal.Rotator(roll=0, pitch=0, yaw=90))
-        a.set_editor_property("weapon", getattr(unreal.PressureWeapon, name))
-        _finish(a, "Rack_" + name, f)
-    sign("WEAPONS 5 AND 6", x0 + 6, 0, 300, f, facing="+X", size=60, color=RED)
-    sign("NORMALLY EARNED: FOR EVERY 5 COMBOS THAT REACH RANK S, PICK ONE AT YOUR NEXT DEATH", x0 + 6, 0, 230, f, facing="+X", size=26, color=WHITE)
-    sign("here for testing: walk up and press E", x0 + 6, 0, 190, f, facing="+X", size=20, color=ORANGE)
-
-
 def build_spawn_and_armory():
     """A 10 m bay at the west end. Armory stations line its side walls: walk up and press E."""
     f = "Stations/Armory"
@@ -505,37 +470,6 @@ def build_spawn_and_armory():
         sign(title, x, wall_y - side * 8, 230, f, facing=face, size=40, color=color)
         sign(sub, x, wall_y - side * 8, 180, f, facing=face, size=18, color=WHITE)
     light(x0 + 500, 0, 420, (1.0, 0.45, 0.2), 900, 1400, "Armory", shadows=True, label="Light_Armory")
-    build_weapon_rack()
-    build_mirror(x0 + 500, -yw)
-
-
-def build_mirror(x, wall_y):
-    """A 2 x 2.4 m mirror on the bay's south wall, facing the grapple locker: turn right from spawn.
-    The glass is a chrome surface and a PlanarReflection draws the real mirror image on it. Planar
-    reflections need r.AllowGlobalClipPlane=True (Config/DefaultEngine.ini), or things behind the wall leak in."""
-    f = "Stations/Mirror"
-    half_w, z0, z1 = 100, 20, 260
-    face = wall_y + 6  # the glass stands 6 cm proud of the wall
-    box(x - half_w, x + half_w, wall_y, face, z0, z1, "Mirror_Glass", f, "mirror", shadows=False)
-    # Frame: a red glow strip all round, standing 4 cm proud of the glass.
-    for x_a, x_b, z_a, z_b, side in ((x - half_w - 10, x + half_w + 10, z0 - 10, z0, "Bottom"), (x - half_w - 10, x + half_w + 10, z1, z1 + 10, "Top"),
-                                     (x - half_w - 10, x - half_w, z0, z1, "Left"), (x + half_w, x + half_w + 10, z0, z1, "Right")):
-        strip(x_a, x_b, wall_y, face + 4, z_a, z_b, "Mirror_Frame" + side, f, "e_red")
-    sign("MIRROR", x, face + 8, z1 + 40, f, facing="+Y", size=30, color=WHITE)
-
-    # The reflection plane sits on the glass, its normal (the actor's up axis) pointing into the bay.
-    pr = actors.spawn_actor_from_class(unreal.PlanarReflection, unreal.Vector(x, face, (z0 + z1) / 2.0), unreal.Rotator(roll=-90, pitch=0, yaw=0))
-    if pr.get_actor_up_vector().y < 0.99:
-        pr.set_actor_rotation(unreal.Rotator(roll=90, pitch=0, yaw=0), False)
-    if pr.get_actor_up_vector().y < 0.99:
-        raise RuntimeError("Mirror plane faces {}, not +Y".format(pr.get_actor_up_vector()))
-    comp = pr.get_component_by_class(unreal.PlanarReflectionComponent)
-    for name, value in (("screen_percentage", 100.0), ("prefilter_roughness", 0.0), ("show_preview_plane", False),
-                        # Only the glass (on the plane) takes the reflection, not the wall 6 cm behind it.
-                        ("distance_from_plane_fadeout_start", 1.0), ("distance_from_plane_fadeout_end", 3.0)):
-        comp.set_editor_property(name, value)
-    _finish(pr, "Mirror_Reflection", f)
-    light(x, wall_y + 250, 300, (1.0, 0.85, 0.7), 60, 500, "Mirror", shadows=False, label="Light_Mirror")  # a soft key light on whoever stands at the mirror
 
 
 def build_dummies():

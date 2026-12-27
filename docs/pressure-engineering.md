@@ -30,7 +30,7 @@ A browser was also using the graphics card in the first pass, so a quiet machine
 
 ### What costs the most here
 
-- **Anything that draws the scene again**: planar reflections, scene captures, the minimap camera. Each one costs a whole extra view, even when its surface is off screen. Draw it only while the local player can see it: `UPressureMirrorSubsystem` is the pattern.
+- **Anything that draws the scene again**: planar reflections, scene captures, the minimap camera. Each one costs a whole extra view, even when its surface is off screen. Draw it only while the local player can see it.
 - **Render resolution**, then shadows and lights, then Lumen. A new shadow-casting light needs a reason.
 - **Per-frame code**: an actor or component ticks only while it has something to animate. Turn its tick off when it goes idle, or use a timer.
 - **Searching the world**: `TActorIterator` belongs in BeginPlay or an event. When several systems need the same actors in a frame, gather them once, as `APressureHUD::GatherFrameActors` does.
