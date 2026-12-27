@@ -9,7 +9,6 @@
 #include "Combat/PressureComboComponent.h"
 #include "Combat/PressureChillComponent.h"
 #include "Combat/PressurePlayerState.h"
-#include "Weapons/PressureWeaponPickup.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameModeBase.h"
@@ -86,7 +85,7 @@ void APressureCharacter::ServerSetLoadout_Implementation(const TArray<EPressureW
 	EPressureWeapon Clean[FPressureLoadoutRules::LoadoutSize];
 	FPressureLoadoutRules::FromArray(Weapons, Clean); // made-up or broken loadouts become the default
 	const FPressureComboNet& State = Combo->Get();
-	if (FPressureLoadoutRules::CanApplyNow(State.Rank))
+	if (FPressureLoadoutRules::CanApplyNow(State.Rank, GetNetMode() == NM_Standalone))
 	{
 		ApplyLoadout(Clean);
 		return;

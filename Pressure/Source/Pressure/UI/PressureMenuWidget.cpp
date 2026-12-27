@@ -421,7 +421,7 @@ UWidget* UPressureMenuWidget::BuildLoadoutPage()
 	HintSlot->SetPadding(FMargin(24.f, 0.f, 0.f, 0.f));
 	Left->AddChildToVerticalBox(ArsenalLabel)->SetPadding(FMargin(0.f, 22.f, 0.f, 12.f));
 
-	constexpr int32 Columns = 6; // 24 weapons: four rows
+	constexpr int32 Columns = 6; // 26 weapons: five rows
 	const TArrayView<const EPressureWeapon> Pool = FPressureLoadoutRules::Weapons();
 	UHorizontalBox* GridRow = nullptr;
 	for (int32 i = 0; i < Pool.Num(); ++i)
@@ -565,7 +565,7 @@ void UPressureMenuWidget::RefreshLoadout()
 		Pawn->GetArsenal()->GetSlots(Slots);
 		// A rack or map weapon also differs from the pick; only a combo makes a pick wait.
 		const UPressureComboComponent* Combo = Pawn->GetCombo();
-		SetLoadoutNote(FPressureLoadoutRules::IsEquipped(Loadout, Slots) || !Combo || FPressureLoadoutRules::CanApplyNow(Combo->Get().Rank));
+		SetLoadoutNote(FPressureLoadoutRules::IsEquipped(Loadout, Slots) || !Combo || FPressureLoadoutRules::CanApplyNow(Combo->Get().Rank, Pawn->GetNetMode() == NM_Standalone));
 	}
 	ShowDetails(EPressureWeapon::Count);
 }
@@ -599,7 +599,7 @@ void UPressureMenuWidget::EquipInSelectedSlot(EPressureWeapon W)
 		Pawn->SendSavedLoadout();
 		if (const UPressureComboComponent* Combo = Pawn->GetCombo())
 		{
-			SetLoadoutNote(FPressureLoadoutRules::CanApplyNow(Combo->Get().Rank));
+			SetLoadoutNote(FPressureLoadoutRules::CanApplyNow(Combo->Get().Rank, Pawn->GetNetMode() == NM_Standalone));
 		}
 	}
 }

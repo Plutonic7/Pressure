@@ -21,34 +21,27 @@ Last checked against the code and assets: 2026-12-21.
   - Blockout model, for both the held weapon and the thrown hook head. Needs an Ashen Forge version.
   - In your own view, the held hook hangs below the bottom of the screen.
   - Hand grip not fitted: it uses the default grip.
-  - No menu picture.
   - Firing borrows the grapple's launch sound.
 - [ ] **Machine Gun**
   - Blockout model. Needs an Ashen Forge version.
   - Both hand grips are guesses: the right one is the Assault Rifle's.
-  - No menu picture.
 - [ ] **Sniper Rifle**
   - Blockout model. Quinn plans to redesign it.
   - Both hand grips are guesses: the right one is the Assault Rifle's.
-  - No menu picture.
 - [ ] **Sawed-Off**
   - Blockout model. Needs an Ashen Forge version.
   - Hand grips are still the Super Shotgun's, from when it borrowed that model. Check them on its own model.
-  - No menu picture.
 - [ ] **Bone Die**
   - Blockout model. Needs an Ashen Forge version.
   - Nobody has read a landed die in the game to confirm the face on top matches the roll.
-  - No menu picture.
 - [ ] **Greatsword**
   - Blockout model in the game. An older Ashen Forge greatsword exists, but it is not the current design.
   - The combined version (two swings, a 5.5 m stab, a held whirlwind) is on `feature/greatsword-vendetta`, not on main yet.
   - Steering during the whirlwind has not been tried by hand.
-  - No menu picture.
 
 - [ ] **Freeze Ray** (new, 2026-12-22)
   - Blockout model. Needs an Ashen Forge version.
   - The left hand's grip is not fitted.
-  - No menu picture.
   - Ice laid right under a joined player nudges them (up to about 9 cm at 100 ms of lag).
   - Its beam has not been checked as seen on another player.
   - Wall ice (2026-12-23) stops you sinking on a wall run. Not yet played by hand.
@@ -57,11 +50,8 @@ Last checked against the code and assets: 2026-12-21.
   - Not yet played by hand.
   - The bell sound of a hit is the shared heavy hit, pitched down. Needs its own.
   - A joined player at 100 ms of lag is pulled back up to about 1.5 m when a ram ends, much like the Greatsword's stab.
-  - No menu picture.
 
-### Finished model, no menu picture
-
-Each of these needs a picture in the LOADOUT menu. Other work is listed where it is known.
+### Finished model, picture added 2026-12-27
 
 - [ ] **Hand Cannon**
 - [ ] **Super Shotgun**
@@ -96,7 +86,7 @@ Each of these needs a picture in the LOADOUT menu. Other work is listed where it
 ## Work that covers many weapons
 
 - **Two-player testing.** No recent weapon has been tested in a match with two players: Chain Hook, Machine Gun, Sniper Rifle, Sawed-Off, Bone Die, Greatsword, Freeze Ray and Gauntlets.
-- **Menu pictures.** 19 of the 26 loadout weapons have none. Add `Pressure/Content/Pressure/UI/LoadoutIcons/<name in code>.png` and the menu finds it by name.
+- **Menu pictures.** All 26 loadout weapons have one (2026-12-27). Render a new or changed model's with `Pressure/ArtSource/UI/build_loadout_icons.py`. The untextured blockouts show as plain grey.
 - **Sounds.** All the weapons share a small set of firing sounds, played at different pitches, so many sound alike. The list is `Sounds[]` in `PressureArsenalComponent.cpp`. Quinn decides which weapons need their own.
 
 ## Where things are

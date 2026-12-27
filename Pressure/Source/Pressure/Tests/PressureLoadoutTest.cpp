@@ -182,9 +182,10 @@ bool FLoadoutAnySlot::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLoadoutCanApplyNow, "Pressure.Loadout.CanApplyNow", LoadoutFlags)
 bool FLoadoutCanApplyNow::RunTest(const FString&)
 {
-	TestTrue(TEXT("rank D: now"), LR::CanApplyNow(0));
-	TestFalse(TEXT("at C"), LR::CanApplyNow(1));
-	TestFalse(TEXT("at B"), LR::CanApplyNow(2));
+	TestTrue(TEXT("rank D: now"), LR::CanApplyNow(0, false));
+	TestFalse(TEXT("at C"), LR::CanApplyNow(1, false));
+	TestFalse(TEXT("at B"), LR::CanApplyNow(2, false));
+	TestTrue(TEXT("playing alone: now, even mid-combo"), LR::CanApplyNow(5, true));
 	return true;
 }
 
