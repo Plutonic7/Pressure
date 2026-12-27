@@ -32,7 +32,6 @@ class UTextureRenderTarget2D;
  *
  *  Maps with objective markers or zones (the old reactor match) also get the objective strip,
  *  waypoints, minimap and zone banners; maps without them don't draw any of it.
- *  APressureShipHUD (the ship hub) reuses the protected panels.
  */
 UCLASS()
 class PRESSURE_API APressureHUD : public AHUD
@@ -53,8 +52,6 @@ public:
 	void SetMomentum(int32 Past, bool bEnded);
 	/** A short line under the crosshair, e.g. why a key did nothing. */
 	void ShowNotice(const FString& InText);
-	/** The storage locker's contents (opens and closes with E at the locker). */
-	void ToggleStorage() { bStorageOpen = !bStorageOpen; }
 
 	/** World width the minimap shows across (cm). */
 	UPROPERTY(EditAnywhere, Category="Pressure|Minimap")
@@ -70,13 +67,11 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
-	/** False on the ship hub: no minimap, objectives or teammates there. */
-	virtual bool IsMatchHUD() const { return true; }
 
 	/** Per-frame setup and combo/style update. False = nothing can be drawn. */
 	bool BeginFrame();
 
-	// ---- panels shared with the ship
+	// ---- panels
 	/** The player's crosshair, plus the hit marker. */
 	void DrawCrosshair(const FVector2D& Center, const UPressureGameUserSettings& Settings);
 	/** Grapple-in-range brackets around the crosshair. */
@@ -92,10 +87,6 @@ protected:
 	void DrawPrompts(const FVector2D& Center);
 	/** YOU DIED at full pressure, unless this death has a weapon choice. Call it last in DrawHUD, so it sits in front of every other element. */
 	void DrawGaugeTitle();
-	// Folded into DrawVitals / DrawComboMeter; kept so APressureShipHUD compiles until the ship hub is removed.
-	void DrawHeatReserve() {}
-	void DrawAbilityStrip() {}
-	void DrawWeaponCard() {}
 
 	// ---- drawing helpers
 	/** Text at a real pixel size. Align: 0 left, 1 centre, 2 right. bTitle: the heavy display face. */
@@ -119,7 +110,6 @@ private:
 	void DrawBanner();
 	void DrawMinimap();
 	void DrawWaypoints();
-	void DrawStorage(const FVector2D& Center);
 
 	// ---- combat, hits, damage
 	void DrawHitMarker(const FVector2D& Center);
@@ -271,6 +261,5 @@ private:
 
 	FString Notice;
 	float NoticeEnd = 0.f;
-	bool bStorageOpen = false;
 	float SmoothedFPS = 0.f;
 };

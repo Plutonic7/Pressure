@@ -6,7 +6,6 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
-#include "PressureShip.h"
 #include "Weapons/PressureHealthPack.h"
 
 APressureGameMode::APressureGameMode()
@@ -29,10 +28,6 @@ void APressureGameMode::PostLogin(APlayerController* NewPlayer)
 void APressureGameMode::BeginPlay()
 {
 	Super::BeginPlay();
-	if (IsA(APressureShipGameMode::StaticClass()))
-	{
-		return;
-	}
 	// shortcut: placed beside a player start from code; give the maps real vent spots when they are designed.
 	if (TActorIterator<APlayerStart> Start{ GetWorld() }; Start)
 	{

@@ -18,8 +18,6 @@
 #include "PressureMantle.h"
 #include "PressureMonkeyBar.h"
 #include "EngineUtils.h"
-#include "PressureLadder.h"
-#include "PressureMapMarkers.h"
 #include "Weapons/PressureGauntlets.h"
 
 static TAutoConsoleVariable<int32> CVarPressureMovementDebug(
@@ -371,7 +369,6 @@ float UPressureMovementComponent::GetMaxSpeed() const
 	if (IsSliding())     { return MaxWalkSpeedCrouched * Chilled; } // steering input only; momentum is kept above it
 	if (IsWallRunning()) { return MaxWallRunSpeed * Chilled; }
 	// Position only, so the client and the server always agree.
-	if (MovementMode == MOVE_Walking && !IsCrouching() && IsInShip()) { return FMath::Min(Super::GetMaxSpeed(), ShipWalkSpeed) * Chilled; }
 	if (MovementMode == MOVE_Walking)
 	{
 		if (const APressureCharacter* Me = Cast<APressureCharacter>(GetOwner()); Me && Me->GetArsenal()) { return Super::GetMaxSpeed() * Me->GetArsenal()->GetSwingSpeedScale() * Chilled; }
@@ -413,110 +410,6 @@ bool UPressureMovementComponent::IsOnWallIce(const FHitResult& Wall) const
 void UPressureMovementComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	for (TActorIterator<APressureLadder> It(GetWorld()); It; ++It)
-	{
-		Ladders.Add(*It);
-	}
-	for (TActorIterator<APressureMapZone> It(GetWorld()); It; ++It)
-	{
-		if (It->SectorCode == TEXT("SHIP"))
-		{
-			ShipZones.Add(*It);
-		}
-	}
-}
-
-bool UPressureMovementComponent::IsInShip() const
-{
-	if (!UpdatedComponent)
-	{
-		return false;
-	}
-	const FVector Location = UpdatedComponent->GetComponentLocation();
-	return ShipZones.ContainsByPredicate([&Location](const TWeakObjectPtr<APressureMapZone>& Zone)
-	{
-		return Zone.IsValid() && Zone->Contains(Location);
-	});
-}
-
-bool UPressureMovementComponent::IsOnLadder() const
-{
-	return IsCustomMode(EPressureMovementMode::LadderUp) || IsCustomMode(EPressureMovementMode::LadderDown);
-}
-
-bool UPressureMovementComponent::TryLadder()
-{
-	if (LadderCooldown > 0.f || !CharacterOwner || !(IsFalling() || MovementMode == MOVE_Walking))
-	{
-		return false;
-	}
-	const FVector Feet = UpdatedComponent->GetComponentLocation() - FVector(0.f, 0.f, CapsuleHalfHeight());
-	for (const TWeakObjectPtr<APressureLadder>& Weak : Ladders)
-	{
-		const APressureLadder* Ladder = Weak.Get();
-		float Along = 0.f;
-		if (!Ladder || !Ladder->Contains(Feet, Along))
-		{
-			continue;
-		}
-		const float Climbed = Feet.Z - Ladder->GetActorLocation().Z;
-		// Stepping into the hatch from above takes you down; walking into the rungs below takes you up.
-		const bool bDown = IsFalling() && Climbed > Ladder->Height * 0.5f && Velocity.Z <= 0.f;
-		const bool bUp = Climbed < 60.f && Along < 10.f
-			&& FVector::DotProduct(Acceleration.GetSafeNormal2D(), -Ladder->GetActorForwardVector()) > 0.5f;
-		if (!bDown && !bUp)
-		{
-			continue;
-		}
-		// Centre on the ladder so the hatch edges never snag the capsule.
-		const FVector Location = UpdatedComponent->GetComponentLocation();
-		const FVector Centre(Ladder->GetActorLocation().X, Ladder->GetActorLocation().Y, Location.Z);
-		FHitResult Hit;
-		SafeMoveUpdatedComponent(Centre - Location, UpdatedComponent->GetComponentQuat(), true, Hit);
-		Velocity = FVector::ZeroVector;
-		SetMovementMode(MOVE_Custom, static_cast<uint8>(bDown ? EPressureMovementMode::LadderDown : EPressureMovementMode::LadderUp));
-		return true;
-	}
-	return false;
-}
-
-void UPressureMovementComponent::PhysLadder(float deltaTime, int32 Iterations)
-{
-	if (deltaTime < MIN_TICK_TIME)
-	{
-		return;
-	}
-	const bool bDown = IsCustomMode(EPressureMovementMode::LadderDown);
-	const FVector Feet = UpdatedComponent->GetComponentLocation() - FVector(0.f, 0.f, CapsuleHalfHeight());
-	const APressureLadder* Ladder = nullptr;
-	float Along = 0.f;
-	for (const TWeakObjectPtr<APressureLadder>& Weak : Ladders)
-	{
-		if (Weak.IsValid() && Weak->Contains(Feet, Along, APressureLadder::StepOff + 20.f))
-		{
-			Ladder = Weak.Get();
-			break;
-		}
-	}
-
-	const float Climbed = Ladder ? Feet.Z - Ladder->GetActorLocation().Z : 0.f;
-	// At the top you are walked off the hatch whatever you're pressing, so holding W (toward the
-	// rungs) can't drop you straight back down it.
-	const bool bSteppingOff = Ladder && !bDown && Climbed >= Ladder->Height + 5.f;
-	FHitResult Hit;
-	if (Ladder)
-	{
-		Velocity = bSteppingOff ? Ladder->GetActorForwardVector() * LadderClimbSpeed
-			: FVector(0.f, 0.f, bDown ? -LadderClimbSpeed : LadderClimbSpeed);
-		SafeMoveUpdatedComponent(Velocity * deltaTime, UpdatedComponent->GetComponentQuat(), true, Hit);
-	}
-	const bool bAtEnd = Ladder && (bDown ? (Climbed <= 10.f || Hit.bBlockingHit) : bSteppingOff && Along >= APressureLadder::StepOff);
-	if (!Ladder || bAtEnd || CharacterOwner->bPressedJump || Hit.bBlockingHit)
-	{
-		Velocity = Ladder ? Ladder->GetActorForwardVector() * 350.f : FVector::ZeroVector;
-		LadderCooldown = 0.8f;
-		SetMovementMode(MOVE_Falling);
-	}
 }
 
 float UPressureMovementComponent::GetMaxAcceleration() const
@@ -566,8 +459,6 @@ void UPressureMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaS
 	SlideBoostCooldownRemaining = FMath::Max(0.f, SlideBoostCooldownRemaining - DeltaSeconds);
 	Mantle.SlideWindowRemaining = FMath::Max(0.f, Mantle.SlideWindowRemaining - DeltaSeconds);
 	Bar.RegrabCooldown = FMath::Max(0.f, Bar.RegrabCooldown - DeltaSeconds);
-	LadderCooldown = FMath::Max(0.f, LadderCooldown - DeltaSeconds);
-	TryLadder();
 	if (IsSliding())
 	{
 		SlideElapsed += FPressureIceRules::GlideTimeStep(DeltaSeconds, IsOnIce()); // the glide never runs out while you stay on ice
@@ -633,10 +524,6 @@ void UPressureMovementComponent::PhysCustom(float deltaTime, int32 Iterations)
 		break;
 	case EPressureMovementMode::MonkeyBar:
 		PhysMonkeyBar(deltaTime, Iterations);
-		break;
-	case EPressureMovementMode::LadderUp:
-	case EPressureMovementMode::LadderDown:
-		PhysLadder(deltaTime, Iterations);
 		break;
 	default:
 		Super::PhysCustom(deltaTime, Iterations);

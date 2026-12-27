@@ -33,7 +33,7 @@ namespace PressureWeaponCard
 		return Texture;
 	}
 
-	/** A few words on how it plays, from docs/plans/weapon-roadmap.md and the armory guide. */
+	/** A few words on how it plays, from docs/plans/weapon-roadmap.md. */
 	inline FText Blurb(EPressureWeapon W)
 	{
 		switch (W)

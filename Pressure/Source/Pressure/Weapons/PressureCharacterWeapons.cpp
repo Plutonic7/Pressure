@@ -1,7 +1,5 @@
 // PRESSURE - your class loadout and six weapon slots, keys, death and the harpoon plumbing.
 //
-// - On the ship you start with nothing; stations hand things out (Weapons/PressureStation.cpp).
-// - Your own machine remembers what you wear on the ship and asks the server for it again in the match.
 // - The swing animation is what you see only; hits are judged in PressureArsenalComponent.
 
 #include "PressureCharacter.h"
@@ -23,8 +21,6 @@
 #include "EngineUtils.h"
 #include "Misc/PackageName.h"
 #include "PressureMovementComponent.h"
-#include "PressureShip.h"
-#include "PressureShipSession.h"
 #include "PressureGameUserSettings.h"
 #include "Weapons/PressureSniper.h"
 #include "Engine/World.h"
@@ -35,7 +31,6 @@ namespace
 {
 	constexpr float RespawnDelay = 3.f;
 	constexpr float ReelStopTimeout = 0.5f; // if the owner never answers, the server stops pulling anyway
-	constexpr float LoadoutRequestWindow = 10.f; // seconds after spawn the server accepts a carried loadout
 }
 
 void APressureCharacter::PossessedBy(AController* NewController)
@@ -109,43 +104,12 @@ void APressureCharacter::SendSavedLoadout()
 	ServerSetLoadout(TArray<EPressureWeapon>(Saved, FPressureLoadoutRules::LoadoutSize));
 }
 
-void APressureCharacter::ServerRestoreLoadout_Implementation(uint8 GrappleLevel)
-{
-	// Once, right after spawning, and only level 1: the ship hands out nothing better.
-	if (bLoadoutRestored || GetGameTimeSinceCreation() > LoadoutRequestWindow || GetWorld()->GetAuthGameMode<APressureShipGameMode>())
-	{
-		return;
-	}
-	bLoadoutRestored = true;
-	ApplyItemUpgrade(EPressureItem::Grapple, FMath::Min<int32>(GrappleLevel, 1));
-}
-
 void APressureCharacter::SyncLoadout()
 {
 	if (!bLoadoutSent)
 	{
 		bLoadoutSent = true;
 		SendSavedLoadout(); // your saved weapons, every spawn
-	}
-	UPressureShipSession* Session = GetGameInstance() ? GetGameInstance()->GetSubsystem<UPressureShipSession>() : nullptr;
-	if (!Session)
-	{
-		return;
-	}
-	if (!bLoadoutSyncStarted)
-	{
-		bLoadoutSyncStarted = true;
-		bOnShip = static_cast<bool>(TActorIterator<APressureLaunchTable>(GetWorld()));
-		// A map opened directly has nothing saved and keeps the default grapple.
-		if (!bOnShip && Session->bHasLoadout)
-		{
-			ServerRestoreLoadout(Session->GrappleLevel);
-		}
-	}
-	if (bOnShip)
-	{
-		Session->bHasLoadout = true;
-		Session->GrappleLevel = static_cast<uint8>(GetItemLevel(EPressureItem::Grapple));
 	}
 }
 
@@ -406,7 +370,6 @@ void APressureCharacter::Respawn()
 	{
 		Fresh->ApplyLoadout(Keep);
 		Fresh->ApplyItemUpgrade(EPressureItem::Grapple, Grapple);
-		Fresh->bLoadoutRestored = true; // or the loadout saved on the ship would overwrite this one
 	}
 }
 

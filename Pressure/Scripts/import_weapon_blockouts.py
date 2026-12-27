@@ -21,7 +21,7 @@ STYLE = os.environ.get("PRESSURE_ART_STYLE", "AshenForge")
 STYLED = os.path.join(unreal.Paths.project_dir(), "ArtSource", "Styled", STYLE)
 DEST_ROOT = "/Game/Pressure/Arsenal"
 NAMES = ("AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "RocketArm", "Railcannon", "Knives", "ChainWhip",
-         "FlameArm", "Axe", "Coin", "Greatsword", "Shoto", "ShotoSheath", "KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold",
+         "FlameArm", "Axe", "Coin", "Greatsword", "KusaHandle", "KusaSickle", "KusaBall", "KusaLink", "KusaLinkGold",
          "LightningGun", "GrenadeLauncher", "StakeGun", "ReactorOrb", "TrickCleaver",
          "GrenadeShell", "Stake", "ReactorCore", "TrickCleaverLong",
          "SniperRifle",  # 2026-12-20: Astra's blockout; no Ashen Forge version yet, so import it with PRESSURE_ART_STYLE=Blockout
@@ -31,7 +31,7 @@ NAMES = ("AssaultRifle", "HandCannon", "Shotgun", "SuperShotgun", "Nailgun", "Ro
          "Gauntlets", "GauntletsLeft")  # The pair also uses PRESSURE_ART_STYLE=Blockout.
 
 PARENT = {"KusaHandle": "ChainWhip", "KusaSickle": "ChainWhip", "KusaBall": "ChainWhip", "KusaLink": "ChainWhip", "KusaLinkGold": "ChainWhip",
-          "ShotoSheath": "Shoto", "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",
+          "GrenadeShell": "GrenadeLauncher", "Stake": "StakeGun",
           "ReactorCore": "ReactorOrb", "TrickCleaverLong": "TrickCleaver",
           "GauntletsLeft": "Gauntlets"}  # a weapon's extra parts live in <Weapon>/Parts/<Part>/
 

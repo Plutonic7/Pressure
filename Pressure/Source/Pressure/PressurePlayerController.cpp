@@ -6,14 +6,9 @@
 #include "Misc/PackageName.h"
 #include "PressureMatchSubsystem.h"
 #include "Weapons/PressureTarget.h"
-#include "PressureShip.h"
-#include "PressureMapGate.h"
-#include "PressureShipHUD.h"
 #include "PressureHUD.h"
-#include "PressureShipRules.h"
 #include "PressureCharacter.h"
 #include "Weapons/PressureArsenalComponent.h"
-#include "Weapons/PressureStation.h"
 #include "EngineUtils.h"
 #include "DrawDebugHelpers.h"
 #include "TimerManager.h"
@@ -124,7 +119,7 @@ void APressurePlayerController::SetupInputComponent()
 	// shortcut: F is fixed, not in the rebind list; add an Inspect action to UPressureGameUserSettings if players ask to move it.
 	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &APressurePlayerController::Inspect).bConsumeInput = false;
 
-	// Ship hub keys. Non-consuming, so Space still jumps.
+	// Use keys. Non-consuming, so Space still jumps.
 	for (const FKey& Key : { EKeys::E, EKeys::Gamepad_FaceButton_Top })
 	{
 		InputComponent->BindKey(Key, IE_Pressed, this, &APressurePlayerController::Interact).bConsumeInput = false;
@@ -329,33 +324,33 @@ void APressurePlayerController::PressurePhase(int32 Phase)
 	}
 }
 
-FName APressurePlayerController::HubMap()
+FName APressurePlayerController::DefaultMap()
 {
 	return FName(*FPackageName::ObjectPathToPackageName(UGameMapsSettings::GetGameDefaultMap()));
 }
 
-bool APressurePlayerController::IsOnShipHub() const
+bool APressurePlayerController::IsOnDefaultMap() const
 {
-	// The other studies have launch tables too. Strip the PIE prefix before comparing.
-	return UGameplayStatics::GetCurrentLevelName(this, true) == FPackageName::GetShortName(HubMap());
+	// Strip the PIE prefix before comparing.
+	return UGameplayStatics::GetCurrentLevelName(this, true) == FPackageName::GetShortName(DefaultMap());
 }
 
-void APressurePlayerController::ReturnToShip()
+void APressurePlayerController::ReturnToDefaultMap()
 {
-	if (!IsLocalPlayerController() || IsOnShipHub())
+	if (!IsLocalPlayerController() || IsOnDefaultMap())
 	{
 		return;
 	}
 	CloseMenu();
-	const FString Ship = HubMap().ToString();
+	const FString Map = DefaultMap().ToString();
 	if (HasAuthority())
 	{
-		// The host takes everyone home, and keeps listening if hosting.
-		GetWorld()->ServerTravel(GetNetMode() == NM_Standalone ? Ship : Ship + TEXT("?listen"));
+		// The host takes everyone back, and keeps listening if hosting.
+		GetWorld()->ServerTravel(GetNetMode() == NM_Standalone ? Map : Map + TEXT("?listen"));
 	}
 	else
 	{
-		ClientTravel(Ship, TRAVEL_Absolute); // a guest leaves on their own
+		ClientTravel(Map, TRAVEL_Absolute); // a guest leaves on their own
 	}
 }
 
@@ -369,48 +364,7 @@ void APressurePlayerController::Inspect()
 
 void APressurePlayerController::Interact()
 {
-	// Run only on the host's own input. The loaded level supplies the destination.
-	if (HasAuthority() && IsLocalPlayerController())
-	{
-		if (const APressureMapGate* Gate = APressureMapGate::FindInReach(GetPawn()))
-		{
-			for (TActorIterator<APressureLaunchTable> Table(GetWorld()); Table; ++Table)
-			{
-				if (Table->IsCounting())
-				{
-					return;
-				}
-			}
-			const FString Map = Gate->Destination.GetLongPackageName();
-			if (FPackageName::DoesPackageExist(Map))
-			{
-				const FString URL = GetNetMode() == NM_ListenServer ? Map + TEXT("?listen") : Map;
-				UE_LOG(LogPressure, Log, TEXT("Gallery: travelling to %s"), *URL);
-				GetWorld()->ServerTravel(URL);
-			}
-			else
-			{
-				UE_LOG(LogPressure, Warning, TEXT("Gallery: missing map %s"), *Map);
-			}
-			return;
-		}
-	}
-	if (APressureLaunchTable::FindInReach(GetPawn()))
-	{
-		ServerRequestForceStart(true);
-	}
-	else if (APressureStation* Station = APressureStation::FindInReach(GetPawn()))
-	{
-		if (Station->Kind != EPressureStationKind::Storage)
-		{
-			ServerUseStation(Station);
-		}
-		else if (APressureHUD* HUD = GetHUD<APressureHUD>())
-		{
-			HUD->ToggleStorage(); // looking only: nothing for the server to do
-		}
-	}
-	else if (APressureTarget* Dummy = APressureTarget::FindInReach(GetPawn()))
+	if (APressureTarget* Dummy = APressureTarget::FindInReach(GetPawn()))
 	{
 		ServerToggleDummy(Dummy);
 	}
@@ -421,40 +375,6 @@ void APressurePlayerController::ServerToggleDummy_Implementation(APressureTarget
 	if (Dummy && APressureTarget::FindInReach(GetPawn()) == Dummy)
 	{
 		Dummy->ServerToggleShooting();
-	}
-}
-
-void APressurePlayerController::ServerUseStation_Implementation(APressureStation* Station)
-{
-	APressureCharacter* User = Cast<APressureCharacter>(GetPawn());
-	if (Station && User && !User->IsDead() && Station->IsInReach(User))
-	{
-		Station->Use(*User);
-	}
-}
-
-void APressurePlayerController::PressureForceStart(float DelaySeconds)
-{
-	if (DelaySeconds > 0.f)
-	{
-		FTimerHandle Handle;
-		GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this] { ServerRequestForceStart(false); }), DelaySeconds, false);
-		return;
-	}
-	ServerRequestForceStart(false);
-}
-
-void APressurePlayerController::ServerRequestForceStart_Implementation(bool bNeedReach)
-{
-	// On the server, only the host's own controller is local.
-	const bool bIsHost = IsLocalController();
-	for (TActorIterator<APressureLaunchTable> It(GetWorld()); It; ++It)
-	{
-		if (FPressureShipRules::CanForceStart(bIsHost, It->IsCounting())
-			&& (!bNeedReach || APressureLaunchTable::FindInReach(GetPawn()) == *It))
-		{
-			It->StartCountdown();
-		}
 	}
 }
 
