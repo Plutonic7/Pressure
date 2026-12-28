@@ -23,6 +23,8 @@ public:
 	float Lift = 0.f;      // extra forearm raise in degrees (inspect: bring the weapon up to look at it)
 	float Draw = 1.f;      // 0..1 through the weapon pullout: the hand starts at the hip pocket and brings the weapon up (1 = held)
 	float OffReach = 0.f;  // 0..1: the free hand reaching in to the weapon (inspect)
+	/** World-space turn of the upper body, away from a hit (FPressureFlinch); identity = none. */
+	FQuat Flinch = FQuat::Identity;
 	/** Set by APressureCharacter::ApplyBodyAnim for clips that need a weapon grip. */
 	bool bHoldOverClip = false;
 
@@ -72,6 +74,7 @@ protected:
 		const EAnimationMode::Type Mode = GetAnimationMode();
 		return Mode == EAnimationMode::AnimationBlueprint || (bHoldOverClip && Mode == EAnimationMode::AnimationSingleNode);
 	}
+	void ApplyFlinch();
 	void ApplyReach();
 	void ApplyGrip();
 	FVector ReachTarget[2] = { FVector::ZeroVector, FVector::ZeroVector };

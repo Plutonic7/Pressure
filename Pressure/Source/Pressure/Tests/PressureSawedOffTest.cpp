@@ -42,6 +42,8 @@ bool FSawedOffRecoilTest::RunTest(const FString&)
 	TestEqual(TEXT("shooting the floor lifts you"), R::Recoil(FVector::ZeroVector, Down).Z, static_cast<double>(R::RecoilSpeed));
 	TestEqual(TEXT("even mid-fall: the fall is cancelled first"), R::Recoil(FVector(0.f, 0.f, -1200.f), Down).Z, static_cast<double>(R::RecoilSpeed));
 	TestEqual(TEXT("rising already: the lift adds"), R::Recoil(FVector(0.f, 0.f, 200.f), Down).Z, static_cast<double>(R::RecoilSpeed + 200.f));
+	TestTrue(TEXT("a rocket at your feet throws you far harder"), FPressureArsenalRules::SelfBlastPush(EPressureWeapon::RocketArm) * 0.7f > 2.f * R::RecoilSpeed);
+	TestTrue(TEXT("and harder than your other blasts"), FPressureArsenalRules::SelfBlastPush(EPressureWeapon::RocketArm) > FPressureArsenalRules::SelfBlastPush(EPressureWeapon::GrenadeLauncher));
 	TestTrue(TEXT("shooting up pushes you down"), R::Recoil(FVector::ZeroVector, FVector::UpVector).Z < 0.f);
 	TestEqual(TEXT("a long aim vector is the same as a unit one"), R::Recoil(FVector::ZeroVector, Forward * 5.f), Back);
 	return true;

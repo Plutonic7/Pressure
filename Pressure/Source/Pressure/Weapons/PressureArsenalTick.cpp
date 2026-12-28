@@ -153,7 +153,8 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			else if (bWasFalling)
 			{
 				Landed = FallSpeed;
-				APressureCameraManager::ShakePawn(Owner, FPressureShakeRules::LandTrauma(FallSpeed)); // only a long drop shakes
+				APressureCameraManager::ShakePawn(Owner, FPressureShakeRules::LandTrauma(FallSpeed), 1.f, 0.5f); // only a long drop shakes
+				APressureCameraManager::LandPawn(Owner, FallSpeed);
 			}
 			bWasFalling = bFalling;
 			Feel.Step(DeltaTime, Rate, Owner->GetVelocity().Size2D(), Move->IsMovingOnGround() && !Move->IsSliding(), Landed);
@@ -641,4 +642,10 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		return;
 	}
 	Shoot(Switch.Weapon);
+}
+
+float UPressureArsenalComponent::GetChargeUpAlpha() const
+{
+	const float Time = FPressureArsenalRules::Spec(Switch.Weapon).ChargeUpTime;
+	return Switch.bChargeUpPending && Time > 0.f && GetWorld() ? FMath::Clamp(1.f - (ChargeUpEnd - GetWorld()->GetTimeSeconds()) / Time, 0.f, 1.f) : 0.f;
 }

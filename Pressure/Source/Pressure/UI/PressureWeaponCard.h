@@ -55,7 +55,7 @@ namespace PressureWeaponCard
 		case EPressureWeapon::Grapple: return NSLOCTEXT("PressureWeaponCard", "Grapple",
 			"Fires a hook up to 22 m and pulls you to it; sideways speed turns into a swing. Click again, jump or look away to let go. Hook an enemy to bounce off them. Recharges in 6 s.");
 		case EPressureWeapon::SawedOff: return NSLOCTEXT("PressureWeaponCard", "SawedOff",
-			"Twelve pellets in a wide cone, one blast per click. Two and a half times a normal hit within 2.5 m, next to nothing past 9 m. Every shot shoves you back along your aim: shoot the floor to jump with it.");
+			"Twelve pellets in a wide cone, one blast per click. Two and a half times a normal hit within 2.5 m, next to nothing past 9 m. Every shot nudges you back along your aim.");
 		case EPressureWeapon::BoneDie: return NSLOCTEXT("PressureWeaponCard", "BoneDie",
 			"Throw a die. Odd face up and you swap places with it; even and it busts. Shoot it in the air to reroll it, once.");
 		case EPressureWeapon::SniperRifle: return NSLOCTEXT("PressureWeaponCard", "SniperRifle",
@@ -67,7 +67,7 @@ namespace PressureWeaponCard
 		case EPressureWeapon::SuperShotgun: return NSLOCTEXT("PressureWeaponCard", "SuperShotgun",
 			"Both barrels at once: sixteen pellets in a flat oval, then a break-open reload, about a second a shot.");
 		case EPressureWeapon::RocketArm: return NSLOCTEXT("PressureWeaponCard", "RocketArm",
-			"Fires a rocket with a wide blast. Your own blast hurts a little and throws you, so it works as a rocket jump. Shoot your rocket in the air to send it where you aim.");
+			"Fires a rocket with a wide blast. Your own blast hurts and throws you, so it works as a rocket jump. Shoot your rocket in the air to send it where you aim.");
 		case EPressureWeapon::HandCannon: return NSLOCTEXT("PressureWeaponCard", "HandCannon",
 			"One heavy instant shot a click that pierces everyone in a line, every 0.8 s. Stand still to shoot straight: it sprays while you run or jump.");
 		case EPressureWeapon::Nailgun: return NSLOCTEXT("PressureWeaponCard", "Nailgun",

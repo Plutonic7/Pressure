@@ -325,7 +325,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	}
 	if (W == EPressureWeapon::SawedOff)
 	{
-		// The kick shoves you back along your aim; aim at the floor to jump with it.
+		// The kick nudges you back along your aim.
 		Owner->ServerLaunch(FPressureSawedOffRules::Recoil(Owner->GetVelocity(), Dir));
 	}
 }

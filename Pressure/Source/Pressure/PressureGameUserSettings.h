@@ -97,8 +97,10 @@ public:
 	UPROPERTY(Config) bool bShowFPS;
 	UPROPERTY(Config) bool bReduceMotion; // calmer combo HUD: no shake, shatter, letter build or flashing
 	UPROPERTY(Config) float ScreenShake;  // 0..1: how hard the camera shakes for shots, hits and blasts (Reduce motion caps it at a quarter)
+	UPROPERTY(Config) float ZoomEffects;  // 0..1: how much speed, dashes and heavy shots move the field of view (Reduce motion caps it at a quarter)
 	UPROPERTY(Config) bool bRumble;       // controller rumble, following the screen shake
 	/** The screen-shake scale actually used: the slider, capped by Reduce motion. */
+	float GetZoomScale() const { return FMath::Clamp(ZoomEffects, 0.f, 1.f) * (bReduceMotion ? 0.25f : 1.f); }
 	float GetShakeScale() const { return FMath::Clamp(ScreenShake, 0.f, 1.f) * (bReduceMotion ? 0.25f : 1.f); }
 
 	// ---- Loadout (2026-12-11): seven weapons in slot order (FPressureLoadoutRules::Choices). Empty = the default; 4 = a save from before slots 5-7.

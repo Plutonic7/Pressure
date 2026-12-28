@@ -2,6 +2,8 @@
 // UPressureArsenalComponent: what everyone sees and hears: impacts, marks, blood, flashes, blasts.
 
 #include "PressureArsenalComponent.h"
+#include "PressureAirPuff.h"
+#include "Combat/PressureHitFeel.h"
 #include "Animation/AnimSequenceBase.h"
 #include "AnimationRuntime.h"
 #include "Camera/CameraComponent.h"
@@ -203,8 +205,10 @@ void UPressureArsenalComponent::ServerShootCoin_Implementation(FVector_NetQuanti
 
 // ---------------------------------------------------------------- hits
 
-void UPressureArsenalComponent::ServerDealt(AActor* Victim, float Damage, const FVector& Point, const FVector& Dir)
+void UPressureArsenalComponent::ServerDealt(const FPressureStrike& Strike, float Damage, bool bShatter)
 {
+	AActor* Victim = Strike.Victim;
+	const bool bHeavy = FPressureHitFeelRules::IsHeavy(Strike.Attack, Strike.DamageScale);
 	const bool bKill = !PressureCombat::IsAlive(Victim);
 	Charges.AddDamage(Damage);
 	if (bKill)
@@ -212,14 +216,38 @@ void UPressureArsenalComponent::ServerDealt(AActor* Victim, float Damage, const 
 		Charges.OnKill(Character()->GetCombo()->GetRank() >= 4, Switch.Weapon == EPressureWeapon::AssaultRifle);
 	}
 	SendCharges();
-	MulticastBlood(Point, Dir, Damage, bKill); // along the shot: blood leaves out the back, like CS2 (Quinn 2026-12-12)
-	ClientHit(bKill);
+	MulticastBlood(Strike.Point, Strike.Dir, Damage, bKill, Victim, bHeavy); // along the shot: blood leaves out the back, like CS2 (Quinn 2026-12-12)
+	if (bShatter) { MulticastShatter(Strike.Point); }
+	ClientHit(Strike.Attack, bHeavy, bKill, bShatter);
 }
 
-void UPressureArsenalComponent::MulticastBlood_Implementation(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill)
+void UPressureArsenalComponent::MulticastBlood_Implementation(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill, AActor* Victim, bool bHeavy)
 {
+	if (APressureCharacter* Body = Cast<APressureCharacter>(Victim))
+	{
+		Body->Flinch(Normal, bHeavy);
+		APressureCameraManager::PushPawn(Body, Normal, FPressureShakeRules::PushDegrees(FPressureShakeRules::HurtTrauma(Damage))); // hit yourself: your view goes with the blow
+	}
+	else if (APressureTarget* Dummy = Cast<APressureTarget>(Victim)) { Dummy->Flinch(Normal, bHeavy); }
 	// Start past the body so the drops don't splat on the victim itself.
 	APressureBlood::Spray(GetWorld(), Point + Normal * 50.f, Normal, FMath::Max(Damage, 10.f), bKill);
+}
+
+void UPressureArsenalComponent::MulticastShatter_Implementation(FVector_NetQuantize At)
+{
+	UWorld* World = GetWorld();
+	if (!World || GetNetMode() == NM_DedicatedServer) { return; }
+	const UPressureGameUserSettings* Settings = UPressureGameUserSettings::Get();
+	APressureAirPuff::Spawn(World, At, Settings && Settings->bReduceMotion, 1.f, 0.35f);
+	for (int32 i = 0; i < 16; ++i) // shards
+	{
+		const FVector Out = FMath::VRand();
+		APressureTracer::Spawn(World, At + Out * 25.f, At + Out * FMath::FRandRange(110.f, 230.f), FLinearColor(0.55f, 0.85f, 1.f), FMath::FRandRange(3.f, 8.f), 0.35f);
+	}
+	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Shatter")))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(At), 1.f, FMath::FRandRange(0.95f, 1.05f));
+	}
 }
 
 void UPressureArsenalComponent::FlashMuzzle(EPressureWeapon W)
@@ -256,18 +284,24 @@ void UPressureArsenalComponent::FlashMuzzle(EPressureWeapon W)
 	MuzzleLight->SetVisibility(true);
 }
 
-void UPressureArsenalComponent::ClientHit_Implementation(bool bKill)
+void UPressureArsenalComponent::ClientHit_Implementation(EPressureWeapon W, bool bHeavy, bool bKill, bool bShatter)
 {
 	const APressureCharacter* Owner = Character();
 	const APlayerController* PC = Owner ? Cast<APlayerController>(Owner->GetController()) : nullptr;
-	HitStopUntil = GetWorld()->GetTimeSeconds() + FPressureArsenalRules::HitStopSeconds(Switch.Weapon, Switch.Weapon == EPressureWeapon::TrickCleaver && bCleaverLong ? FPressureArsenalRules::CleaverLong : 0);
-	if (FPressureArsenalRules::Spec(Switch.Weapon).Mode == EPressureFireMode::Melee)
+	if (W == Switch.Weapon) // not when a stake lands after you have drawn something else
 	{
-		APressureCameraManager::ShakePawn(Owner, FPressureShakeRules::ContactTrauma); // a melee hit thuds into your view
+		HitStopUntil = GetWorld()->GetTimeSeconds() + FPressureHitFeelRules::HitPause(Switch.Weapon, Switch.Weapon == EPressureWeapon::TrickCleaver && bCleaverLong ? FPressureArsenalRules::CleaverLong : 0, bKill, bShatter);
+	}
+	if (FPressureArsenalRules::Spec(W).Mode == EPressureFireMode::Melee)
+	{
+		// A melee hit thuds into your view, harder for a heavier weapon, and knocks it the way the blade went. Three bodies in one swing: hardly more than one.
+		const float Thud = FPressureHitFeelRules::ContactTrauma(W);
+		APressureCameraManager::ShakePawn(Owner, Thud, Thud * 1.3f);
+		APressureCameraManager::KickPawn(Owner, FPressureHitFeelRules::Kick(W, FireVariant));
 	}
 	if (APressureHUD* HUD = PC ? PC->GetHUD<APressureHUD>() : nullptr)
 	{
-		HUD->ShowHitMarker(bKill);
+		HUD->ShowHitMarker(bKill, bHeavy, Owner->GetCombo()->GetRank());
 	}
 }
 

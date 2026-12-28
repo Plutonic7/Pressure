@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Combat/PressureGauge.h"
+#include "Combat/PressureHitFeel.h"
 #include "PressureTarget.generated.h"
 
 class UCapsuleComponent;
@@ -36,6 +37,11 @@ public:
 	void ServerCaughtInBurst();
 	/** Server: thrown by the Gauntlets, in a simple arc that walls and floors stop (2026-12-23). */
 	void ServerKnock(const FVector& Velocity);
+
+	/** Every machine: the figure jerks along Dir from a hit. */
+	void Flinch(const FVector& Dir, bool bHeavy) { FlinchState.Add(Dir, bHeavy); }
+	/** Server, before damage: how the figure flies if this bursts it. */
+	void ServerSetDeathThrow(const FVector& Velocity) { NextThrow = Velocity; }
 
 	virtual float TakeDamage(float Amount, FDamageEvent const& Event, AController* EventInstigator, AActor* Causer) override;
 	virtual void BeginPlay() override;
@@ -72,6 +78,13 @@ private:
 	UPROPERTY(Replicated) float ThrowYaw = 0.f;
 	float ThrowAge = 100.f;
 	bool bWasDown = false;
+	FPressureFlinch FlinchState;
+	FVector NextThrow = FVector::ZeroVector; // server: from the strike being dealt right now; copied, and sent, only when it bursts
+	UPROPERTY(Replicated) FVector_NetQuantize DeathThrow = FVector::ZeroVector;
+	float FlyAge = -1.f;     // below 0: not flying
+	float FlyFar = 0.f;      // how far along the throw before a wall
+	FQuat Facing = FQuat::Identity; // the figure's own turn, under the flinch and the tumble
+	void UpdateFigure(float DeltaSeconds);
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCapsuleComponent> Capsule;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Figure; // the whole body; turns to face whoever it throws at

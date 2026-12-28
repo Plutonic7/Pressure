@@ -2,6 +2,7 @@
 
 #include "Misc/AutomationTest.h"
 #include "PressureShake.h"
+#include "Combat/PressureHitFeel.h"
 #include "PressureGameUserSettings.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -139,6 +140,47 @@ bool FShakeViewFeel::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShakeKicks, "Pressure.Shake.Kicks", ShakeFlags)
+bool FShakeKicks::RunTest(const FString&)
+{
+	using R = FPressureShakeRules;
+	using W = EPressureWeapon;
+	for (int32 i = 0; i < static_cast<int32>(W::Count); ++i)
+	{
+		const R::FFireKick K = R::FireKick(static_cast<W>(i));
+		TestTrue(TEXT("no shot turns the view more than 2 degrees"), K.Up >= 0.f && K.Up <= 2.f && K.Back >= 0.f && K.Back <= 2.5f && K.Settle > 0.f);
+		if (FPressureArsenalRules::Spec(static_cast<W>(i)).Mode == EPressureFireMode::Melee) { TestEqual(TEXT("melee kicks on contact, not on the swing"), K.Up, 0.f); }
+	}
+	TestTrue(TEXT("a rifle's rounds are small and snap back"), R::FireKick(W::AssaultRifle).Up < 0.4f && R::FireKick(W::AssaultRifle).Settle > R::FireKick(W::SuperShotgun).Settle);
+	const FRotator Ahead = R::PushKick(FVector(-1.f, 0.f, 0.f), 1.5f), Left = R::PushKick(FVector(0.f, 1.f, 0.f), 1.5f);
+	TestTrue(TEXT("a blast ahead throws the view up"), Ahead.Pitch > 1.f && FMath::IsNearlyZero(Ahead.Yaw));
+	TestTrue(TEXT("a blast on the left throws it right"), Left.Yaw > 1.f && FMath::IsNearlyZero(Left.Pitch));
+	TestTrue(TEXT("the biggest push stays under 2 degrees"), R::PushDegrees(1.f) <= 2.f);
+	TestEqual(TEXT("charging starts from your own view"), R::ChargeTighten(0.f), 0.f);
+	TestEqual(TEXT("and ends tight"), R::ChargeTighten(1.f), R::ChargeZoom);
+
+	FPressureViewKick Kick; // a bigger one is not cut short by a smaller
+	Kick.Add(FRotator(2.f, 0.f, 0.f), 2.5f, 6.f);
+	Kick.Add(FRotator(0.25f, 0.f, 0.f), 0.4f, 22.f);
+	TestEqual(TEXT("a rifle round does not end a rail's kick"), Kick.Target.Pitch, 2.0);
+	for (int32 i = 0; i < 480; ++i) { Kick.Tick(1.f / 240.f); }
+	TestTrue(TEXT("over within two seconds"), Kick.Shown.IsZero() && Kick.Back == 0.f);
+
+	auto Lowest = [](float Fall, float Dt)
+	{
+		FPressureLandDip D;
+		D.Land(Fall);
+		float Low = 0.f;
+		for (float T = 0.f; T < 1.5f; T += Dt) { D.Tick(Dt); Low = FMath::Min(Low, D.Dip); }
+		return D.Dip == 0.f ? Low : 100.f; // 100: never came to rest
+	};
+	TestEqual(TEXT("a hop does not dip the view"), Lowest(600.f, 1.f / 60.f), 0.f);
+	TestTrue(TEXT("a long fall dips it deeper"), Lowest(2000.f, 1.f / 60.f) < Lowest(1000.f, 1.f / 60.f) - 1.f);
+	TestTrue(TEXT("within its limit"), Lowest(9000.f, 1.f / 60.f) >= -FPressureLandDip::MaxDip);
+	TestEqual(TEXT("the same at 60 and 240 fps"), Lowest(2000.f, 1.f / 60.f), Lowest(2000.f, 1.f / 240.f), 0.3f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShakeSetting, "Pressure.Shake.Setting", ShakeFlags)
 bool FShakeSetting::RunTest(const FString&)
 {
@@ -146,6 +188,12 @@ bool FShakeSetting::RunTest(const FString&)
 	Settings->ResetPressureSettings();
 	TestEqual(TEXT("on by default"), Settings->ScreenShake, 1.f);
 	TestTrue(TEXT("rumble on by default"), Settings->bRumble);
+	TestEqual(TEXT("zoom effects on by default"), Settings->GetZoomScale(), 1.f);
+	Settings->ScreenShake = 0.f;
+	TestEqual(TEXT("turning the shake off leaves the zoom"), Settings->GetZoomScale(), 1.f);
+	Settings->ZoomEffects = 0.f;
+	TestEqual(TEXT("which has its own slider"), Settings->GetZoomScale(), 0.f);
+	Settings->ScreenShake = 1.f;
 	TestEqual(TEXT("full scale"), Settings->GetShakeScale(), 1.f);
 	Settings->ScreenShake = 0.5f;
 	TestEqual(TEXT("the slider scales it"), Settings->GetShakeScale(), 0.5f);

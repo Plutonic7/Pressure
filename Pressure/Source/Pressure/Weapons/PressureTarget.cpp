@@ -25,6 +25,7 @@ namespace
 	constexpr float ShootRange = 2000.f;
 	constexpr float BladeSpeed = 1500.f;
 	constexpr float ThrowTime = 0.45f;  // the arm swing
+	constexpr float FlyTime = 1.1f;     // a burst figure tumbles away for this long, then is gone until it gets up
 	constexpr float ReleaseAt = 0.2f;   // the star leaves the hand here, at the top of the forward swing
 	TAutoConsoleVariable<int32> CVarShoots(TEXT("pressure.DummyShoots"), 1, TEXT("Training targets throw blades at nearby players."));
 }
@@ -123,6 +124,7 @@ void APressureTarget::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(APressureTarget, Pressure);
 	DOREPLIFETIME(APressureTarget, Throws);
 	DOREPLIFETIME(APressureTarget, ThrowYaw);
+	DOREPLIFETIME(APressureTarget, DeathThrow);
 }
 
 float APressureTarget::TakeDamage(float Amount, FDamageEvent const& Event, AController* EventInstigator, AActor* Causer)
@@ -139,6 +141,7 @@ float APressureTarget::TakeDamage(float Amount, FDamageEvent const& Event, ACont
 		++Hits;
 		OnRep_Hits();
 		Pressure = FPressureGauge::Raise(Pressure, Actual);
+		if (IsDown()) { DeathThrow = NextThrow; }
 		OnRep_Pressure();
 		if (IsDown())
 		{
@@ -222,10 +225,25 @@ void APressureTarget::UpdateKnock(float DeltaSeconds)
 
 void APressureTarget::OnRep_Pressure()
 {
-	Figure->SetVisibility(!IsDown(), true);
 	if (IsDown() && !bWasDown)
 	{
 		PressureCombat::ShowBurst(this);
+		// Thrown by the blow that did it, for looks only: the target itself stays where it stands.
+		FlyAge = 0.f;
+		const FVector Way = FVector(DeathThrow.X, DeathThrow.Y, 0.f);
+		const FVector Chest = GetActorLocation() + FVector(0.f, 0.f, 100.f);
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(PressureDummyFly), false, this);
+		FHitResult Wall;
+		FlyFar = GetWorld()->LineTraceSingleByObjectType(Wall, Chest, Chest + Way * FlyTime, FCollisionObjectQueryParams(ECC_WorldStatic), Params)
+			? FMath::Max(0.f, Wall.Distance - 60.f) : Way.Size() * FlyTime;
+	}
+	else if (!IsDown() && bWasDown)
+	{
+		FlyAge = -1.f;
+		FlinchState = FPressureFlinch();
+		Figure->SetRelativeLocation(FVector::ZeroVector);
+		Figure->SetWorldRotation(Facing);
+		Figure->SetVisibility(true, true);
 	}
 	bWasDown = IsDown();
 }
@@ -244,6 +262,7 @@ void APressureTarget::Paint(bool bFlash)
 void APressureTarget::BeginPlay()
 {
 	Super::BeginPlay();
+	Facing = Figure->GetComponentQuat();
 	OnRep_Shooting();
 	if (HasAuthority())
 	{
@@ -304,7 +323,8 @@ void APressureTarget::Release(TWeakObjectPtr<AActor> At)
 void APressureTarget::OnRep_Throws()
 {
 	ThrowAge = 0.f;
-	Figure->SetWorldRotation(FRotator(0.f, ThrowYaw, 0.f));
+	Facing = FRotator(0.f, ThrowYaw, 0.f).Quaternion();
+	Figure->SetWorldRotation(FlinchState.Turn() * Facing);
 }
 
 void APressureTarget::OnRep_Hits()
@@ -314,9 +334,37 @@ void APressureTarget::OnRep_Hits()
 	Paint(true);
 }
 
+void APressureTarget::UpdateFigure(float DeltaSeconds)
+{
+	if (FlyAge >= 0.f)
+	{
+		constexpr float Gravity = 980.f;
+		constexpr float Tumble = 260.f; // degrees a second, over backwards along the throw
+		FlyAge += DeltaSeconds;
+		if (FlyAge >= FlyTime)
+		{
+			FlyAge = -1.f;
+			Figure->SetVisibility(false, true);
+			return;
+		}
+		const FVector Way = FVector(DeathThrow.X, DeathThrow.Y, 0.f).GetSafeNormal();
+		const float Along = FMath::Min(FlyFar, FVector(DeathThrow.X, DeathThrow.Y, 0.f).Size() * FlyAge);
+		const float Height = FMath::Max(0.f, DeathThrow.Z * FlyAge - 0.5f * Gravity * FlyAge * FlyAge);
+		const float Angle = FMath::Min(90.f, Tumble * FlyAge); // flat on its back, and stays so
+		const FQuat Turn(FVector::CrossProduct(FVector::UpVector, Way), FMath::DegreesToRadians(Angle));
+		Figure->SetWorldLocationAndRotation(GetActorLocation() + Way * Along + FVector(0.f, 0.f, Height + 25.f * Angle / 90.f), Turn * Facing);
+	}
+	else if (FlinchState.IsActive() && !IsDown())
+	{
+		FlinchState.Tick(DeltaSeconds);
+		Figure->SetWorldRotation(FlinchState.Turn() * Facing);
+	}
+}
+
 void APressureTarget::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	UpdateFigure(DeltaSeconds);
 	if (KnockAge >= 0.f) { UpdateKnock(FMath::Min(DeltaSeconds, 0.05f)); }
 	// SinceDamaged only feeds Drain, which is a no-op at 0 pressure; every hit resets SinceDamaged to 0 before raising Pressure.
 	const bool bDrain = HasAuthority() && Pressure > 0.f && !IsDown();

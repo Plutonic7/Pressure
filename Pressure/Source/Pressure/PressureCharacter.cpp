@@ -611,7 +611,11 @@ void APressureCharacter::UpdateMovementSounds()
 
 	if (bMantling && !bWasMantling)       { PlaySfx(ESfx::Mantle, 0.8f); PlayMantleArms(); } // both hands on the ledge in your own view
 	if (bOnBar && !bWasOnBar)             { PlaySfx(ESfx::BarGrab, 0.8f, FMath::FRandRange(0.95f, 1.05f)); }
-	if (bDashing && !bWasDashing)         { PlaySfx(ESfx::Dash, 0.8f); }
+	if (bDashing && !bWasDashing)
+	{
+		PlaySfx(ESfx::Dash, 0.8f);
+		if (IsLocallyControlled()) { AddFOVPunch(FPressureShakeRules::DashPunch, FPressureShakeRules::DashSettle); }
+	}
 	if (bGrappling && !bWasGrappling)     { PlaySfx(PressureMovement->GetGrappleState().bEnemy ? ESfx::GrappleHit : ESfx::GrappleFire, 0.9f); }
 	if (!bGrappling && bWasGrappling)     { PlaySfx(ESfx::GrappleRelease, 0.6f); }
 	// The meat hook: the grapple's bite and release sounds, a little lower and heavier.
@@ -665,6 +669,7 @@ void APressureCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME_CONDITION(APressureCharacter, RepMeatHookTarget, COND_SkipOwner);
 	DOREPLIFETIME(APressureCharacter, Pressure);
 	DOREPLIFETIME(APressureCharacter, bDead);
+	DOREPLIFETIME(APressureCharacter, DeathThrow);
 	DOREPLIFETIME(APressureCharacter, ItemLevels);
 }
 
@@ -818,6 +823,11 @@ void APressureCharacter::Tick(float DeltaSeconds)
 		EndAbilityCamera();
 	}
 	UpdateBodyPose(DeltaSeconds);
+	if (FlinchState.IsActive())
+	{
+		FlinchState.Tick(DeltaSeconds);
+		if (UPressureBodyMesh* Body = Cast<UPressureBodyMesh>(GetMesh())) { Body->Flinch = FlinchState.Turn(); }
+	}
 	UpdateLegs();
 	UpdateBodyAnimation();
 	UpdateGrappleRope();
@@ -845,10 +855,13 @@ void APressureCharacter::Tick(float DeltaSeconds)
 			? FPressureSpeedFOVRules::TargetScale(GetVelocity().Size2D(), PressureMovement->MaxWalkSpeed, SpeedFOVFullSpeed, SpeedFOVMaxScale, Settings && Settings->bReduceMotion)
 			: 1.f;
 		CurrentFOVScale = FMath::FInterpTo(CurrentFOVScale, TargetScale, DeltaSeconds, FPressureSpeedFOVRules::InterpSpeed);
-		FOVPunch = FMath::FInterpTo(FOVPunch, 0.f, DeltaSeconds, FPressureShakeRules::PunchSettle);
+		FOVPunch = FMath::FInterpTo(FOVPunch, 0.f, DeltaSeconds, FOVPunchSettle);
+		const float Charging = Arsenal ? Arsenal->GetChargeUpAlpha() : 0.f;
+		ChargeTighten = Charging > 0.f ? FPressureShakeRules::ChargeTighten(Charging) : FMath::FInterpTo(ChargeTighten, 0.f, DeltaSeconds, 70.f);
 		const float BaseFOV = Settings ? Settings->FieldOfView : 90.f;
-		// The heavy-shot punch adds on top and scales with the screen shake setting (and Reduce motion).
-		const float NormalFOV = FPressureSpeedFOVRules::ApplyScale(BaseFOV, CurrentFOVScale) + FOVPunch * (Settings ? Settings->GetShakeScale() : 1.f);
+		// Speed, dashes, heavy shots and charging all scale with the Zoom effects setting (and Reduce motion, which TargetScale already applied to speed).
+		const float SpeedScale = 1.f + (CurrentFOVScale - 1.f) * (Settings ? FMath::Clamp(Settings->ZoomEffects, 0.f, 1.f) : 1.f);
+		const float NormalFOV = FPressureSpeedFOVRules::Combine(BaseFOV, FPressureSpeedFOVRules::ApplyScale(BaseFOV, SpeedScale), (FOVPunch - ChargeTighten) * (Settings ? Settings->GetZoomScale() : 1.f));
 		// The sniper's scope zooms in over its raise (2026-12-20); past LensAlpha the hands and gun hide behind the lens overlay.
 		const float Scope = Arsenal ? Arsenal->GetScopeAlpha() : 0.f;
 		FirstPersonCameraComponent->SetFieldOfView(FPressureSniperRules::FOV(NormalFOV, Scope));

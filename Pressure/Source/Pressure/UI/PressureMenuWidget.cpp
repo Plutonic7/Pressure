@@ -764,6 +764,7 @@ UWidget* UPressureMenuWidget::BuildOptionsPage()
 		AddRow(P)->InitSlider(LOCTEXT("FOV", "Field of view (horizontal)"), TEXT("FieldOfView"), 60.f, 150.f, 1.f, 0);
 		AddRow(P)->InitCheck(LOCTEXT("Tilt", "Camera tilt while wall running"), TEXT("bCameraTilt"));
 		AddRow(P)->InitSlider(LOCTEXT("Shake", "Screen shake"), TEXT("ScreenShake"), 0.f, 1.f, 0.05f, 2);
+		AddRow(P)->InitSlider(LOCTEXT("Zoom", "Zoom effects (speed, dash, shots)"), TEXT("ZoomEffects"), 0.f, 1.f, 0.05f, 2);
 		AddSectionHeader(P, LOCTEXT("Movement", "MOVEMENT"));
 		AddRow(P)->InitCheck(LOCTEXT("HoldHop", "Hold jump to bunny hop"), TEXT("bHoldToBunnyHop"));
 		AddRow(P)->InitCheck(LOCTEXT("ToggleGrapple", "Toggle grapple"), TEXT("bToggleGrapple"));

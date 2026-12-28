@@ -1,0 +1,10 @@
+camera at rest: pitch 0.00 yaw -0.00 roll 0.00, eye 0.0 cm, FOV 120.0 to 120.0, lean before the wall 0.0, on it 0.0
+camera rail, charge and shot: pitch 1.43 yaw 0.33 roll 0.05, eye -0.1 cm, FOV 116.0 to 122.9, lean before the wall 0.1, on it 0.0
+camera super shotgun: pitch 1.32 yaw 0.13 roll 0.03, eye -0.0 cm, FOV 120.0 to 121.9, lean before the wall 0.0, on it 0.0
+camera rifle held 0.6 s: pitch 0.13 yaw -0.04 roll -0.00, eye -0.0 cm, FOV 120.0 to 120.0, lean before the wall -0.0, on it 0.0
+camera dash: pitch 0.00 yaw -0.00 roll 0.00, eye -1.2 cm, FOV 122.7 to 127.2, lean before the wall 0.0, on it 0.0
+camera blast on the left: pitch 0.28 yaw 1.06 roll 0.71, eye -0.1 cm, FOV 120.0 to 120.0, lean before the wall 0.7, on it 0.0
+camera hit from the front: pitch 0.64 yaw 0.03 roll 0.01, eye 0.0 cm, FOV 120.0 to 120.0, lean before the wall 0.0, on it 0.0
+camera a 9 m drop: pitch -1.06 yaw 0.01 roll -0.00, eye -4.3 cm, FOV 120.0 to 120.0, lean before the wall -0.0, on it 0.0
+camera a plain jump: pitch 0.00 yaw -0.00 roll 0.00, eye -3.2 cm, FOV 120.0 to 120.0, lean before the wall 0.0, on it 0.0
+camera into a wall run: pitch 0.00 yaw -0.00 roll -11.29, eye -1.2 cm, FOV 120.0 to 123.8, lean before the wall -4.2, on it -11.3

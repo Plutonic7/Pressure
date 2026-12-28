@@ -53,7 +53,6 @@ void UPressureArsenalComponent::MulticastMeleeLanded_Implementation(FVector_NetQ
 	{
 		return;
 	}
-	APressureCameraManager::ShakePawn(GetOwner(), FPressureShakeRules::ContactTrauma);
 	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Pressure/Audio/Weapons/S_Heavy")))
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, FVector(Point), 0.8f, 1.5f);

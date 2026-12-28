@@ -2,6 +2,7 @@
 // the earned-weapon choice. Every word goes through Text/BigText (PressureTech).
 
 #include "PressureHUD.h"
+#include "Combat/PressureHitFeel.h"
 #include "PressureHUDCombo.h"
 #include "PressureHUDGauge.h"
 #include "PressureHUDStyle.h"
@@ -79,11 +80,16 @@ namespace
 
 // ======================================================================== events
 
-void APressureHUD::ShowHitMarker(bool bKill)
+void APressureHUD::ShowHitMarker(bool bKill, bool bHeavy, int32 Rank)
 {
 	HitMarkerTime = Time;
 	bHitMarkerKill = bKill;
-	PlayCombatSound(bKill ? TEXT("Combat/S_Kill") : TEXT("Combat/S_HitMarker"));
+	const int32 Level = bKill ? 2 : bHeavy ? 1 : 0;
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (!FPressureHitFeelRules::PlaysSound(Level, HitSoundLevel, Now - HitSoundTime)) { return; }
+	HitSoundTime = Now;
+	HitSoundLevel = Level;
+	PlayCombatSound(bKill ? TEXT("Combat/S_Kill") : bHeavy ? TEXT("Combat/S_HitHeavy") : TEXT("Combat/S_HitMarker"), 1.f, FPressureHitFeelRules::HitPitch(Rank));
 	if (bKill) { PlayCombatSound(TEXT("Weapons/S_Gore"), 0.9f); } // gore is always on
 }
 
@@ -147,11 +153,11 @@ void APressureHUD::DrawBladeTrail(const FVector2D& Center)
 	}
 }
 
-void APressureHUD::PlayCombatSound(const TCHAR* Name, float Volume)
+void APressureHUD::PlayCombatSound(const TCHAR* Name, float Volume, float Pitch)
 {
 	if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, *(FString(TEXT("/Game/Pressure/Audio/")) + Name)))
 	{
-		UGameplayStatics::PlaySound2D(this, Sound, Volume);
+		UGameplayStatics::PlaySound2D(this, Sound, Volume, Pitch);
 	}
 }
 

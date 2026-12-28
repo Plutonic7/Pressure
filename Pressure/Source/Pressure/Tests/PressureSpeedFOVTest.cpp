@@ -55,6 +55,10 @@ bool FSpeedFOVApply::RunTest(const FString&)
 {
 	using R = FPressureSpeedFOVRules;
 	TestEqual(TEXT("scale 1 leaves base 90 exact"), R::ApplyScale(90.f, 1.f), 90.f);
+	TestEqual(TEXT("a punch adds to the speed widening"), R::Combine(90.f, 105.f, 4.f), 109.f);
+	TestEqual(TEXT("but together they stop at the limit"), R::Combine(120.f, 132.f, 5.f), R::MaxFOV);
+	TestEqual(TEXT("a wider setting of your own is kept, not widened"), R::Combine(150.f, 156.f, 5.f), 150.f);
+	TestEqual(TEXT("and a charge can still tighten it"), R::Combine(150.f, 150.f, -4.f), 146.f);
 	TestEqual(TEXT("scale 1 leaves base 120 exact"), R::ApplyScale(120.f, 1.f), 120.f);
 	TestEqual(TEXT("scale 1 leaves base 150 exact"), R::ApplyScale(150.f, 1.f), 150.f);
 

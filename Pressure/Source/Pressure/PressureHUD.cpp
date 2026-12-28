@@ -519,7 +519,8 @@ void APressureHUD::DrawChillBar(const FVector& P, float Chill)
 	// Directly under the red strip, the same width: empty on the left at no Chill, full on the right at the cap.
 	static const FLinearColor ChillBlue(0.55f, 0.85f, 1.f, 1.f);
 	DrawRect(HudWithAlpha(FLinearColor::Black, 0.7f), P.X - S(31.f), P.Y - S(6.f), S(62.f), S(6.f));
-	DrawRect(ChillBlue, P.X - S(30.f), P.Y - S(5.f), S(60.f) * FPressureChillRules::BarFraction(Chill), S(4.f));
+	// White when full: a heavy hit now shatters them (FPressureHitFeelRules::Shatters).
+	DrawRect(Chill >= FPressureChillRules::Max ? FLinearColor::White : ChillBlue, P.X - S(30.f), P.Y - S(5.f), S(60.f) * FPressureChillRules::BarFraction(Chill), S(4.f));
 }
 
 void APressureHUD::DrawWaypoints()

@@ -3,8 +3,32 @@
 #include "ReferenceSkeleton.h"
 #include "PressureGripPose.h"
 
+void UPressureBodyMesh::ApplyFlinch()
+{
+	if (Flinch.IsIdentity() || !GetSkinnedAsset()) { return; }
+	TArray<FTransform>& Space = GetEditableComponentSpaceTransforms();
+	const FReferenceSkeleton& Ref = GetSkinnedAsset()->GetRefSkeleton();
+	const int32 Spine = GetBoneIndex(TEXT("spine_02"));
+	if (Spine == INDEX_NONE || Space.Num() != Ref.GetNum()) { return; }
+	// Everything from the belly up turns about it; the legs stay planted.
+	const FQuat ToWorld = GetComponentQuat();
+	const FQuat Turn = ToWorld.Inverse() * Flinch * ToWorld;
+	const FVector Pivot = Space[Spine].GetLocation();
+	TBitArray<> Moved(false, Space.Num());
+	Moved[Spine] = true;
+	for (int32 i = Spine; i < Space.Num(); ++i) // parents always come before their children
+	{
+		const int32 Parent = Ref.GetParentIndex(i);
+		if (i != Spine && (Parent == INDEX_NONE || !Moved[Parent])) { continue; }
+		Moved[i] = true;
+		Space[i].SetLocation(Pivot + Turn.RotateVector(Space[i].GetLocation() - Pivot));
+		Space[i].SetRotation((Turn * Space[i].GetRotation()).GetNormalized());
+	}
+}
+
 void UPressureBodyMesh::FinalizeBoneTransform()
 {
+	ApplyFlinch();
 	// Give the free arm its resting pose before solving any exact grip targets.
 	if (HoldHand != NoHold && GetSkinnedAsset() && CanPoseArms())
 	{

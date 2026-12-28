@@ -26,6 +26,10 @@ struct FPressureSpeedFOVRules
 		return 1.f + Extra;
 	}
 
+	/** Speed widening and punches together never pass this many degrees (or your own setting, if that is wider). */
+	static constexpr float MaxFOV = 135.f;
+	static float Combine(float BaseFOV, float SpeedFOV, float Punch) { return FMath::Min(SpeedFOV + Punch, FMath::Max(BaseFOV, MaxFOV)); }
+
 	/** Applies view Scale to BaseFOV (degrees) via tangent scaling so the result never reaches 180. */
 	static float ApplyScale(float BaseFOV, float Scale)
 	{

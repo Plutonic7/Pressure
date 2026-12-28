@@ -1,6 +1,8 @@
 // PRESSURE - the server's combo: movement, hits and timers.
 
 #include "Combat/PressureComboComponent.h"
+#include "Combat/PressureChillComponent.h"
+#include "Combat/PressureHitFeel.h"
 #include "Combat/PressurePlayerState.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -328,17 +330,28 @@ void UPressureComboComponent::Publish()
 	Net.TimeLeft = FMath::Max(0.f, State.TimeLeft);
 }
 
-void UPressureComboComponent::Damage(AActor* Victim, float Amount, const FVector& Point, const FVector& Dir)
+void UPressureComboComponent::Damage(const FPressureStrike& Strike, float Amount, bool bShatter)
 {
 	APressureCharacter* Me = Character();
+	AActor* Victim = Strike.Victim;
+	const FVector Point = Strike.Point, Dir = Strike.Dir;
+	// Known before the damage: if this kills them, it is how the body flies.
+	const FVector Throw = FPressureHitFeelRules::DeathThrow(Strike.Attack, Strike.Fling.IsNearlyZero() ? Dir : Strike.Fling);
+	auto SetThrow = [Victim](const FVector& Velocity)
+	{
+		if (APressureCharacter* Body = Cast<APressureCharacter>(Victim)) { Body->ServerSetDeathThrow(Velocity); }
+		else if (APressureTarget* Dummy = Cast<APressureTarget>(Victim)) { Dummy->ServerSetDeathThrow(Velocity); }
+	};
+	SetThrow(Throw);
 	FHitResult Hit;
 	Hit.ImpactPoint = Point;
 	Hit.ImpactNormal = -Dir;
 	const float Done = UGameplayStatics::ApplyPointDamage(Victim, Amount, Dir, Hit, Me->GetController(), Me, UDamageType::StaticClass());
+	SetThrow(FVector::ZeroVector); // a later death by anything else just drops
 	if (Done > 0.f)
 	{
 		Me->NoteCombat();
-		Me->GetArsenal()->ServerDealt(Victim, FMath::Min(Done, FPressureGauge::DamageToFill), Point, Dir);
+		Me->GetArsenal()->ServerDealt(Strike, FMath::Min(Done, FPressureGauge::DamageToFill), bShatter);
 	}
 }
 
@@ -352,12 +365,15 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 	}
 	const int32 Rank = Strike.SourceRank >= 0 ? Strike.SourceRank : State.Rank;
 	const bool bKillTrick = Strike.Trick != EPressureTrick::Count && FPressureRules::KillTrick(Strike.Trick) && !State.Jumped(Strike.Trick);
-	const float Wanted = FPressureRules::StrikeDamage(Rank, Strike.DamageScale, Strike.FlatDamage);
+	// Frozen solid and hit hard: the ice breaks, for more damage (the Freeze Ray's payoff, 2026-12-27).
+	const bool bShatter = FPressureHitFeelRules::Shatters(UPressureChillComponent::ChillOf(Victim), FPressureHitFeelRules::IsHeavy(Strike.Attack, Strike.DamageScale));
+	const float Wanted = FPressureRules::StrikeDamage(Rank, Strike.DamageScale, Strike.FlatDamage) * (bShatter ? FPressureHitFeelRules::ShatterDamage : 1.f);
 	const float Dealt = FPressureRules::Landed(PressureCombat::Pressure(Victim), Wanted, Rank, bKillTrick);
 	LastVictim = Victim;
 	if (Dealt > 0.f)
 	{
-		Damage(Victim, Dealt, Strike.Point, Strike.Dir);
+		if (bShatter) { Victim->FindComponentByClass<UPressureChillComponent>()->ServerReset(); }
+		Damage(Strike, Dealt, bShatter);
 	}
 	else if (Wanted > 0.f)
 	{
@@ -379,7 +395,7 @@ void UPressureComboComponent::ServerStrike(const FPressureStrike& Strike)
 		Info.Trick = Strike.Trick;
 		if (State.Hit(Info))
 		{
-			const FString Label = Strike.Trick == EPressureTrick::Rocket ? TEXT("ROCKET SHOT")
+			const FString Label = bShatter && Dealt > 0.f ? TEXT("SHATTERED") : Strike.Trick == EPressureTrick::Rocket ? TEXT("ROCKET SHOT")
 				: Strike.Trick == EPressureTrick::Greatsword ? TEXT("SWORD SHOT")
 				: Strike.Trick == EPressureTrick::Grenade ? TEXT("GRENADE SHOT")
 				: Strike.Trick == EPressureTrick::Orb ? TEXT("ORB SHOT")

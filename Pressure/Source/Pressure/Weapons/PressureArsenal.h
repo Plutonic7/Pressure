@@ -648,6 +648,8 @@ struct PRESSURE_API FPressureArsenalRules
 	static constexpr float ShotDetonationReach = 70.f;
 	/** The stake knocks its victim back along the shot; with a wall this close behind them, they are pinned to it. */
 	static constexpr float StakeKnockback = 900.f;
+	/** cm/s your own blast throws you at its centre, less further out: the rocket jump. The rocket's is the strongest (Quinn 2026-12-27; it was 900 too). */
+	static float SelfBlastPush(EPressureWeapon W) { return W == EPressureWeapon::RocketArm ? 1300.f : 900.f; }
 	static constexpr float StakePinWallDistance = 300.f;
 	static constexpr float StakePinTime = 0.7f;
 	static bool StakePins(bool bWallBehind, float WallDistance) { return bWallBehind && WallDistance <= StakePinWallDistance; }
