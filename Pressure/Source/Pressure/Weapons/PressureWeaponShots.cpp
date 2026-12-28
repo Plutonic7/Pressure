@@ -833,7 +833,7 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		return;
 	}
 
-	// 1. Sawed-Off: shoot the floor; the kick should lift you about 900 cm/s.
+	// 1. Sawed-Off: shoot the floor; the kick should lift you about 1035 cm/s.
 	At(Clock += 0.5f, [this] { Arsenal->RequestSlot(0); });
 	At(Clock += 1.f, [this, PC] { PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); });
 	At(Clock += 0.1f, [Shot] { Shot(TEXT("sawedoff_held")); }); // the model at a level aim

@@ -26,7 +26,7 @@ struct FPressureHarpoonRules
 	static constexpr float ArriveDistance = 200.f;
 	static constexpr float KickKnockback = 1200.f;
 	static constexpr float SelfLaunchBack = 800.f;
-	static constexpr float SelfLaunchUp = 700.f;
+	static constexpr float SelfLaunchUp = 805.f;    // 700 -> 805 (2026-12-27): the same 200 cm rise under the heavier gravity
 	static constexpr float Cooldown = 8.f;
 	static constexpr float MissCooldown = 4.f;
 	static constexpr float MaxAttached = 1.5f;

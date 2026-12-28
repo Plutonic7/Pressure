@@ -16,6 +16,8 @@ struct FPressureSawedOffRules
 	static constexpr float FarScale = 0.2f;
 	/** cm/s the blast shoves you, straight back along your aim. */
 	static constexpr float RecoilSpeed = 900.f;
+	/** ...and straight up when you shoot the floor: more, for the same ~331 cm rise under the heavier gravity (2026-12-27). */
+	static constexpr float LiftSpeed = 1035.f;
 
 	/** How much of a normal hit's damage pellets land with at this distance from the muzzle (cm). */
 	static float DamageScale(float Distance)
@@ -34,7 +36,7 @@ struct FPressureSawedOffRules
 		FVector Out = Velocity + Push;
 		if (Push.Z > 0.f)
 		{
-			Out.Z = FMath::Max(Velocity.Z, 0.f) + Push.Z;
+			Out.Z = FMath::Max(Velocity.Z, 0.f) + Push.Z * (LiftSpeed / RecoilSpeed);
 		}
 		return Out;
 	}

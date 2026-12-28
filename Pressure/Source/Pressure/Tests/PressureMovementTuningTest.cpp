@@ -3,6 +3,8 @@
 
 #include "Misc/AutomationTest.h"
 #include "PressureMovementComponent.h"
+#include "Weapons/PressureHarpoon.h"
+#include "Weapons/PressureSawedOff.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -21,12 +23,21 @@ bool FMovementTuningDefaults::RunTest(const FString&)
 	TestEqual(TEXT("ground braking deceleration (832 x 1.6 speed scale, 2026-12-19)"), CMC->BrakingDecelerationWalking, 1331.2f, 0.01f);
 	TestEqual(TEXT("acceleration from the movement keys (1800 x 1.6, 2026-12-21)"), CMC->MaxAcceleration, 2880.f, 0.01f);
 	TestEqual(TEXT("wall runs keep the old acceleration (1024 x 1.6)"), CMC->WallRunAcceleration, 1638.4f, 0.01f);
-	TestEqual(TEXT("gravity scale (1.15 -> 1.25, 2026-12-21)"), CMC->GravityScale, 1.25f, 0.0001f);
-	TestEqual(TEXT("jump speed for ~195 cm jumps (600 -> 690, 2026-12-21)"), CMC->JumpZVelocity, 690.f, 0.01f);
-	TestEqual(TEXT("wall bounce up, a 119 cm rise (450 -> 400 -> 440 -> 540, 2026-12-21)"), CMC->WallJumpUpSpeed, 540.f, 0.01f);
-	TestEqual(TEXT("wall-run gravity rising (1.0 x 0.85/1.25)"), CMC->WallRunGravityScaleRising, 0.68f, 0.0001f);
-	TestEqual(TEXT("wall-run gravity holding (0.15 x 0.85/1.25)"), CMC->WallRunGravityScaleHolding, 0.10f, 0.0001f);
-	TestEqual(TEXT("wall-run gravity idle (0.6 x 0.85/1.25)"), CMC->WallRunGravityScaleIdle, 0.41f, 0.0001f);
+	TestEqual(TEXT("gravity scale (1.25 -> 1.5 -> 1.65, 2026-12-27)"), CMC->GravityScale, 1.65f, 0.0001f);
+	TestEqual(TEXT("jump speed (690 -> 760 -> 840, 2026-12-27)"), CMC->JumpZVelocity, 840.f, 0.01f);
+	const float Gravity = 980.f * CMC->GravityScale;
+	TestEqual(TEXT("~218 cm jumps, up from ~195"), FMath::Square(CMC->JumpZVelocity) / (2.f * Gravity), 218.f, 3.f);
+	TestEqual(TEXT("and still 119 cm wall bounces"), FMath::Square(CMC->WallJumpUpSpeed) / (2.f * Gravity), 119.f, 2.f);
+	// The heavier gravity (1.25 -> 1.65) must not shorten these; each keeps the height it had.
+	auto Rise = [Gravity](float Up) { return FMath::Square(Up) / (2.f * Gravity); };
+	TestEqual(TEXT("grapple bounce rise"), Rise(CMC->GrappleBounceUp), 744.f, 5.f);
+	TestEqual(TEXT("monkey bar launch rise"), Rise(CMC->MonkeyBarLaunchUpSpeed), 494.f, 5.f);
+	TestEqual(TEXT("sawed-off jump rise"), Rise(FPressureSawedOffRules::LiftSpeed), 331.f, 3.f);
+	TestEqual(TEXT("harpoon kick rise"), Rise(FPressureHarpoonRules::SelfLaunchUp), 200.f, 2.f);
+	TestEqual(TEXT("wall bounce up (450 -> 400 -> 440 -> 540 on 2026-12-21 -> 620 on 2026-12-27)"), CMC->WallJumpUpSpeed, 620.f, 0.01f);
+	TestEqual(TEXT("wall-run gravity rising (1.0 x 0.85/1.65)"), CMC->WallRunGravityScaleRising, 0.515f, 0.0001f);
+	TestEqual(TEXT("wall-run gravity holding (0.10 x 1.25/1.65)"), CMC->WallRunGravityScaleHolding, 0.076f, 0.0001f);
+	TestEqual(TEXT("wall-run gravity idle (0.6 x 0.85/1.65)"), CMC->WallRunGravityScaleIdle, 0.309f, 0.0001f);
 	TestEqual(TEXT("fast fall"), CMC->FastFallGravityMultiplier, 1.25f, 0.0001f);
 	TestEqual(TEXT("coyote time"), CMC->CoyoteTime, 0.1f, 0.0001f);
 	TestEqual(TEXT("jump buffer"), CMC->JumpBufferTime, 0.1f, 0.0001f);

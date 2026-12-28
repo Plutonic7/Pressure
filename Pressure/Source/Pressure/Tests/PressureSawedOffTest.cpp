@@ -39,9 +39,9 @@ bool FSawedOffRecoilTest::RunTest(const FString&)
 	TestEqual(TEXT("shooting forward shoves you straight back"), Back, FVector(-R::RecoilSpeed, 0.f, 0.f));
 	TestEqual(TEXT("added to your speed, not instead of it"), R::Recoil(FVector(0.f, 300.f, 0.f), Forward).Y, 300.0);
 	const FVector Down(0.f, 0.f, -1.f);
-	TestEqual(TEXT("shooting the floor lifts you"), R::Recoil(FVector::ZeroVector, Down).Z, static_cast<double>(R::RecoilSpeed));
-	TestEqual(TEXT("even mid-fall: the fall is cancelled first"), R::Recoil(FVector(0.f, 0.f, -1200.f), Down).Z, static_cast<double>(R::RecoilSpeed));
-	TestEqual(TEXT("rising already: the lift adds"), R::Recoil(FVector(0.f, 0.f, 200.f), Down).Z, static_cast<double>(R::RecoilSpeed + 200.f));
+	TestEqual(TEXT("shooting the floor lifts you"), R::Recoil(FVector::ZeroVector, Down).Z, static_cast<double>(R::LiftSpeed), 0.01);
+	TestEqual(TEXT("even mid-fall: the fall is cancelled first"), R::Recoil(FVector(0.f, 0.f, -1200.f), Down).Z, static_cast<double>(R::LiftSpeed), 0.01);
+	TestEqual(TEXT("rising already: the lift adds"), R::Recoil(FVector(0.f, 0.f, 200.f), Down).Z, static_cast<double>(R::LiftSpeed + 200.f), 0.01);
 	TestTrue(TEXT("shooting up pushes you down"), R::Recoil(FVector::ZeroVector, FVector::UpVector).Z < 0.f);
 	TestEqual(TEXT("a long aim vector is the same as a unit one"), R::Recoil(FVector::ZeroVector, Forward * 5.f), Back);
 	return true;

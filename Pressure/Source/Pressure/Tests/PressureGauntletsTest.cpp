@@ -73,7 +73,7 @@ bool FGauntletsRamJump::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGauntletsFall, "Pressure.Gauntlets.Fall", GauntletFlags)
 bool FGauntletsFall::RunTest(const FString&)
 {
-	TestEqual(TEXT("4.5 m up at the game's gravity"), GR::UppercutLift(1225.f), 1050.f, 1.f);
+	TestEqual(TEXT("4.5 m up at the game's gravity"), GR::UppercutLift(1617.f), 1206.f, 1.f);
 	TestEqual(TEXT("no fall: 3 m"), GR::SlamRadius(0.f), 300.f);
 	TestEqual(TEXT("8 m: 6 m"), GR::SlamRadius(800.f), 600.f);
 	TestEqual(TEXT("further is no wider"), GR::SlamRadius(2000.f), 600.f);

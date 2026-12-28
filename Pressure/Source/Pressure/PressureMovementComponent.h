@@ -207,11 +207,11 @@ public:
 
 	/** Gravity multiplier while moving up the wall, along it with input, and along it without input. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleRising = 0.68f; // 1.0 / 0.6 / 0.15 x (0.85 / 1.25): same wall runs under the heavier gravity (2026-12-21)
+	float WallRunGravityScaleRising = 0.515f; // scaled down by 1.25 / 1.65: same wall runs under the heavier gravity (2026-12-27)
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleHolding = 0.10f;
+	float WallRunGravityScaleHolding = 0.076f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun")
-	float WallRunGravityScaleIdle = 0.41f;
+	float WallRunGravityScaleIdle = 0.309f;
 
 	/** Pushing away from the wall by more than this angle ends the run. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallRun", meta=(Units="Degrees"))
@@ -232,9 +232,10 @@ public:
 	float WallJumpOffSpeed = 330.f;
 
 	/** Vertical speed of a wall bounce (vertical: not speed-scaled). 560 -> 450 (2026-12-11).
-	 *  450 -> 400 (2026-12-21, Quinn): a softer wall bounce. */
+	 *  450 -> 400 (2026-12-21, Quinn): a softer wall bounce. -> 540 the same day, a 119 cm rise.
+	 *  540 -> 620 (2026-12-27): the same rise under the heavier gravity. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|WallJump", meta=(Units="CentimetersPerSecond"))
-	float WallJumpUpSpeed = 540.f;
+	float WallJumpUpSpeed = 620.f;
 
 	// ---------------------------------------------------------------- jump assists (2026-12-11)
 
@@ -320,7 +321,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
 	float GrappleBounceAway = 450.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple")
-	float GrappleBounceUp = 1350.f;
+	float GrappleBounceUp = 1550.f; // 1350 -> 1550 (2026-12-27): the same ~745 cm rise under the heavier gravity
 
 	/** Recharge time after the hook is used. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|Grapple", meta=(Units="Seconds"))
@@ -348,9 +349,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar", meta=(Units="Seconds"))
 	float MonkeyBarMaxHangTime = 2.f;
 
-	/** Jumping off a bar thrusts you up at this speed (a normal jump is 520). */
+	/** Jumping off a bar thrusts you up at this speed (a normal jump is 840).
+	 *  1100 -> 1265 (2026-12-27): the same ~495 cm rise under the heavier gravity. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Pressure|MonkeyBar", meta=(Units="CentimetersPerSecond"))
-	float MonkeyBarLaunchUpSpeed = 1100.f;
+	float MonkeyBarLaunchUpSpeed = 1265.f;
 
 	/** ...and gently forward (where you're looking) at this speed. The speed you grabbed the bar with
 	 *  is not kept: the launch is a thrust upward. Not affected by the speed scale. */

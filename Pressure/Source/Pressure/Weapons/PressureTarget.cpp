@@ -173,7 +173,7 @@ void APressureTarget::ServerKnock(const FVector& Velocity)
 
 void APressureTarget::UpdateKnock(float DeltaSeconds)
 {
-	constexpr float Gravity = 1225.f; // a player's
+	constexpr float Gravity = 1617.f; // a player's
 	constexpr float MaxTime = 5.f;
 	KnockAge += DeltaSeconds;
 	if (KnockAge > MaxTime) // off the map

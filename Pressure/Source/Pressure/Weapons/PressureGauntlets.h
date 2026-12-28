@@ -76,7 +76,7 @@ struct FPressureGauntletRules
 	/** The speed up that rises UppercutRise under Gravity (cm/s2, positive). */
 	static float UppercutLift(float Gravity) { return FMath::Sqrt(2.f * FMath::Max(Gravity, 0.f) * UppercutRise); }
 
-	static constexpr float SlamHopSpeed = 350.f; // off the ground first, so there is something to come down from
+	static constexpr float SlamHopSpeed = 400.f; // (350 before the heavier gravity of 2026-12-27) off the ground first, so there is something to come down from
 	static constexpr float SlamHopTime = 0.25f;
 	static constexpr float SlamSpeed = 3000.f;
 	static constexpr float SlamMaxTime = 1.5f;   // no floor by then: it just ends
