@@ -21,7 +21,6 @@
 
 namespace
 {
-	constexpr float RocketSelfKnockback = 900.f;
 	constexpr float AxeOutTime = 0.4f;      // about 10 m before it turns back
 	constexpr float AxeCatchRange = 150.f;
 	constexpr float HomingDegrees = 90.f;   // "homes gently": degrees it can turn per second
@@ -463,7 +462,7 @@ void APressureProjectile::Splash(const FVector& At, AActor* Direct)
 			if (Self && !Self->IsDead())
 			{
 				const float Falloff = FMath::Clamp(1.f - Away.Size() / Radius, 0.f, 1.f);
-				Self->ServerLaunch(Self->GetVelocity() + Away.GetSafeNormal() * RocketSelfKnockback * Falloff); // keeps your momentum
+				Self->ServerLaunch(Self->GetVelocity() + Away.GetSafeNormal() * FPressureArsenalRules::SelfBlastPush(Weapon) * Falloff); // keeps your momentum
 				const float Hurt = FPressureArsenalRules::SelfDamage(BlastSelfDamage() * Falloff, Self->GetPressure());
 				UGameplayStatics::ApplyDamage(Self, Hurt, Self->GetController(), Self, UDamageType::StaticClass());
 			}

@@ -1,5 +1,5 @@
-// PRESSURE - the sawed-off shotgun (2026-12-20): enormous damage at point blank that falls away fast, and a kick that
-// shoves you the opposite way to your aim (shoot the floor to jump with it). Pure rules, unit-tested (Tests/PressureSawedOffTest.cpp).
+// PRESSURE - the sawed-off shotgun (2026-12-20): enormous damage at point blank that falls away fast, and a small kick
+// that nudges you the opposite way to your aim. Pure rules, unit-tested (Tests/PressureSawedOffTest.cpp).
 
 #pragma once
 
@@ -14,8 +14,8 @@ struct FPressureSawedOffRules
 	/** Of a normal hit's damage, at point blank: well over twice the shotgun's. */
 	static constexpr float CloseScale = 2.5f;
 	static constexpr float FarScale = 0.2f;
-	/** cm/s the blast shoves you, straight back along your aim. */
-	static constexpr float RecoilSpeed = 900.f;
+	/** cm/s the blast shoves you, straight back along your aim. A nudge (900 before 2026-12-27): the rocket is the one to jump with. */
+	static constexpr float RecoilSpeed = 350.f;
 
 	/** How much of a normal hit's damage pellets land with at this distance from the muzzle (cm). */
 	static float DamageScale(float Distance)

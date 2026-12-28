@@ -17,7 +17,7 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		// Pellets and spread here describe that pattern; the right click is the meat hook (Weapons/PressureMeatHook.h).
 		{ TEXT("SUPER SHOTGUN"),   TEXT("SUPR"), M::Hitscan,    16,  6.f, 1.05f,  3000.f, false, false, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("NAILGUN"),         TEXT("NAIL"), M::Burst,       5, 1.5f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  6000.f },
-		{ TEXT("ROCKET ARM"),      TEXT("RCKT"), M::Projectile,  1,  0.f,   2.f, 10000.f, false, false, 0, 0.f,  60.f, 350.f,  3000.f },
+		{ TEXT("ROCKET ARM"),      TEXT("RCKT"), M::Projectile,  1,  0.f,   2.f, 10000.f, false, false, 0, 0.f, 120.f, 350.f,  3000.f },
 		{ TEXT("RAILCANNON"),      TEXT("RAIL"), M::Hitscan,     1,  0.f,   6.f, 20000.f, true,  false, 1, 0.6f,  0.f,   0.f,     0.f },
 		{ TEXT("THROWING KNIVES"), TEXT("KNIF"), M::Projectile,  1,  0.f,  0.35f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  5000.f },
 		{ TEXT("KUSARIGAMA"),     TEXT("KUSA"), M::Melee,       1,  0.f,  0.28f,  500.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
@@ -40,7 +40,7 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		// Short form numbers; the long form's reach and pace come from CleaverReach / CleaverInterval.
 		{ TEXT("TRICK CLEAVER"),   TEXT("TRIK"), M::Melee,       1,  0.f,  0.4f,   250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		// 2026-12-20. A wide, short blast: each victim's damage is scaled by distance (FPressureSawedOffRules::DamageScale,
-		// 2.5x a normal hit within 2.5 m, 0.2x past 9 m), and every shot shoves you back along your aim.
+		// 2.5x a normal hit within 2.5 m, 0.2x past 9 m), and every shot nudges you back along your aim.
 		{ TEXT("SAWED-OFF"),       TEXT("SAWD"), M::Hitscan,    12,  9.f, 0.85f,  1200.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		// 2026-12-20. Thrown, not fired: APressureBoneDie (Range is only the card's rough reach). Odd face: you swap places with it.
 		{ TEXT("BONE DIE"),        TEXT("DICE"), M::Projectile,  1,  0.f,  3.0f,  2500.f, false, true,  0, 0.f,   0.f,   0.f,  1400.f },

@@ -341,10 +341,12 @@ struct PRESSURE_API FPressureArsenalRules
 		// the shoulder and driven straight out along the view, held through the dash. The beats follow FPressureGreatswordRules::Attack: a landed hit freezes the motion for
 		// a moment, so the blade is mid-view when it can first hit. The whirlwind: laid
 		// flat and swept round twice.
-		static const FFireKey SwordSlash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.2f, {-20, 55, 10}, {5, -75, 20}}, {0.6f, {60, -55, -5}, {-5, 85, -25}},
-			{0.8f, {40, -45, -5}, {0, 65, -20}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
-		static const FFireKey SwordBackslash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.1f, {-20, -55, 5}, {5, 75, -20}}, {0.42f, {60, 55, -10}, {-5, -85, 25}},
-			{0.75f, {40, 45, -10}, {0, -65, 20}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		// The swings lay the blade over from its upright hold (HeldPose) and cut it right across the view: from off one side of
+		// the screen, high, to off the other, low (Quinn, 2026-12-27). Yaw alone only slid the upright blade from side to side.
+		static const FFireKey SwordSlash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.2f, {-11, 55, 8}, {-50, 62, -8}}, {0.6f, {-11, -86, -8}, {-73, -65, -15}},
+			{0.8f, {-11, -80, -8}, {-70, -60, -15}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
+		static const FFireKey SwordBackslash[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.1f, {-11, -86, 8}, {-50, -62, 8}}, {0.42f, {-11, 55, -8}, {-73, 65, 15}},
+			{0.75f, {-11, 52, -8}, {-70, 60, 15}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
 		static const FFireKey Stab[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.14f, {-30, -6, 6}, {8, 4, 0}}, {0.25f, {28, -8, 3}, {-70, 0, 0}},
 			{0.68f, {28, -8, 3}, {-70, 0, 0}}, {1.f, {0, 0, 0}, {0, 0, 0}} };
 		static const FFireKey Whirl[] = { {0.f, {0, 0, 0}, {0, 0, 0}}, {0.1f, {10, 30, -10}, {0, -60, 80}}, {0.35f, {10, -30, -10}, {0, 120, 80}},
@@ -646,6 +648,8 @@ struct PRESSURE_API FPressureArsenalRules
 	static constexpr float ShotDetonationReach = 70.f;
 	/** The stake knocks its victim back along the shot; with a wall this close behind them, they are pinned to it. */
 	static constexpr float StakeKnockback = 900.f;
+	/** cm/s your own blast throws you at its centre, less further out: the rocket jump. The rocket's is the strongest (Quinn 2026-12-27; it was 900 too). */
+	static float SelfBlastPush(EPressureWeapon W) { return W == EPressureWeapon::RocketArm ? 1300.f : 900.f; }
 	static constexpr float StakePinWallDistance = 300.f;
 	static constexpr float StakePinTime = 0.7f;
 	static bool StakePins(bool bWallBehind, float WallDistance) { return bWallBehind && WallDistance <= StakePinWallDistance; }

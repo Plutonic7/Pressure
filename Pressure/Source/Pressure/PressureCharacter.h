@@ -3,10 +3,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Combat/PressureHitFeel.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
 #include "PressureItems.h"
 #include "PressureSpeedFOV.h"
+#include "PressureShake.h"
 #include "Weapons/PressureArsenal.h"
 #include "Weapons/PressureLoadout.h"
 #include "PressureCharacter.generated.h"
@@ -334,6 +336,9 @@ private:
 	float CurrentFOVScale = 1.f;
 	/** A heavy shot's brief FOV punch (FPressureShakeRules::FirePunch), settling back to 0. */
 	float FOVPunch = 0.f;
+	float FOVPunchSettle = FPressureShakeRules::PunchSettle;
+	/** Degrees the view is tightened by a shot charging up. */
+	float ChargeTighten = 0.f;
 
 protected:
 
@@ -365,7 +370,14 @@ public:
 	/** Owner only: the ability is over early: its camera returns within Seconds. */
 	void EndAbilityCameraIn(float Seconds);
 	/** Your own heavy shot: the FOV punches out this many degrees, then settles (local only). */
-	void AddFOVPunch(float Degrees) { FOVPunch = FMath::Max(FOVPunch, Degrees); }
+	/** Every machine: this body jerks along Dir from a hit. Not your own, which carries your camera. */
+	void Flinch(const FVector& Dir, bool bHeavy);
+	/** Server, before damage: how the body flies if it kills. */
+	void ServerSetDeathThrow(const FVector& Velocity) { NextThrow = Velocity; }
+	void AddFOVPunch(float Degrees, float Settle = FPressureShakeRules::PunchSettle)
+	{
+		if (Degrees > FOVPunch) { FOVPunch = Degrees; FOVPunchSettle = Settle; }
+	}
 
 	/** Returns first person camera component **/
 	UCameraComponent* GetFirstPersonCameraComponent() const { return FirstPersonCameraComponent; }
@@ -600,6 +612,11 @@ private:
 	void WeaponPrev();
 	void Die();
 	void Respawn();
+	/** The velocity the ragdoll starts with. Sent only with a death. */
+	UPROPERTY(Replicated)
+	FVector_NetQuantize DeathThrow = FVector::ZeroVector;
+	FVector NextThrow = FVector::ZeroVector; // server: from the strike being dealt right now
+	FPressureFlinch FlinchState;
 	UPROPERTY(ReplicatedUsing=OnRep_Dead)
 	bool bDead = false;
 	UFUNCTION()

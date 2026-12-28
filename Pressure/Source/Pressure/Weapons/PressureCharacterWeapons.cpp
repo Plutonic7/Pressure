@@ -277,6 +277,7 @@ bool APressureCharacter::IsStaggered() const
 void APressureCharacter::Die()
 {
 	bDead = true;
+	DeathThrow = NextThrow;
 	OnRep_Dead();
 	Combo->ServerDied();
 	Chill->ServerReset(); // death clears the Freeze Ray's Chill
@@ -326,6 +327,11 @@ void APressureCharacter::ClearGrappleCooldownLocal()
 	GetPressureMovement()->ClearGrappleCooldown();
 }
 
+void APressureCharacter::Flinch(const FVector& Dir, bool bHeavy)
+{
+	if (!IsLocallyControlled() && !bDead) { FlinchState.Add(Dir, bHeavy); }
+}
+
 void APressureCharacter::OnRep_Dead()
 {
 	if (!bDead)
@@ -345,6 +351,7 @@ void APressureCharacter::OnRep_Dead()
 	{
 		GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
 		GetMesh()->SetSimulatePhysics(true);
+		GetMesh()->SetAllPhysicsLinearVelocity(DeathThrow); // thrown by the blow that did it
 	}
 }
 

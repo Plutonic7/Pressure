@@ -372,8 +372,10 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 	// Your own shot kicks your view (a held weapon only up to its cap, so holding the trigger never builds a huge shake).
 	if (APressureCharacter* Shooter = Character(); Shooter && Shooter->IsLocallyControlled())
 	{
-		APressureCameraManager::ShakePawn(Shooter, FPressureShakeRules::FireTrauma(W), FPressureShakeRules::HeldCap(W));
-		Shooter->AddFOVPunch(FPressureShakeRules::FirePunch(W)); // heavy shots punch the view out for a moment
+		APressureCameraManager::ShakePawn(Shooter, FPressureShakeRules::FireTrauma(W), FPressureShakeRules::HeldCap(W), FPressureShakeRules::FireShake);
+		const FPressureShakeRules::FFireKick Kick = FPressureShakeRules::FireKick(W);
+		APressureCameraManager::KickPawn(Shooter, FRotator(Kick.Up, Kick.Up * FMath::FRandRange(-0.35f, 0.35f), 0.f), Kick.Back, Kick.Settle);
+		Shooter->AddFOVPunch(FPressureShakeRules::FirePunch(W), FPressureShakeRules::PunchSettleFor(W)); // heavy shots punch the view out for a moment
 	}
 	FlashMuzzle(W);
 	{

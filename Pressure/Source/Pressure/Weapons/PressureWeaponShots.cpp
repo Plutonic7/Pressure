@@ -11,6 +11,9 @@
 // third person, and after it thaws.
 // "PressureWeaponShots 8" ices a wall with the freeze ray (2026-12-23): a strip, the corner at its foot, and a patch by its end.
 // "PressureWeaponShots 9" plays the gauntlets (2026-12-23): every move on a dummy, a ram into a wall, and as others see them.
+// "PressureWeaponShots 10" plays how hits feel (2026-12-27): a flinch, a shatter, a thrown dummy and a thrown body.
+// "PressureWeaponShots 12" measures the camera (2026-12-27): kicks, pushes, zoom, the landing dip and the lean into a wall run.
+// "PressureWeaponShots 13" fires the sawed-off and the rocket at your feet and logs how high each throws you (2026-12-27).
 // "PressureWeaponShots 11" measures the gauntlets' moves over open floor and cut short, and logs PASS or FAIL.
 // Host only; it does nothing in shipping builds (Exec commands are compiled out).
 #include "PressureCharacter.h"
@@ -25,6 +28,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "PressureMovementComponent.h"
+#include "PressureCameraManager.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
 #include "Weapons/PressureArsenalComponent.h"
@@ -413,6 +417,154 @@ void APressureCharacter::PressureWeaponShots(int32 Mode)
 		});
 		At(7.2f, [Shot] { Shot(TEXT("wallice_edge")); });
 		At(7.9f, [PC] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS done")); PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 13)
+	{
+		TSharedRef<float> Hurt = MakeShared<float>(0.f);
+		TSharedRef<float> Top = MakeShared<float>(0.f);
+		FTimerHandle Every;
+		GetWorldTimerManager().SetTimer(Every, FTimerDelegate::CreateWeakLambda(this, [this, Top, Hurt, Home] { *Top = FMath::Max<float>(*Top, GetActorLocation().Z - Home.Z); *Hurt = FMath::Max(*Hurt, GetPressure()); }), 0.01f, true);
+		At(1.6f, [this] { Arsenal->RequestSlot(0); });
+		At(2.6f, [this, PC, Top, Click] { PC->SetControlRotation(FRotator(-85.f, GetControlRotation().Yaw, 0.f)); *Top = 0.f; Click(); });
+		At(4.2f, [this, Top, GoHome] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS push: sawed-off at your feet, %.0f cm up"), *Top); GoHome(); Arsenal->RequestSlot(5); });
+		At(5.4f, [Top, Click] { *Top = 0.f; Click(); });
+		At(7.6f, [Top, PC, Hurt] { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS push: rocket at your feet, %.0f cm up, your pressure peaked at %.1f%%"), *Top, *Hurt); PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 12)
+	{
+		// Samples the view every frame against where you aim, and logs the furthest it went during each step.
+		struct FSample { FRotator Most = FRotator::ZeroRotator; float Low = 0.f; float Narrow = 360.f; float Wide = 0.f; float LeanBefore = 0.f; float LeanOn = 0.f; };
+		TSharedRef<FSample> S = MakeShared<FSample>();
+		FTimerHandle Every;
+		GetWorldTimerManager().SetTimer(Every, FTimerDelegate::CreateWeakLambda(this, [this, PC, S]
+		{
+			const APlayerCameraManager* Camera = PC->PlayerCameraManager;
+			const FRotator Off = (Camera->GetCameraRotation() - GetControlRotation()).GetNormalized();
+			if (FMath::Abs(Off.Pitch) > FMath::Abs(S->Most.Pitch)) { S->Most.Pitch = Off.Pitch; }
+			if (FMath::Abs(Off.Yaw) > FMath::Abs(S->Most.Yaw)) { S->Most.Yaw = Off.Yaw; }
+			if (FMath::Abs(Off.Roll) > FMath::Abs(S->Most.Roll)) { S->Most.Roll = Off.Roll; }
+			S->Low = FMath::Min<float>(S->Low, Camera->GetCameraLocation().Z - FirstPersonCameraComponent->GetComponentLocation().Z);
+			S->Narrow = FMath::Min(S->Narrow, Camera->GetFOVAngle());
+			S->Wide = FMath::Max(S->Wide, Camera->GetFOVAngle());
+			float& Lean = GetPressureMovement()->IsWallRunning() ? S->LeanOn : S->LeanBefore;
+			if (FMath::Abs(Off.Roll) > FMath::Abs(Lean)) { Lean = Off.Roll; }
+		}), 0.005f, true);
+		auto Begin = [S] { *S = FSample(); };
+		auto Report = [S](const TCHAR* What)
+		{
+			UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS camera %s: pitch %.2f yaw %.2f roll %.2f, eye %.1f cm, FOV %.1f to %.1f, lean before the wall %.1f, on it %.1f"), What,
+				S->Most.Pitch, S->Most.Yaw, S->Most.Roll, S->Low, S->Narrow, S->Wide, S->LeanBefore, S->LeanOn);
+		};
+		At(1.5f, [this]
+		{
+			const EPressureWeapon Kit[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Railcannon, EPressureWeapon::SuperShotgun, EPressureWeapon::AssaultRifle, EPressureWeapon::Coin,
+				EPressureWeapon::Knives, EPressureWeapon::ChainWhip, EPressureWeapon::Greatsword };
+			Arsenal->ServerSetSlots(Kit);
+		});
+		At(1.7f, [this] { Arsenal->RequestSlot(1); });
+		At(2.4f, [this] { Arsenal->RequestSlot(0); });
+		At(3.f, [PC, this, Begin] { PC->SetControlRotation(FRotator(0.f, GetControlRotation().Yaw, 0.f)); Begin(); });
+		At(3.2f, [Report] { Report(TEXT("at rest")); });
+		At(3.25f, [Begin, Click] { Begin(); Click(); });
+		At(4.7f, [this, Report] { Report(TEXT("rail, charge and shot")); Arsenal->RequestSlot(1); });
+		At(5.3f, [Begin, Click] { Begin(); Click(); });
+		At(5.6f, [this, Report] { Report(TEXT("super shotgun")); Arsenal->RequestSlot(2); });
+		At(6.6f, [this, Begin] { Begin(); Arsenal->FirePressed(); });
+		At(7.2f, [this, Report] { Arsenal->FireReleased(); Report(TEXT("rifle held 0.6 s")); });
+		At(7.6f, [this, Begin] { Begin(); DashPressed(); });
+		At(8.1f, [this, Report, GoHome] { Report(TEXT("dash")); GoHome(); });
+		At(8.7f, [this, Begin] { Begin(); APressureCameraManager::ShakeNear(GetWorld(), GetPawnViewLocation() - GetActorRightVector() * 150.f, 350.f); });
+		At(9.1f, [this, Report, Begin] { Report(TEXT("blast on the left")); Begin(); APressureCameraManager::PushPawn(this, -GetActorForwardVector(), FPressureShakeRules::PushDegrees(FPressureShakeRules::HurtTrauma(30.f))); });
+		At(9.5f, [Report] { Report(TEXT("hit from the front")); });
+		At(9.6f, [this, Begin, Home] { Begin(); TeleportTo(Home + FVector(0.f, 0.f, 900.f), GetActorRotation()); });
+		At(11.4f, [Report, GoHome] { Report(TEXT("a 9 m drop")); GoHome(); });
+		At(11.8f, [this, Begin] { Begin(); Jump(); });
+		At(12.8f, [this, Report, Begin, PC, Home]
+		{
+			StopJumping();
+			Report(TEXT("a plain jump"));
+			// The nearest tall wall: jump along it, drifting in from 3.5 m up.
+			FVector Spot = FVector::ZeroVector, Out = FVector::ZeroVector;
+			float Best = 6000.f;
+			for (int32 i = 0; i < 32; ++i)
+			{
+				const FVector Dir = FRotator(0.f, i * 11.25f, 0.f).Vector();
+				const FVector From = Home + FVector(0.f, 0.f, 200.f);
+				FHitResult Wall;
+				if (GetWorld()->LineTraceSingleByObjectType(Wall, From, From + Dir * Best, FCollisionObjectQueryParams(ECC_WorldStatic)) && FMath::Abs(Wall.ImpactNormal.Z) < 0.1f && Wall.Distance > 300.f)
+				{
+					Best = Wall.Distance;
+					Spot = Wall.ImpactPoint;
+					Out = Wall.ImpactNormal.GetSafeNormal2D();
+				}
+			}
+			if (Out.IsZero()) { UE_LOG(LogPressureWeaponShots, Warning, TEXT("WEAPONSHOTS no wall to run on")); return; }
+			const FVector Along = FVector::CrossProduct(FVector::UpVector, Out);
+			TeleportTo(Spot + Out * 190.f, Along.Rotation());
+			PC->SetControlRotation(Along.Rotation());
+			GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+			GetCharacterMovement()->Velocity = Along * 700.f - Out * 350.f + FVector(0.f, 0.f, 300.f);
+			Begin();
+		});
+		for (int32 i = 0; i < 40; ++i) { At(12.81f + i * 0.01f, [this] { AddMovementInput(GetActorForwardVector()); }); }
+		At(13.4f, [Report] { Report(TEXT("into a wall run")); });
+		At(13.8f, [PC] { PC->ConsoleCommand(TEXT("quit")); });
+		return;
+	}
+
+	if (Mode == 10)
+	{
+		// Each strike goes through ServerStrike, as a weapon's does, but across your view, so the lean and the flight can be seen. A second body stands in for another player.
+		TSharedRef<TWeakObjectPtr<APressureCharacter>> Other = MakeShared<TWeakObjectPtr<APressureCharacter>>();
+		auto Hit = [this](AActor* Victim, EPressureWeapon W, float Flat, const FVector& Dir)
+		{
+			if (!Victim) { return; }
+			FPressureStrike Strike;
+			Strike.Victim = Victim;
+			Strike.Attack = W;
+			Strike.SourceRank = 3; // high enough to finish
+			Strike.Point = UPressureMovementComponent::MeatHookPoint(Victim);
+			Strike.Dir = Dir;
+			Strike.FlatDamage = Flat;
+			Combo->ServerStrike(Strike);
+		};
+		auto Burst = [At, Shot](float From, const TCHAR* Name, int32 Count, float Every)
+		{
+			for (int32 i = 0; i < Count; ++i) { At(From + i * Every, [Shot, Name, i] { Shot(FString::Printf(TEXT("%s_%d"), Name, i)); }); }
+		};
+		At(1.6f, [this, Near, Look, Home, Other]
+		{
+			if (!Near.IsValid()) { return; }
+			const FVector Away = (Home - Near->GetActorLocation()).GetSafeNormal2D();
+			TeleportTo(FVector(Near->GetActorLocation().X, Near->GetActorLocation().Y, Home.Z) + Away * 380.f, GetActorRotation());
+			Look(UPressureMovementComponent::MeatHookPoint(Near.Get()));
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+			const FVector Side = FVector::CrossProduct(FVector::UpVector, Away) * 170.f;
+			*Other = GetWorld()->SpawnActor<APressureCharacter>(GetClass(), FVector(Near->GetActorLocation().X, Near->GetActorLocation().Y, Home.Z) + Side + Away * 80.f, Away.Rotation(), Params);
+		});
+		At(2.6f, [Shot] { Shot(TEXT("feel_rest")); });
+		At(3.f, [this, Hit, Near, Other] { Hit(Near.Get(), EPressureWeapon::Greatsword, 20.f, GetActorRightVector()); Hit(Other->Get(), EPressureWeapon::Greatsword, 20.f, GetActorRightVector()); });
+		Burst(3.03f, TEXT("feel_flinch"), 3, 0.1f);
+		At(4.f, [Near] { if (UPressureChillComponent* Chill = Near.IsValid() ? Near->FindComponentByClass<UPressureChillComponent>() : nullptr) { for (int32 i = 0; i < 40; ++i) { Chill->ServerHit(); } } });
+		At(4.3f, [Shot] { Shot(TEXT("feel_frozen")); });
+		At(4.6f, [this, Hit, Near] { Hit(Near.Get(), EPressureWeapon::Greatsword, 20.f, GetActorRightVector()); });
+		Burst(4.64f, TEXT("feel_shatter"), 3, 0.1f);
+		At(5.2f, [Near] { if (Near.IsValid()) { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS shatter: %.1f damage from a hit of 20, chill now %.1f"), Near->GetLastDamage(), UPressureChillComponent::ChillOf(Near.Get())); } });
+		At(5.6f, [this, Hit, Near] { Hit(Near.Get(), EPressureWeapon::SuperShotgun, 400.f, GetActorRightVector()); });
+		Burst(5.7f, TEXT("feel_dummy"), 4, 0.2f);
+		At(7.f, [Hit, Other, this]
+		{
+			if (Other->IsValid()) { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS body at %s"), *(*Other)->GetMesh()->GetBoneLocation(TEXT("pelvis")).ToString()); }
+			Hit(Other->Get(), EPressureWeapon::Greatsword, 400.f, -GetActorRightVector());
+		});
+		Burst(7.1f, TEXT("feel_body"), 4, 0.2f);
+		At(8.2f, [Other] { if (Other->IsValid()) { UE_LOG(LogPressureWeaponShots, Display, TEXT("WEAPONSHOTS body after 1.2 s at %s"), *(*Other)->GetMesh()->GetBoneLocation(TEXT("pelvis")).ToString()); } });
+		At(9.f, [PC] { PC->ConsoleCommand(TEXT("quit")); });
 		return;
 	}
 

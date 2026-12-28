@@ -67,10 +67,21 @@ def test_combat_feedback_sounds(ns):
     assert len(set(keys)) == 4, "two sounds are identical"
 
 
+def test_hit_feel_sounds(ns):
+    combat = ns["make_combat_feedback_sounds"]()
+    s = ns["make_hit_feel_sounds"]()
+    peak = lambda xs: max(abs(x) for x in xs)
+    zc = lambda xs: sum(1 for a, b in zip(xs, xs[1:]) if (a < 0) != (b < 0)) / (len(xs) / ns["RATE"])
+    assert peak(combat["S_HitMarker"]) < peak(s["S_HitHeavy"]) < peak(combat["S_Kill"]), "light, heavy, kill step up in level"
+    assert len(s["S_HitHeavy"]) / ns["RATE"] <= 0.15, "the heavy hit must stay short"
+    assert zc(s["S_HitHeavy"]) < zc(s["S_Shatter"]), "the heavy hit is low, the shatter high"
+    assert len(s["S_Shatter"]) / ns["RATE"] <= 0.5, "the shatter must stay short"
+
+
 def main():
     ns = load()
     failures = 0
-    for name, fn in [("test_click_is_short_transient", test_click_is_short_transient), ("test_ui_and_combo_sounds", test_ui_and_combo_sounds), ("test_combat_feedback_sounds", test_combat_feedback_sounds)]:
+    for name, fn in [("test_click_is_short_transient", test_click_is_short_transient), ("test_ui_and_combo_sounds", test_ui_and_combo_sounds), ("test_combat_feedback_sounds", test_combat_feedback_sounds), ("test_hit_feel_sounds", test_hit_feel_sounds)]:
         try:
             fn(ns)
             print("PASS", name)

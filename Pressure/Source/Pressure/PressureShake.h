@@ -81,6 +81,9 @@ struct FPressureShakeRules
 		case EPressureWeapon::SawedOff:     return 2.5f;
 		case EPressureWeapon::RocketArm:    return 1.5f;
 		case EPressureWeapon::HandCannon:   return 1.5f;
+		case EPressureWeapon::SniperRifle:  return 1.2f;
+		case EPressureWeapon::Shotgun:      return 1.f;
+		case EPressureWeapon::GrenadeLauncher: return 0.75f;
 		default:                            return 0.f;
 		}
 	}
@@ -102,8 +105,52 @@ struct FPressureShakeRules
 	}
 	static constexpr float MuzzleFlashTime = 0.06f;
 
-	/** The punch drains this fast (an exponential approach to 0, per second). */
+	/** The FOV punch drains this fast (an exponential approach to 0, per second): the biggest guns hang longer. */
 	static constexpr float PunchSettle = 12.f;
+	static float PunchSettleFor(EPressureWeapon W)
+	{
+		return W == EPressureWeapon::Railcannon || W == EPressureWeapon::ReactorOrb ? 7.f : W == EPressureWeapon::SuperShotgun || W == EPressureWeapon::StakeGun ? 9.f : PunchSettle;
+	}
+	/** A dash punches the FOV like a heavy shot (2026-12-27). */
+	static constexpr float DashPunch = 2.5f;
+	static constexpr float DashSettle = 8.f;
+	/** Degrees the view tightens while a shot charges up (the Railcannon, the Reactor Orb), before it punches out. */
+	static constexpr float ChargeZoom = 4.f;
+	static float ChargeTighten(float Alpha) { return ChargeZoom * FMath::Square(FMath::Clamp(Alpha, 0.f, 1.f)); }
+
+	/** A shot's own kick (2026-12-27): the view thrown up and back, a little to one side, each gun recovering at its own pace.
+	 *  It carries most of a shot's jolt; the random shake keeps only FireShake of its size (the rumble keeps all of it). */
+	static constexpr float FireShake = 0.5f;
+	struct FFireKick { float Up; float Back; float Settle; }; // degrees, cm, per second
+	static FFireKick FireKick(EPressureWeapon W)
+	{
+		switch (W)
+		{
+		case EPressureWeapon::AssaultRifle:    return { 0.25f, 0.4f, 22.f };
+		case EPressureWeapon::MachineGun:      return { 0.22f, 0.4f, 24.f };
+		case EPressureWeapon::Nailgun:         return { 0.3f,  0.4f, 20.f };
+		case EPressureWeapon::GrenadeLauncher: return { 1.f,   1.5f, 10.f };
+		case EPressureWeapon::RocketArm:       return { 1.3f,  2.f,  9.f };
+		case EPressureWeapon::Shotgun:         return { 1.4f,  2.f,  9.f };
+		case EPressureWeapon::HandCannon:      return { 1.6f,  1.8f, 13.f };
+		case EPressureWeapon::StakeGun:        return { 1.6f,  2.2f, 8.f };
+		case EPressureWeapon::SniperRifle:     return { 1.7f,  2.2f, 8.f };
+		case EPressureWeapon::ReactorOrb:      return { 1.8f,  2.5f, 6.f };
+		case EPressureWeapon::SawedOff:        return { 1.9f,  2.5f, 10.f };
+		case EPressureWeapon::SuperShotgun:    return { 1.9f,  2.5f, 7.f };
+		case EPressureWeapon::Railcannon:      return { 2.f,   2.5f, 6.f };
+		default:                               return { 0.f,   0.f,  12.f };
+		}
+	}
+
+	/** Degrees a blast or a wound pushes your view, for this much trauma. */
+	static float PushDegrees(float Trauma) { return FMath::Min(3.f * Trauma, 1.8f); }
+	/** The view thrown along Push (the view's own frame: X ahead, Y right): shoved back it looks up, shoved right it swings right. */
+	static FRotator PushKick(const FVector& Push, float Degrees)
+	{
+		const FVector P = Push.GetSafeNormal();
+		return FRotator(-P.X * Degrees, P.Y * Degrees, P.Y * Degrees * 0.5f);
+	}
 
 	/** Controller rumble follows the shake: this strong (0..1) at this much trauma, refreshed every RumbleEvery seconds. */
 	static float RumbleFor(float Trauma) { return Trauma < 0.05f ? 0.f : FMath::Clamp(FMath::Square(Trauma) * 1.6f, 0.f, 1.f); }
@@ -129,6 +176,34 @@ struct FPressureShakeRules
 		auto Noise = [T](float Seed) { return FMath::PerlinNoise1D(T + Seed); }; // -1..1, smooth
 		return { FRotator(MaxPitch * Shake * Noise(0.f), MaxYaw * Shake * Noise(31.7f), MaxRoll * Shake * Noise(77.3f)),
 			FVector(0.f, MaxOffset * Shake * Noise(113.9f), MaxOffset * Shake * Noise(151.1f)) };
+	}
+};
+
+/** Your view on a landing (2026-12-27): it sinks and springs back, deeper the further you fell. A hop does not move it. */
+struct FPressureLandDip
+{
+	float Dip = 0.f;   // cm, negative = down
+	float Speed = 0.f; // cm/s
+
+	static constexpr float MinFall = 650.f;  // cm/s: bunny hops and small jumps land slower
+	static constexpr float FullFall = 2500.f;
+	static constexpr float FullKick = 230.f; // cm/s at FullFall
+	static constexpr float MaxDip = 8.f;     // cm
+	static constexpr float PitchPerCm = 0.25f; // degrees the view nods for each cm
+	static constexpr float Stiffness = 160.f;
+	static constexpr float Damping = 18.f;
+
+	void Land(float FallSpeed) { Speed -= FullKick * FMath::Clamp((FallSpeed - MinFall) / (FullFall - MinFall), 0.f, 1.f); }
+	void Tick(float DeltaSeconds)
+	{
+		if (Dip == 0.f && Speed == 0.f) { return; }
+		for (float Left = FMath::Min(DeltaSeconds, 0.1f); Left > 0.f; Left -= 1.f / 240.f) // small steps: the same spring at any frame rate
+		{
+			const float Dt = FMath::Min(Left, 1.f / 240.f);
+			Speed += (-Stiffness * Dip - Damping * Speed) * Dt;
+			Dip = FMath::Clamp(Dip + Speed * Dt, -MaxDip, MaxDip);
+		}
+		if (FMath::Abs(Dip) < 0.01f && FMath::Abs(Speed) < 0.1f) { Dip = Speed = 0.f; }
 	}
 };
 

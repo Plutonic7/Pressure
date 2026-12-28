@@ -11,6 +11,7 @@
 
 class APressureCharacter;
 class APressureProjectile;
+struct FPressureStrike;
 class USkeletalMeshComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
@@ -26,6 +27,8 @@ public:
 	UPressureArsenalComponent();
 
 	EPressureWeapon GetCurrent() const { return Switch.Weapon; }
+	/** Owner: 0 to 1 through a shot's wind-up (the Railcannon, the Reactor Orb), or 0 when none is charging. */
+	float GetChargeUpAlpha() const;
 	EPressureWeapon GetSlot(int32 Index) const;
 	void GetSlots(EPressureWeapon (&Out)[FPressureArsenalRules::NumSlots]) const;
 	/** 0..1 through the arm transformation. */
@@ -83,7 +86,7 @@ public:
 	/** Carried weapons with a charge and no long cooldown running. */
 	uint32 ReadyMask() const;
 	/** Charges, blood and kill refills for damage this character did. */
-	void ServerDealt(AActor* Victim, float Damage, const FVector& Point, const FVector& Dir);
+	void ServerDealt(const FPressureStrike& Strike, float Damage, bool bShatter);
 
 	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -322,7 +325,7 @@ private:
 	UFUNCTION()
 	void OnRep_Slots();
 	UFUNCTION(Client, Reliable)
-	void ClientHit(bool bKill);
+	void ClientHit(EPressureWeapon W, bool bHeavy, bool bKill, bool bShatter);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
 	/** The coin was shot out of the air: other screens stop drawing it falling back into the hand. */
@@ -337,7 +340,10 @@ private:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastInspect();
 	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastBlood(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill);
+	void MulticastBlood(FVector_NetQuantize Point, FVector_NetQuantizeNormal Normal, float Damage, bool bKill, AActor* Victim, bool bHeavy);
+	/** The ice on a frozen enemy breaking. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastShatter(FVector_NetQuantize At);
 
 	UPROPERTY(ReplicatedUsing=OnRep_Current) EPressureWeapon Current = EPressureWeapon::AssaultRifle;
 	UPROPERTY(ReplicatedUsing=OnRep_Charges) TArray<uint8> RepCharges;
@@ -345,7 +351,7 @@ private:
 
 	/** This machine: the punch starts now (hand and swish). */
 	void ShowMelee();
-	/** A punch that hit someone: the thud, and a shake for the puncher. */
+	/** A punch that hit someone: the thud. */
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastMeleeLanded(FVector_NetQuantize Point);
 	float MeleeStart = -10.f; // this machine: when the last punch started

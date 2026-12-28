@@ -195,6 +195,7 @@ def make_sounds():
     sounds.update(make_ui_and_combo_sounds())
     sounds.update(make_combat_feedback_sounds())
     sounds.update(make_weapon_sounds())
+    sounds.update(make_hit_feel_sounds())  # last: the noise before it stays the same
     return sounds
 
 
@@ -213,7 +214,7 @@ def delayed(samples, delay):
 
 
 # Sounds that live in a subfolder of /Game/Pressure/Audio (everything else is imported flat).
-SUBFOLDER = {"S_HitMarker": "Combat", "S_Kill": "Combat", "S_ComboFail": "Combat", "S_JumpPad": "Movement", "S_GrappleHit": "Movement"}
+SUBFOLDER = {"S_HitMarker": "Combat", "S_Kill": "Combat", "S_ComboFail": "Combat", "S_HitHeavy": "Combat", "S_Shatter": "Weapons", "S_JumpPad": "Movement", "S_GrappleHit": "Movement"}
 SUBFOLDER.update({n: "Weapons" for n in ("S_Shot", "S_Blast", "S_Rail", "S_Throw", "S_Whip", "S_Flame", "S_Heavy", "S_Shing", "S_Gore")})
 
 
@@ -239,6 +240,22 @@ def make_combat_feedback_sounds():
               scale(highpass(noise_burst(0.2, 0.3, 0.02, 0.8), 0.3), 0.25))
     n = len(pad)
     s["S_JumpPad"] = normalize([a * e for a, e in zip(pad, envelope(n, seconds(0.005), seconds(0.1), 1.0))], 0.5)
+    return s
+
+
+def make_hit_feel_sounds():
+    """
+    S_HitHeavy  a big hit's marker: a short low knock under the tick, between S_HitMarker and S_Kill
+    S_Shatter   ice breaking: a hard crack, then a scatter of high glassy pings
+    """
+    s = {}
+    n = seconds(0.12)
+    knock = mix(scale(thump(260, 95, 0.12, 9.0), 1.0), scale(sine_sweep(n, 900, 620, 22.0), 0.35), click(n, 0.8, 0.003))
+    s["S_HitHeavy"] = normalize([a * e for a, e in zip(knock, envelope(len(knock), 1, seconds(0.05), 1.0))], 0.36)
+    shards = [delayed(scale(sine_sweep(seconds(0.16), f, f * 0.98, 9.0), 0.4 * 0.86 ** i), 0.012 + 0.024 * i)
+              for i, f in enumerate((3100, 4700, 3900, 5600, 2700, 6300, 4300, 5100, 3500))]
+    ice = mix(scale(highpass(noise_burst(0.12, 0.9, 0.001, 0.95), 0.2), 1.0), scale(thump(210, 80, 0.14, 12.0), 0.7), *shards)
+    s["S_Shatter"] = normalize([a * e for a, e in zip(ice, envelope(len(ice), 1, seconds(0.1), 1.0))], 0.7)
     return s
 
 

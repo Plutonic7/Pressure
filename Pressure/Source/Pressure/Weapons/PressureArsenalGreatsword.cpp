@@ -3,6 +3,7 @@
 // Numbers: Weapons/PressureGreatsword.h.
 
 #include "Weapons/PressureArsenalComponent.h"
+#include "Combat/PressureHitFeel.h"
 #include "Combat/PressureComboComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -148,6 +149,7 @@ void UPressureArsenalComponent::ServerSwordTick()
 		Strike.SourceRank = Owner->GetCombo()->GetRank();
 		Strike.Point = Body;
 		Strike.Dir = (Body - Eye).GetSafeNormal();
+		Strike.Fling = FPressureHitFeelRules::SwordFling(SwordAttackStep, Strike.Dir, FRotationMatrix(Aim).GetUnitAxis(EAxis::Y));
 		Strike.DamageScale = Attack.DamageScale;
 		Strike.bCountHit = bFirst; // one attack is one hit, however many it cuts
 		Owner->GetCombo()->ServerStrike(Strike);

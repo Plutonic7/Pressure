@@ -42,10 +42,14 @@ public:
 	APressureHUD();
 	virtual void DrawHUD() override;
 
-	/** Flashes the hit marker. Call when one of your attacks damages something; bKill for the killing blow. */
-	void ShowHitMarker(bool bKill = false);
+	/** Flashes the hit marker. Call when one of your attacks damages something; bKill for the killing blow, bHeavy for a big hit's
+	 *  lower sound. The sound climbs with the combo Rank. */
+	void ShowHitMarker(bool bKill = false, bool bHeavy = false, int32 Rank = 0);
 	/** Play a sound under /Game/Pressure/Audio, e.g. "Combat/S_Kill". */
-	void PlayCombatSound(const TCHAR* Name, float Volume = 1.f);
+	void PlayCombatSound(const TCHAR* Name, float Volume = 1.f, float Pitch = 1.f);
+	/** The last hit sound: when, and how big (0 light, 1 heavy, 2 kill). */
+	float HitSoundTime = -100.f;
+	int32 HitSoundLevel = 0;
 	/** A line in the combo feed; the same label again ticks its counter. */
 	void AddFeed(const FString& Label, int32 Count, bool bTrick);
 	/** The one MOMENTUM feed line: updates its number in place; bEnded locks it as the final score. */

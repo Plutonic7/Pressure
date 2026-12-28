@@ -35,6 +35,7 @@ struct FPressureStrike
 	int32 SourceRank = -1; // the rank when the shot was made; -1 = now
 	FVector Point = FVector::ZeroVector;
 	FVector Dir = FVector::ForwardVector;
+	FVector Fling = FVector::ZeroVector; // which way a kill throws the body; zero: along Dir
 	bool bCountHit = true;   // a sequence step (false: extra victims)
 	EPressureTrick Bonus = EPressureTrick::Count;
 	EPressureTrick Trick = EPressureTrick::Count;
@@ -93,7 +94,7 @@ private:
 	void ServerTick(float DeltaTime);
 	/** Server: a movement burst (double jump, dash, mantle, wall bounce, slide-hop) fills D to C and shows its word. */
 	void OnMoveEvent(EPressureMoveKind Kind);
-	void Damage(AActor* Victim, float Amount, const FVector& Point, const FVector& Dir);
+	void Damage(const FPressureStrike& Strike, float Amount, bool bShatter);
 	void Publish();
 
 	/** One live MOMENTUM line: the number follows your speed past 1000 and the line locks at its peak when you slow down. */
