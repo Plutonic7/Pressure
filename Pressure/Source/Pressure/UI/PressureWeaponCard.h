@@ -75,7 +75,7 @@ namespace PressureWeaponCard
 		case EPressureWeapon::Axe: return NSLOCTEXT("PressureWeaponCard", "Axe",
 			"Thrown, then comes back to you, passing through walls on the way.");
 		case EPressureWeapon::Coin: return NSLOCTEXT("PressureWeaponCard", "Coin",
-			"Flick a coin into the air, then shoot it.");
+			"Switching to it throws a coin; so does each click after. Shoot it in the air with a rifle, machine gun, hand cannon, sniper or railcannon: the shot bends through every coin to the nearest enemy, one hit harder a coin. Hit it at the top of its arc to split the shot. Four coins, one back every 4 s.");
 		case EPressureWeapon::GrenadeLauncher: return NSLOCTEXT("PressureWeaponCard", "GrenadeLauncher",
 			"A grenade that bounces and goes off after its fuse. Shoot it in the air for an early, wider blast.");
 		case EPressureWeapon::StakeGun: return NSLOCTEXT("PressureWeaponCard", "StakeGun",

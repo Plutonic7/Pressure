@@ -255,28 +255,11 @@ struct PRESSURE_API FPressureArsenalRules
 		default:                            return FRotator::ZeroRotator;
 		}
 	}
-	/** The coin (2026-12-17). It rests flat on the curled index finger, CoinSeat cm above the middle of the fist. A click flicks it:
-	 *  the thumb strikes its near edge so it tumbles end over end, rises and drops back onto the finger CoinAirTime later
-	 *  (the window to shoot it). A real toss tumbles 20+ times a second, too fast to read at 60 fps, so it turns
-	 *  CoinFlips times over the flight, a whole number so it lands flat, and wobbles a little like a real coin. */
-	static constexpr float CoinAirTime = 1.f;
+	/** The coin (2026-12-17). It rests flat on the curled index finger, CoinSeat cm above the middle of the fist. A throw flicks it
+	 *  off the thumb (it flies as an APressureCoin); the next one is on the finger CoinGapTime later, if you have one. */
+	static constexpr float CoinGapTime = 0.3f;
 	static constexpr float CoinSeat = 5.5f;
-	static constexpr float CoinRise = 16.f;  // cm above the hand at the top of the toss: kept in view
-	static constexpr int32 CoinFlips = 5;
 	static constexpr int32 CoinTwirlTurns = 2; // F inspect: whole turns the coin spins on its edge in the fingers
-	/** The coin's flight at T (0..1 of CoinAirTime), from where it rests: Offset in the view (cm, X forward, Y toward the
-	 *  middle of the screen for Side 1, Z up) and Spin, its end-over-end turn about the side axis in degrees. */
-	static FPulloutPose CoinToss(float T, float Side)
-	{
-		const float A = FMath::Clamp(T, 0.f, 1.f);
-		const float Arc = 4.f * A * (1.f - A); // a thrown body's parabola: 0 at the flick and the catch, 1 at the top
-		FPulloutPose Out;
-		Out.Offset = FVector(2.f * Arc, -3.f * Side * Arc, CoinRise * Arc);
-		// Fast off the thumb, easing as it comes down onto the finger; a whole number of turns, so it lands flat.
-		const float Turn = 1.f - FMath::Pow(1.f - A, 1.3f);
-		Out.Rotation = FRotator(-360.f * CoinFlips * Turn, 0.f, 10.f * FMath::Sin(A * 3.f * PI) * Arc); // pitch: the tumble; roll: the wobble
-		return Out;
-	}
 	static FPulloutStyle PulloutStyle(EPressureWeapon W)
 	{
 		static const FPulloutStyle Styles[] = {
@@ -750,7 +733,9 @@ struct PRESSURE_API FPressureCharges
 	/** A kill with the assault rifle (the Saw's perk until 2026-12-16) refills every power weapon. */
 	void OnKill(bool bStyleRankSOrHigher, bool bRifleKill);
 	void RefillAll();
-	/** One more of every power weapon. */
+	/** One more of this weapon, up to its most. */
+	void AddOne(EPressureWeapon W);
+	/** One more of every power weapon (not the coins). */
 	void AddToAll();
 	/** The replicated copy (server -> owner). */
 	void Set(EPressureWeapon W, int32 Value) { Left[static_cast<int32>(W)] = Value; }

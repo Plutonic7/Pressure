@@ -82,7 +82,7 @@ protected:
 	void DrawReadouts(const UPressureGameUserSettings& Settings);
 	/** The combo meter. bAlwaysShow: draw it even with no combo yet (at the training dummy). */
 	void DrawComboMeter(const FVector2D& Center, bool bAlwaysShow);
-	/** Coin prompt, enemy bar, homing brackets, warnings, weapon choice. */
+	/** Enemy bar, homing brackets, warnings, weapon choice. */
 	void DrawCombatOverlay(const FVector2D& Center);
 	void DrawPrompts(const FVector2D& Center);
 	/** YOU DIED at full pressure, unless this death has a weapon choice. Call it last in DrawHUD, so it sits in front of every other element. */

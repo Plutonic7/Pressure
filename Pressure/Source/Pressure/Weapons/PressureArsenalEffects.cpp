@@ -55,11 +55,6 @@
 
 using PressureArsenalShared::BlockSizes;
 
-namespace
-{
-	constexpr float ShotCoinSpeed = 9000.f;
-}
-
 void UPressureArsenalComponent::MulticastCleaverFlip_Implementation(bool bLong)
 {
 	bCleaverLong = bLong;
@@ -179,25 +174,6 @@ void UPressureArsenalComponent::MulticastBulletHoles_Implementation(const TArray
 			const FVector Out = (FVector(Normals[i]) + FMath::VRand() * 0.7f).GetSafeNormal();
 			APressureTracer::Spawn(World, FVector(Points[i]), FVector(Points[i]) + Out * FMath::FRandRange(12.f, 30.f), FLinearColor(1.f, 0.7f, 0.3f), 1.5f, 0.08f);
 		}
-	}
-}
-
-void UPressureArsenalComponent::ServerShootCoin_Implementation(FVector_NetQuantizeNormal Dir)
-{
-	APressureCharacter* Owner = Character();
-	if (!Owner || Owner->IsDead() || GetWorld()->GetTimeSeconds() > ServerCoinEnd || !Charges.TrySpend(EPressureWeapon::Coin))
-	{
-		return;
-	}
-	ServerCoinEnd = 0.f;
-	SendCharges();
-	MulticastCoinGone();
-	const FVector Aim = FVector(Dir).GetSafeNormal();
-	const FVector Origin = Owner->GetPawnViewLocation();
-	if (APressureProjectile* Coin = Launch(EPressureWeapon::Coin, Origin, Aim, ShotCoinSpeed))
-	{
-		Coin->SetVolley(0, Owner->GetCombo()->GetRank(), 1.f); // on its own, at full damage
-		Coin->SetHomingTarget(PressureCombat::AimedEnemy(Owner, Origin, Aim, 40.f, 6000.f));
 	}
 }
 

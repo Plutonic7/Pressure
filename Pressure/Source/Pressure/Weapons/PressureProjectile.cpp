@@ -119,7 +119,6 @@ void APressureProjectile::OnRep_Look()
 	{
 	case EPressureWeapon::RocketArm: Size = FVector(0.4f, 0.14f, 0.14f); break;
 	case EPressureWeapon::Axe:       Size = FVector(0.55f, 0.06f, 0.3f); break;
-	case EPressureWeapon::Coin:      Size = FVector(0.1f, 0.1f, 0.03f); break;
 	case EPressureWeapon::GrenadeLauncher: Size = FVector(0.12f, 0.1f, 0.1f); break;
 	case EPressureWeapon::StakeGun:  Size = FVector(0.6f, 0.03f, 0.03f); break;
 	case EPressureWeapon::ReactorOrb: Size = FVector(0.32f, 0.32f, 0.32f); break;
@@ -184,7 +183,6 @@ void APressureProjectile::OnRep_Look()
 		{
 		case EPressureWeapon::RocketArm: Colour = FLinearColor(1.f, 0.4f, 0.08f); break;
 		case EPressureWeapon::Axe:       Colour = FLinearColor(0.75f, 0.85f, 1.f); break;
-		case EPressureWeapon::Coin:      Colour = FLinearColor(1.f, 0.85f, 0.3f); break;
 		case EPressureWeapon::GrenadeLauncher: Colour = FLinearColor(1.f, 0.55f, 0.1f); break;
 		case EPressureWeapon::StakeGun:  Colour = FLinearColor(0.9f, 0.9f, 0.85f); break;
 		case EPressureWeapon::ReactorOrb: Colour = FLinearColor(0.2f, 0.95f, 1.f); break; // reactor cyan
@@ -334,6 +332,11 @@ float APressureProjectile::SecondsToHit(const AActor* Who) const
 		return 100.f;
 	}
 	return FPressureRules::SecondsToReach(To.Size(), Speed);
+}
+
+bool APressureProjectile::IsTrickTarget(const APressureCharacter* By) const
+{
+	return Source == By && ((!bSpent && (IsFused() || Weapon == EPressureWeapon::ReactorOrb)) || (Weapon == EPressureWeapon::RocketArm && !bTrickShot));
 }
 
 void APressureProjectile::TryTrickShot(APressureCharacter* By, const FVector& Origin, const FVector& Dir, float Range)
@@ -509,10 +512,6 @@ void APressureProjectile::Deal(AActor* Victim, const FVector& Dir, const FVector
 	if (HitBonus != EPressureTrick::Count)
 	{
 		Strike.Bonus = HitBonus; // the stake's pin
-	}
-	if (Weapon == EPressureWeapon::Coin)
-	{
-		Strike.Bonus = EPressureTrick::Coin;
 	}
 	if (VolleyId != 0)
 	{

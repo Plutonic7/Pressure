@@ -47,14 +47,14 @@
 #include "Weapons/PressureMeatHook.h"
 #include "Weapons/PressureSawedOff.h"
 #include "Weapons/PressureBoneDieActor.h"
+#include "Weapons/PressureCoin.h"
+#include "Weapons/PressureCoinActor.h"
 #include "Weapons/PressureSniper.h"
 #include "Weapons/PressureChainHookComponent.h"
 #include "Weapons/PressureProjectile.h"
 #include "Weapons/PressureMelee.h"
 #include "Weapons/PressureArsenalShared.h"
 
-using PressureArsenalShared::CoinHover;
-using PressureArsenalShared::CoinLagAllowance;
 
 namespace
 {
@@ -88,12 +88,6 @@ void UPressureArsenalComponent::Shoot(EPressureWeapon W)
 		Owner->GetHarpoon()->Throw();
 		return;
 	}
-	if (Spec.Mode == EPressureFireMode::Coin)
-	{
-		CoinEnd = GetWorld()->GetTimeSeconds() + CoinHover; // doing nothing catches it again
-		CoinTossEnd = CoinEnd;
-		bCoinGone = false;
-	}
 	ServerFire(Owner->GetControlRotation().Vector(), W, FMath::Rand());
 	if (W == EPressureWeapon::SniperRifle)
 	{
@@ -112,16 +106,6 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 		return;
 	}
 	const FPressureWeaponSpec& Spec = FPressureArsenalRules::Spec(W);
-	if (Spec.Mode == EPressureFireMode::Coin)
-	{
-		// Flicking costs nothing yet: the charge goes when you shoot it.
-		if (FPressureArsenalRules::TakeShot(ServerNextShot[static_cast<int32>(W)], GetWorld()->GetTimeSeconds(), Spec.Interval))
-		{
-			ServerCoinEnd = GetWorld()->GetTimeSeconds() + CoinHover + CoinLagAllowance;
-			MulticastFired(W); // the flick: other screens toss the coin too
-		}
-		return;
-	}
 	// The backhand finisher is never refused for a fast click: the client already spent the string step on it.
 	const bool bFinisher = W == EPressureWeapon::ChainWhip
 		&& FPressureArsenalRules::NextWhipStep(ServerWhipStep, GetWorld()->GetTimeSeconds() - ServerWhipTime) == 2;
@@ -152,6 +136,15 @@ void UPressureArsenalComponent::ServerFire_Implementation(FVector_NetQuantizeNor
 	MulticastFired(W);
 	const FVector Origin = Owner->GetPawnViewLocation();
 	const FVector Aim = FVector(Dir).GetSafeNormal();
+	if (W == EPressureWeapon::Coin)
+	{
+		ServerThrowCoin(Aim);
+		return;
+	}
+	if (W == EPressureWeapon::Melee && ServerPunchCoin(Origin, Aim))
+	{
+		return; // the punch went into the coin
+	}
 	if (W == EPressureWeapon::BoneDie)
 	{
 		// Thrown, not shot: the die rolls, lands and judges the swap itself (PressureBoneDieActor).
@@ -256,6 +249,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 	TArray<FTally, TInlineAllocator<4>> Tallies;
 	TArray<FVector_NetQuantize> TracerEnds, HolePoints;
 	TArray<FVector_NetQuantizeNormal> HoleNormals;
+	APressureCoin* CoinHit = nullptr;
 	for (int32 Pellet = 0; Pellet < Spec.Pellets; ++Pellet)
 	{
 		// The super shotgun's two barrels throw a fixed flat oval with a little jitter; other spread weapons scatter in a cone.
@@ -264,7 +258,14 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 			: SpreadDeg > 0.f ? Random.VRandCone(Dir, FMath::DegreesToRadians(SpreadDeg)) : Dir;
 		FVector End = Origin + Aim * Spec.Range;
 		FHitResult Wall;
-		if (GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, Params))
+		const bool bWall = GetWorld()->LineTraceSingleByChannel(Wall, Origin, End, ECC_Visibility, Params);
+		// A coin in the air, anyone's, bends a single-shot gun's bullet: it goes no further along this line.
+		CoinHit = FPressureCoinRules::ShootsCoins(W) ? APressureCoin::FirstAlong(GetWorld(), Origin, Aim, bWall ? Wall.Distance : Spec.Range, ShooterLag()) : nullptr;
+		if (CoinHit)
+		{
+			End = CoinHit->GetActorLocation();
+		}
+		else if (bWall)
 		{
 			End = Wall.ImpactPoint;
 			if (!Cast<APawn>(Wall.GetActor())) // a bullet that struck the level leaves a hole
@@ -293,6 +294,7 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 			++Tally->Pellets;
 			if (!Spec.bPierces)
 			{
+				CoinHit = nullptr; // stopped by someone in front of the coin
 				break;
 			}
 		}
@@ -322,6 +324,10 @@ void UPressureArsenalComponent::ServerHitscan(const FVector& Origin, const FVect
 			Strike.DamageScale *= FPressureSawedOffRules::DamageScale(FVector::Dist(Origin, Tallies[i].Hit.ImpactPoint));
 		}
 		Owner->GetCombo()->ServerStrike(Strike);
+	}
+	if (CoinHit)
+	{
+		ServerRicochet(CoinHit, W, Spec.DamageScale * (W == EPressureWeapon::SniperRifle ? FPressureSniperRules::DamageScale(bServerScopeUp, SniperHeld) : 1.f), Rank);
 	}
 	if (W == EPressureWeapon::SawedOff)
 	{

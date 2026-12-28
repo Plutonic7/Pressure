@@ -23,7 +23,8 @@ const FPressureWeaponSpec& FPressureArsenalRules::Spec(EPressureWeapon W)
 		{ TEXT("KUSARIGAMA"),     TEXT("KUSA"), M::Melee,       1,  0.f,  0.28f,  500.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("FLAME ARM"),       TEXT("FLAM"), M::Hitscan,     8, 14.f,  0.2f,   500.f, false,  true, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("AXE"),             TEXT("AXE"),  M::Axe,         1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  2600.f },
-		{ TEXT("COIN"),            TEXT("COIN"), M::Coin,        1,  0.f,   2.f, 10000.f, false, true,  0, 0.f,   0.f,   0.f,  3000.f },
+		// 2026-12-27: thrown (APressureCoin) and then shot with another gun; four, refilled by time alone (FPressureCoinRules).
+		{ TEXT("COIN"),            TEXT("COIN"), M::Coin,        1,  0.f, 0.15f, 10000.f, false, true,  4, 0.f,   0.f,   0.f,   800.f },
 		{ TEXT("GREATSWORD"),      TEXT("SWRD"), M::Melee,       1,  0.f,  0.5f,   430.f, false, false, 0, 0.f,   0.f,   0.f,     0.f },
 		{ TEXT("MELEE"),           TEXT("MELE"), M::Melee,       1,  0.f, 0.5f,    250.f, false, true,  0, 0.f,   0.f,   0.f,     0.f },
 		// A weapon in its own slot since 2026-12-20: the attack button fires it (and lets go). The firing is the movement
@@ -76,11 +77,17 @@ bool FPressureCharges::TrySpend(EPressureWeapon W)
 	return true;
 }
 
+void FPressureCharges::AddOne(EPressureWeapon W)
+{
+	int32& N = Left[static_cast<int32>(W)];
+	N = FMath::Min(N + 1, FPressureArsenalRules::Spec(W).MaxCharges);
+}
+
 void FPressureCharges::AddToAll()
 {
 	for (int32 i = 0; i < static_cast<int32>(EPressureWeapon::Count); ++i)
 	{
-		Left[i] = FMath::Min(Left[i] + 1, FPressureArsenalRules::Spec(static_cast<EPressureWeapon>(i)).MaxCharges);
+		if (static_cast<EPressureWeapon>(i) != EPressureWeapon::Coin) { AddOne(static_cast<EPressureWeapon>(i)); } // coins come back with time alone
 	}
 }
 

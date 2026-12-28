@@ -12,7 +12,7 @@ namespace
 
 	void EmptyAll(FPressureCharges& C)
 	{
-		while (C.TrySpend(EPressureWeapon::Railcannon)) {} // the only weapon with charges
+		while (C.TrySpend(EPressureWeapon::Railcannon)) {} // the coins are kept apart (Pressure.Coin)
 	}
 }
 
@@ -62,7 +62,7 @@ bool FArsenalSpecs::RunTest(const FString&)
 	const float MGDamagePerSecond = MG.DamageScale / MG.Interval, RifleDamagePerSecond = Rifle.DamageScale / Rifle.Interval;
 	TestTrue(TEXT("a little more damage a second than the rifle, not much"), MGDamagePerSecond > RifleDamagePerSecond && MGDamagePerSecond < RifleDamagePerSecond * 1.25f);
 	TestTrue(TEXT("and about the rifle's combo a second"), FMath::IsNearlyEqual(MG.ComboScale / MG.Interval, Rifle.ComboScale / Rifle.Interval, 0.75f));
-	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::Coin, W::GrenadeLauncher, W::StakeGun })
+	for (const W Mid : { W::HandCannon, W::SuperShotgun, W::Nailgun, W::RocketArm, W::Axe, W::GrenadeLauncher, W::StakeGun }) // the coin has its own (Pressure.Coin)
 	{
 		// The super shotgun fires at Doom Eternal's pace instead, about 1.05 s a shot (Quinn 2026-12-20; Pressure.SuperShotgun.Pace).
 		if (Mid != W::SuperShotgun && Mid != W::HandCannon) // the hand cannon: 0.8 s (Pressure.HandCannon)
@@ -226,13 +226,6 @@ bool FArsenalPullout::RunTest(const FString&)
 	TestTrue(TEXT("a gun only kicks"), R::FireSwingPose(EPressureWeapon::Shotgun, 0.25f).Offset.Size() < 10.f);
 	TestTrue(TEXT("knives flick twice"), FMath::Abs(R::PulloutPose(EPressureWeapon::Knives, 0.f).Rotation.Roll) >= 720.f);
 	TestTrue(TEXT("coin tosses over twice"), FMath::Abs(R::PulloutPose(EPressureWeapon::Coin, 0.f).Rotation.Pitch) >= 720.f);
-	// The flick: leaves the finger and lands back on it flat, highest halfway, tumbling the whole way.
-	TestTrue(TEXT("coin starts on the finger"), R::CoinToss(0.f, 1.f).Offset.IsNearlyZero(0.01f) && R::CoinToss(0.f, 1.f).Rotation.IsNearlyZero(0.01f));
-	TestTrue(TEXT("coin lands on the finger"), R::CoinToss(1.f, 1.f).Offset.IsNearlyZero(0.01f));
-	TestTrue(TEXT("coin lands flat"), FMath::IsNearlyZero(FMath::Fmod(R::CoinToss(1.f, 1.f).Rotation.Pitch, 360.f), 0.01f) && FMath::IsNearlyZero(R::CoinToss(1.f, 1.f).Rotation.Roll, 0.01f));
-	TestTrue(TEXT("coin turns over and over"), FMath::Abs(R::CoinToss(1.f, 1.f).Rotation.Pitch) >= 3.f * 360.f);
-	TestTrue(TEXT("coin is highest halfway"), FMath::IsNearlyEqual(R::CoinToss(0.5f, 1.f).Offset.Z, R::CoinRise, 0.01f) && R::CoinToss(0.25f, 1.f).Offset.Z < R::CoinRise);
-	TestTrue(TEXT("coin goes up, not sideways"), R::CoinToss(0.5f, 1.f).Offset.Z > 2.f * FMath::Abs(R::CoinToss(0.5f, 1.f).Offset.Y));
 	// Eases out with a small overshoot, never wildly past rest.
 	for (int32 i = 0; i < Count; ++i)
 	{

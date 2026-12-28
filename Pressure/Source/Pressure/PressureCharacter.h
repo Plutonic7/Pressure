@@ -483,7 +483,7 @@ protected:
 	 *  logging WEAPONSHOTS lines and saving screenshots to Saved/WeaponShots, then quits. "PressureWeaponShots 1": the scope only;
 	 *  "PressureWeaponShots 2": the greatsword's string (swing, swing, stab) and whirlwind;
 	 *  "PressureWeaponShots 3": the machine gun; "PressureWeaponShots 4": the lightning gun;
-	 *  "PressureWeaponShots 5": the melee attack on V. */
+	 *  "PressureWeaponShots 5": the melee attack on V; "PressureWeaponShots 12": the coin. */
 	UFUNCTION(Exec)
 	void PressureWeaponShots(int32 Mode = 0);
 	/** Console test command "PressureUpgrade 0" (grapple): plays the upgrade inspect. */

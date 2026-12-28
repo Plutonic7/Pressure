@@ -10,6 +10,7 @@
 #include "PressureArsenalComponent.generated.h"
 
 class APressureCharacter;
+class APressureCoin;
 class APressureProjectile;
 class USkeletalMeshComponent;
 class UInstancedStaticMeshComponent;
@@ -35,8 +36,6 @@ public:
 	/** Owner and server: 1, or less while the whip winds up or recovers. */
 	float GetSwingSpeedScale() const;
 	const FPressureCharges& GetCharges() const { return Charges; }
-	/** Owner: seconds the coin still hovers (0 = no coin out). */
-	float GetCoinHover() const;
 	/** Owner: how much of this weapon's cooldown is left, 1 just fired, 0 ready. */
 	float GetCooldownLeft(EPressureWeapon W) const;
 	/** Owner: 0 just punched (V), 1 ready to punch again. For the HUD. */
@@ -93,8 +92,6 @@ public:
 	void ServerSetWeapon(EPressureWeapon W);
 	UFUNCTION(Server, Reliable)
 	void ServerFire(FVector_NetQuantizeNormal Dir, EPressureWeapon W, int32 Seed);
-	UFUNCTION(Server, Reliable)
-	void ServerShootCoin(FVector_NetQuantizeNormal Dir);
 	UFUNCTION(Server, Reliable)
 	void ServerCleaverFlip(FVector_NetQuantizeNormal Dir);
 	/** The shotgun's alt fire: eject a core (FPressureArsenalRules::Core*). */
@@ -325,9 +322,22 @@ private:
 	void ClientHit(bool bKill);
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFired(EPressureWeapon W);
-	/** The coin was shot out of the air: other screens stop drawing it falling back into the hand. */
+	// ---- the coin (PressureArsenalCoin.cpp, rules in PressureCoin.h)
+	/** Owner: throw one now, if you have one. */
+	void ThrowCoin();
+	void ServerThrowCoin(const FVector& Aim);
+	void RefillCoins(); // server, every tick
+	/** Server: how far behind this player sees the world, to judge a shot at a coin where they saw it. 0 for the host. */
+	float ShooterLag() const;
+	/** Server: W's shot hit this coin. It goes through every other coin in the open, then to your own explosive or the nearest enemy. */
+	void ServerRicochet(APressureCoin* First, EPressureWeapon W, float GunScale, int32 Rank);
+	/** Server: a punch sends a coin in reach to the nearest enemy, and it bounces up again. False: no coin in reach. */
+	bool ServerPunchCoin(const FVector& Origin, const FVector& Aim);
+	/** The coins a shot went through, and where it ended. Cosmetic. */
 	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastCoinGone();
+	void MulticastCoinShot(const TArray<FVector_NetQuantize>& Path, const TArray<FVector_NetQuantize>& Ends);
+	float CoinFlickStart = -10.f; // every screen: when the hand last threw one (the owner's from the press, others' from MulticastFired)
+	float NextCoinAt = 0.f;       // server: when the next one comes back
 	/** Bullet tracers: one streak per pellet from the weapon to where it ended (every hitscan shot has them). The lightning gun's
 	 *  ticks only say its beam is still on (UpdateBeam). Cosmetic. */
 	UFUNCTION(NetMulticast, Unreliable)
@@ -354,12 +364,6 @@ private:
 	float NextShot[static_cast<int32>(EPressureWeapon::Count)] = {};       // owner
 	float ServerNextShot[static_cast<int32>(EPressureWeapon::Count)] = {}; // server
 	float ChargeUpEnd = 0.f;
-	float CoinEnd = 0.f;        // owner
-	// Every screen: the flicked coin is in the air until CoinTossEnd (the owner times it from the click, others from
-	// MulticastFired). Shot out of the air it is gone until then; a fresh one is on the finger after.
-	float CoinTossEnd = 0.f;
-	bool bCoinGone = false;
-	float ServerCoinEnd = 0.f;  // server
 	float RegenAt = 0.f;
 	bool bTriggerHeld = false;
 

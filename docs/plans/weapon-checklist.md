@@ -60,6 +60,10 @@ Last checked against the code and assets: 2026-12-21.
 - [ ] **Railcannon**
 - [ ] **Axe**
 - [ ] **Coin**
+  - Ready for Quinn: works like ULTRAKILL's coin (2026-12-27). Switching to its slot throws one, and so does each press of the slot key or click; the Assault Rifle, Machine Gun, Hand Cannon, Sniper Rifle and Railcannon ricochet off it. Checked with `PressureWeaponShots 12`, and with a joined player at 100 ms of lag each way (`PressureNetDrill coin`).
+  - Not yet played by hand. The throw's speed and arc and the 45 cm hit reach are first guesses.
+  - Its ring and the glint at the top of its arc are the shared blade sound, pitched up. Needs its own.
+  - No frame-time numbers yet.
 - [ ] **Grenade Launcher**
 - [ ] **Stake Gun**
 - [ ] **Reactor Orb**

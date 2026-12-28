@@ -52,7 +52,6 @@
 #include "Weapons/PressureMelee.h"
 #include "Weapons/PressureArsenalShared.h"
 
-using PressureArsenalShared::CoinHover;
 using PressureArsenalShared::BlockSizes;
 
 namespace
@@ -324,11 +323,6 @@ void UPressureArsenalComponent::MulticastInspect_Implementation()
 	}
 }
 
-void UPressureArsenalComponent::MulticastCoinGone_Implementation()
-{
-	if (!(Character() && Character()->IsLocallyControlled())) { bCoinGone = true; } // the owner hid its own on the click
-}
-
 void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 {
 	CancelInspect(); // any shot, a punch included, ends an inspect on every screen
@@ -341,8 +335,7 @@ void UPressureArsenalComponent::MulticastFired_Implementation(EPressureWeapon W)
 	FireSwingStart = GetWorld() ? GetWorld()->GetTimeSeconds() : -10.f;
 	if (W == EPressureWeapon::Coin && !(Character() && Character()->IsLocallyControlled()))
 	{
-		CoinTossEnd = FireSwingStart + CoinHover; // the owner started its own toss on the click
-		bCoinGone = false;
+		CoinFlickStart = FireSwingStart; // the owner started its own flick on the press
 	}
 	if (W == EPressureWeapon::ChainWhip)
 	{
@@ -478,11 +471,6 @@ float UPressureArsenalComponent::GetSwitchAlpha() const
 	return GetWorld() ? FMath::Clamp((GetWorld()->GetTimeSeconds() - Switch.StartTime) / FPressureArsenalRules::SwitchTime, 0.f, 1.f) : 1.f;
 }
 
-float UPressureArsenalComponent::GetCoinHover() const
-{
-	return GetWorld() ? FMath::Max(0.f, CoinEnd - GetWorld()->GetTimeSeconds()) : 0.f;
-}
-
 float UPressureArsenalComponent::GetCooldownLeft(EPressureWeapon W) const
 {
 	if (!GetWorld() || W >= EPressureWeapon::Count || IntervalFor(W) <= 0.f)
@@ -513,9 +501,6 @@ void UPressureArsenalComponent::Equip(EPressureWeapon W)
 	{
 		return;
 	}
-	CoinEnd = 0.f; // switching catches the coin
-	CoinTossEnd = 0.f;
-	bCoinGone = false;
 	CancelInspect();
 	DropGauntletCharge();
 	ServerGauntletHoldStart = -1.f;
@@ -527,19 +512,26 @@ void UPressureArsenalComponent::Equip(EPressureWeapon W)
 void UPressureArsenalComponent::RequestSlot(int32 Index)
 {
 	const EPressureWeapon W = GetSlot(Index);
-	if (W >= EPressureWeapon::Count || W == Switch.Weapon)
+	if (W >= EPressureWeapon::Count)
 	{
 		return;
 	}
-	Equip(W);
-	if (GetOwner()->HasAuthority())
+	if (W != Switch.Weapon)
 	{
-		Current = W;
-		ServerCoinEnd = 0.f;
+		Equip(W);
+		if (GetOwner()->HasAuthority())
+		{
+			Current = W;
+		}
+		else
+		{
+			ServerSetWeapon(W);
+		}
 	}
-	else
+	// The coin's slot throws one at once, and again each time you press it (Quinn 2026-12-27).
+	if (W == EPressureWeapon::Coin)
 	{
-		ServerSetWeapon(W);
+		ThrowCoin();
 	}
 }
 
@@ -549,7 +541,11 @@ void UPressureArsenalComponent::RequestCycle(int32 Dir)
 	GetSlots(Slots);
 	// Steps through every carried weapon that is ready (no lock since 2026-12-11).
 	const int32 From = FMath::Max(0, RepSlots.IndexOfByKey(Switch.Weapon));
-	RequestSlot(FPressureArsenalRules::CycleSlot(Slots, From, Dir, ReadyMask()));
+	const int32 To = FPressureArsenalRules::CycleSlot(Slots, From, Dir, ReadyMask());
+	if (To != From) // nowhere else to go: the wheel must not throw another coin
+	{
+		RequestSlot(To);
+	}
 }
 
 void UPressureArsenalComponent::ServerSetWeapon_Implementation(EPressureWeapon W)
@@ -557,7 +553,6 @@ void UPressureArsenalComponent::ServerSetWeapon_Implementation(EPressureWeapon W
 	if (W < EPressureWeapon::Count && RepSlots.Contains(W))
 	{
 		Current = W;
-		ServerCoinEnd = 0.f;
 		OnRep_Current();
 	}
 }
@@ -616,11 +611,10 @@ uint32 UPressureArsenalComponent::ReadyMask() const
 
 void UPressureArsenalComponent::FirePressed()
 {
-	if (GetCoinHover() > 0.f)
+	// The coin: each click throws one (PressureArsenalCoin.cpp). Shooting it is for your other guns.
+	if (Switch.Weapon == EPressureWeapon::Coin)
 	{
-		CoinEnd = 0.f; // your own coin is never locked
-		bCoinGone = true;
-		ServerShootCoin(Character()->GetControlRotation().Vector());
+		ThrowCoin();
 		return;
 	}
 	// The grapple (a weapon since 2026-12-20): the click fires the hook, or lets go if it is in. The movement component

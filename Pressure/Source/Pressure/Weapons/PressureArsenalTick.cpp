@@ -53,7 +53,6 @@
 #include "Weapons/PressureMelee.h"
 #include "Weapons/PressureArsenalShared.h"
 
-using PressureArsenalShared::CoinHover;
 
 void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
@@ -84,6 +83,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		RegenAt = Now + FPressureArsenalRules::ChargeRegenTime;
 	}
+	if (Owner->HasAuthority()) { RefillCoins(); }
 	if (Now < HitStopUntil) { FireSwingStart += DeltaTime; } // a landed hit freezes the swing for a moment
 	if (MuzzleLight && MuzzleLight->IsVisible())
 	{
@@ -198,15 +198,13 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 			LeftView->SetRelativeRotation(LeftTurn + FeelTurn + FPressureArsenalRules::GauntletTurn(Fist - Rest));
 			LeftView->SetRelativeScale3D(ViewSize);
 		}
-		// The coin lies flat on the curled index finger (the model's face is its Y axis, so it is rolled flat). A click flicks it
-		// up, tumbling, and it drops back onto the finger: only the coin moves, the hand stays where it rests. Shot out of the air,
-		// it is gone until it would have landed.
+		// The coin lies flat on the curled index finger (the model's face is its Y axis, so it is rolled flat). A throw flicks it
+		// away (APressureCoin): the finger is bare until the next one, or while you have none (only you and the server know that).
 		const bool bCoin = Switch.Weapon == EPressureWeapon::Coin;
-		const bool bCoinAir = bCoin && Now < CoinTossEnd;
-		const bool bCoinHidden = bCoinAir && bCoinGone;
-		const FPressureArsenalRules::FPulloutPose Toss = FPressureArsenalRules::CoinToss(bCoinAir ? 1.f - (CoinTossEnd - Now) / CoinHover : 0.f, Side);
+		const bool bCoinHidden = bCoin && (Now - CoinFlickStart < FPressureArsenalRules::CoinGapTime
+			|| ((Owner->HasAuthority() || Owner->IsLocallyControlled()) && Charges.Get(EPressureWeapon::Coin) <= 0));
 		const FQuat CoinFlat = FRotator(0.f, 0.f, 90.f).Quaternion();
-		const float ThumbLift = bCoinAir ? FPressureArsenalRules::CoinThumbLift(CoinHover - (CoinTossEnd - Now)) : 0.f; // the thumb that flicked it
+		const float ThumbLift = bCoin ? FPressureArsenalRules::CoinThumbLift(Now - CoinFlickStart) : 0.f; // the thumb that flicked it
 		// F inspect: where the free hand takes hold of the weapon as it comes in (none: it stays down, or tosses the kusarigama's ball).
 		const FPressureGrip FreeGrip = FPressureArsenalRules::InspectGrip(Switch.Weapon);
 		const bool bFreeGrip = Hand != 0 && Insp.Hand > 0.01f && FreeGrip.HalfDepth > 0.f;
@@ -214,8 +212,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		if (bCoin)
 		{
 			CoinHand = ViewBlock->GetRelativeLocation();
-			ViewBlock->AddRelativeLocation(Toss.Offset);
-			ViewBlock->SetRelativeRotation(ViewBlock->GetRelativeRotation().Quaternion() * Toss.Rotation.Quaternion() * CoinFlat);
+			ViewBlock->SetRelativeRotation(ViewBlock->GetRelativeRotation().Quaternion() * CoinFlat);
 		}
 		// Others see the same weapon in the hand, pointing where the player aims, with the arm posed to hold it.
 		const FQuat Aim = Owner->GetBaseAimRotation().Quaternion();
@@ -301,10 +298,10 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 					}
 					if (TrailDegrees > First) { TrailFrom = FMath::Lerp(TrailFrom, Here, (TrailDegrees - First) / (SpinDegrees - First)); }
 				}
-				if (bCoin) // on the finger, above the fist, and tossed from there
+				if (bCoin) // on the finger, above the fist
 				{
-					BodyBlock->SetWorldLocation(BodyFist + Aim.RotateVector(FVector(0.f, 0.f, FPressureArsenalRules::CoinSeat) + Toss.Offset * 1.5f));
-					BodyBlock->SetWorldRotation(Aim * InView.Quaternion() * Toss.Rotation.Quaternion() * CoinFlat);
+					BodyBlock->SetWorldLocation(BodyFist + Aim.RotateVector(FVector(0.f, 0.f, FPressureArsenalRules::CoinSeat)));
+					BodyBlock->SetWorldRotation(Aim * InView.Quaternion() * CoinFlat);
 				}
 			}
 		}
@@ -408,7 +405,7 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		if (UPressureViewArms* Arms = Cast<UPressureViewArms>(Owner->GetFirstPersonMesh()))
 		{
 			Arms->Release();
-			const bool bView = !ViewBlock->bHiddenInGame || bCoinHidden; // a shot coin is gone, not the hand
+			const bool bView = !ViewBlock->bHiddenInGame || bCoinHidden; // a thrown coin is gone, not the hand
 			Arms->SetHolding(bView);
 			if (bView)
 			{
@@ -615,9 +612,10 @@ void UPressureArsenalComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		}
 		return;
 	}
-	if (Switch.Weapon == EPressureWeapon::Grapple || Switch.Weapon == EPressureWeapon::ChainHook || Switch.Weapon == EPressureWeapon::Gauntlets)
+	if (Switch.Weapon == EPressureWeapon::Grapple || Switch.Weapon == EPressureWeapon::ChainHook || Switch.Weapon == EPressureWeapon::Gauntlets
+		|| Switch.Weapon == EPressureWeapon::Coin)
 	{
-		bTriggerHeld = false; // the grapple, chain hook and gauntlets fire from FirePressed only
+		bTriggerHeld = false; // the grapple, chain hook, gauntlets and coin fire from FirePressed only
 		return;
 	}
 	// No slashing in the middle of a spin.

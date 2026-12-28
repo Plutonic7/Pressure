@@ -1,4 +1,4 @@
-// PRESSURE - the combat HUD: combat events, weapon slots and the pressure gauge, enemy bar, coin prompt, homing brackets,
+// PRESSURE - the combat HUD: combat events, weapon slots and the pressure gauge, enemy bar, homing brackets,
 // the earned-weapon choice. Every word goes through Text/BigText (PressureTech).
 
 #include "PressureHUD.h"
@@ -331,14 +331,6 @@ void APressureHUD::DrawCombatOverlay(const FVector2D& Center)
 		DrawRect(Ink, bWallRight ? WX : WX - S(120.f), Center.Y + S(22.f), S(120.f) * WallClose, S(5.f));
 	}
 
-	const float Coin = Arsenal->GetCoinHover();
-	if (Coin > 0.f)
-	{
-		const FVector2D At(Canvas->ClipX * 0.33f, Center.Y);
-		Diamond(At, S(22.f), HudGold, HudWhite);
-		DrawRect(HudGold, At.X - S(30.f), At.Y + S(30.f), S(60.f) * FMath::Min(Coin, 1.f), S(4.f));
-		Text(TEXT("[FIRE] SHOOT"), At.X, At.Y + S(40.f), S(15.f), HudWhite, 1);
-	}
 }
 
 void APressureHUD::DrawHomingBrackets(const APressureCharacter& Me)
@@ -627,7 +619,7 @@ void APressureHUD::DrawVitals()
 		}
 		const float Cooldown = Arsenal->GetCooldownLeft(Weapon);
 		// Intermediates cool down between shots; the freeze ray, a held beam, has only a fire rate (no bar).
-		const bool bCools = (FPressureRules::IsIntermediate(Weapon) && Spec.Mode != EPressureFireMode::Beam) || Weapon == EPressureWeapon::Greatsword;
+		const bool bCools = (FPressureRules::IsIntermediate(Weapon) && Spec.Mode != EPressureFireMode::Beam && Spec.Mode != EPressureFireMode::Coin) || Weapon == EPressureWeapon::Greatsword;
 		if (bCools && Cooldown > 0.f)
 		{
 			DrawRect(HudRed, CX - S(Half - 4), CY + S(16), S(2 * Half - 8) * (1.f - Cooldown), S(2));

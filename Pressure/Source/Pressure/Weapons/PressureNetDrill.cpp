@@ -5,13 +5,15 @@
 // copies quit at the end. "PressureNetDrill wall" (2026-12-23), in both copies, has them wall run instead: a plain wall, one
 // iced beforehand, and one iced under them as they go. "PressureNetDrill gauntlets" (2026-12-23), in both copies: the joined
 // player does each gauntlet move, and the greatsword's string and stab to compare with; "gauntlets_hit"
-// puts the host's player in front of them. Does nothing in shipping builds.
+// puts the host's player in front of them. "PressureNetDrill coin" (2026-12-27), in both copies: the joined player throws a
+// coin and shoots it with the hand cannon, six times; the host logs how each coin ended. Does nothing in shipping builds.
 
 #include "CoreMinimal.h"
 
 #if !UE_BUILD_SHIPPING
 
 #include "Combat/PressureChillComponent.h"
+#include "Combat/PressureComboComponent.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -22,6 +24,8 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Weapons/PressureArsenalComponent.h"
+#include "Weapons/PressureCoinActor.h"
+#include "Weapons/PressureTarget.h"
 #include "Weapons/PressureDrillWall.h"
 #include "Weapons/PressureIcePatch.h"
 #include "Weapons/PressureIceSubsystem.h"
@@ -40,6 +44,11 @@ namespace
 		bool bWasClient = false;
 		bool bWall = false;
 		bool bMoves = false;
+		bool bCoin = false;
+		int32 Coins = 0;                    // host: how many are out
+		float CoinOut = 0.f;                // host: when the last one left the hand
+		int32 Shots = 0;
+		int32 TargetHits = 0;
 		bool bInWay = false; // the host's player stands in front, to be hit
 		FVector Spot = FVector::ZeroVector; // host: where each move starts
 		float Yaw = 0.f;
@@ -223,6 +232,67 @@ namespace
 		return true;
 	}
 
+	constexpr float CoinTry = 5.f; // seconds a throw, so there is always a coin back
+	constexpr int32 CoinTries = 6;
+
+	/** Client: throws a coin by its slot, changes to the hand cannon and shoots at the coin where this screen shows it. */
+	void PlayCoins(FNetDrill& D, UWorld* World, APlayerController* PC, APressureCharacter* Me, float DeltaSeconds)
+	{
+		UPressureArsenalComponent* Arsenal = Me->GetArsenal();
+		if (Arsenal->GetSlot(3) != EPressureWeapon::Coin) { return; } // the host's kit has not arrived
+		D.Since += DeltaSeconds;
+		auto Due = [&](int32 Step, float When) { if (D.Step != Step || D.Since < When) { return false; } ++D.Step; return true; };
+		if (Due(0, 0.5f)) { PC->SetControlRotation(FRotator(10.f, PC->GetControlRotation().Yaw, 0.f)); Arsenal->RequestSlot(3); }
+		if (Due(1, 0.65f)) { Arsenal->RequestSlot(1); }
+		if (Due(2, 1.05f))
+		{
+			int32 Seen = 0;
+			for (TActorIterator<APressureCoin> It(World); It; ++It) { ++Seen; PC->SetControlRotation((It->GetActorLocation() - Me->GetPawnViewLocation()).Rotation()); }
+			UE_LOG(LogPressureNetDrill, Display, TEXT("NETDRILL client shoots: %d coins in sight, %d left"), Seen, Arsenal->GetCharges().Get(EPressureWeapon::Coin));
+			Arsenal->FirePressed();
+		}
+		if (Due(3, 1.15f)) { Arsenal->FireReleased(); }
+		if (D.Since >= CoinTry) { D.Since = 0.f; D.Step = 0; }
+	}
+
+	/** Host: one tick of the coin drill. False when it is over. */
+	bool TickCoins(FNetDrill& D, UWorld* World, APressureCharacter* Runner)
+	{
+		if (D.Phase < 0)
+		{
+			D.Phase = 0;
+			const EPressureWeapon Kit[FPressureArsenalRules::NumSlots] = { EPressureWeapon::Knives, EPressureWeapon::HandCannon, EPressureWeapon::SniperRifle, EPressureWeapon::Coin,
+				EPressureWeapon::SuperShotgun, EPressureWeapon::Greatsword, EPressureWeapon::Gauntlets };
+			Runner->GetArsenal()->ServerSetSlots(Kit);
+			// 9 m from a dummy, in the open, for the shots to find.
+			for (TActorIterator<APressureTarget> It(World); It && D.Shots == 0; ++It)
+			{
+				for (int32 i = 0; i < 8; ++i)
+				{
+					const FVector Spot = It->GetActorLocation() + FRotator(0.f, i * 45.f, 0.f).Vector() * 900.f + FVector(0.f, 0.f, 100.f);
+					if (PressureCombat::CanSee(World, Spot, *It) && Runner->TeleportTo(Spot, Runner->GetActorRotation())) { D.Shots = 1; break; }
+				}
+			}
+			D.Shots = 0;
+		}
+		int32 Out = 0, Hits = 0;
+		for (TActorIterator<APressureCoin> It(World); It; ++It) { ++Out; }
+		for (TActorIterator<APressureTarget> It(World); It; ++It) { Hits += It->GetHits(); }
+		if (Out > D.Coins) { D.CoinOut = D.Clock; D.TargetHits = Hits; }
+		if (Out < D.Coins)
+		{
+			// A coin nobody shoots takes a second to come down and lies there a moment.
+			const float Lasted = D.Clock - D.CoinOut;
+			++D.Phase;
+			D.Shots += Lasted < 0.95f ? 1 : 0;
+			UE_LOG(LogPressureNetDrill, Display, TEXT("NETDRILL result coin %d: %s after %.2f s, %d dummy hits"), D.Phase, Lasted < 0.95f ? TEXT("shot") : TEXT("missed"), Lasted, Hits - D.TargetHits);
+		}
+		D.Coins = Out;
+		if (D.Clock < CoinTry * (CoinTries + 1)) { return true; }
+		UE_LOG(LogPressureNetDrill, Display, TEXT("NETDRILL coins thrown %d, shot %d"), D.Phase, D.Shots);
+		return false;
+	}
+
 	bool TickDrill(TSharedRef<FNetDrill> D, float DeltaSeconds)
 	{
 		UWorld* World = nullptr;
@@ -234,6 +304,7 @@ namespace
 			if (APawn* Mine = PC ? PC->GetPawn() : nullptr)
 			{
 				D->bWasClient = true;
+				if (D->bCoin) { if (APressureCharacter* Me = Cast<APressureCharacter>(Mine)) { PlayCoins(*D, World, PC, Me, DeltaSeconds); } return true; }
 				if (D->bMoves) { if (APressureCharacter* Me = Cast<APressureCharacter>(Mine)) { PlayMoves(*D, PC, Me, DeltaSeconds); } return true; }
 				// One lap every 4 s: always turning, so any difference in speed shows as a position error.
 				if (D->bWall) { Mine->AddMovementInput(FRotator(0.f, PC->GetControlRotation().Yaw, 0.f).Vector()); return true; } // the way the host faced you
@@ -251,6 +322,12 @@ namespace
 		if (!Runner) { return true; }
 		D->Clock += DeltaSeconds;
 		if (D->Clock < 0.f) { return true; }
+		if (D->bCoin)
+		{
+			if (TickCoins(*D, World, Runner)) { return true; }
+			Quit(World);
+			return false;
+		}
 		if (D->bMoves)
 		{
 			if (TickMoves(*D, World, Runner)) { return true; }
@@ -300,6 +377,7 @@ namespace
 		{
 			TSharedRef<FNetDrill> D = MakeShared<FNetDrill>();
 			D->bWall = Args.Contains(TEXT("wall"));
+			D->bCoin = Args.Contains(TEXT("coin"));
 			D->bInWay = Args.Contains(TEXT("gauntlets_hit"));
 			D->bMoves = D->bInWay || Args.Contains(TEXT("gauntlets"));
 			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([D](float DeltaSeconds) { return TickDrill(D, DeltaSeconds); }));

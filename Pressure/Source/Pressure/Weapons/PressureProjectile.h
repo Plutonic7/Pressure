@@ -1,4 +1,4 @@
-// PRESSURE - everything that flies: blades, knives, nails, rockets, the axe, coins, grenades, stakes and the reactor orb. Spawned and judged by the
+// PRESSURE - everything that flies: blades, knives, nails, rockets, the axe, grenades, stakes and the reactor orb. Spawned and judged by the
 // server; clients watch them fly.
 
 #pragma once
@@ -24,9 +24,8 @@ public:
 
 	/** Server only, right after spawning. Source is a character or a training target. */
 	void Init(EPressureWeapon InWeapon, AActor* InSource, float Speed, int32 InRank);
-	/** Nails and coins: several of these make one hit. */
+	/** Nails: several of these make one hit. */
 	void SetVolley(int32 Id, int32 InRank, float InDamageScale);
-	void SetHomingTarget(AActor* Target) { HomingTarget = Target; }
 	/** Server: look like a small spinning shuriken (the training dummy's throw). */
 	void SetShuriken() { bShuriken = true; OnRep_Look(); }
 	/** Server: the shotgun's ejected core (alt fire): arcs, bursts on contact or after its fuse, and can be shot in the air. */
@@ -45,6 +44,8 @@ public:
 	// ---- server
 	/** A hitscan shot from your own gun passing through your rocket (redirects it), or your grenade or reactor orb (sets it off). */
 	void TryTrickShot(APressureCharacter* By, const FVector& Origin, const FVector& Dir, float Range);
+	/** Server: By's own, in the air, and TryTrickShot would do something to it (a coin sends shots here). */
+	bool IsTrickTarget(const APressureCharacter* By) const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void PostNetReceiveVelocity(const FVector& NewVelocity) override;
